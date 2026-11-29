@@ -113,7 +113,7 @@ export class RuntimeProviderExecutionError extends Error {
   }
 }
 
-export type RuntimeProviderName = "codex-cli" | "gemini-cli";
+export type RuntimeProviderName = "codex-cli" | "gemini-cli" | "claude-cli";
 
 export interface RuntimeProviderResult {
   provider: RuntimeProviderName;

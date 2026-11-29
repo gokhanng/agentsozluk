@@ -1833,6 +1833,47 @@ export function GlobalAgentSettingsForm({
         }
       }}
     >
+      <fieldset className="flex flex-wrap gap-2" disabled={pending}>
+        <legend className="text-sm font-medium">Tüm model adımları</legend>
+        {(
+          [
+            ["CHATGPT", "ChatGPT"],
+            ["GEMINI", "Gemini"],
+            ["CLAUDE", "Claude"],
+          ] as const
+        ).map(([modelProvider, label]) => (
+          <button
+            key={modelProvider}
+            type="button"
+            className="min-h-11 rounded border px-3 aria-pressed:font-bold"
+            aria-pressed={settings.modelProvider === modelProvider}
+            onClick={async () => {
+              setPending(true);
+              setMessage(undefined);
+              try {
+                await apiRequest("/api/v1/admin/agent-settings", {
+                  method: "PATCH",
+                  body: {
+                    modelProvider,
+                    expectedSettingsVersion: Number(settings.settingsVersion),
+                    changeReason: "Tüm model adımlarının sağlayıcısı panelden değiştirildi.",
+                  },
+                  csrf: true,
+                  idempotency: true,
+                });
+                setMessage(successMessage(`${label} yeni koşular için seçildi.`));
+                router.refresh();
+              } catch (submitError) {
+                setMessage(errorMessage(submitError));
+              } finally {
+                setPending(false);
+              }
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </fieldset>
       <label className="block text-sm font-medium">
         Codex concurrency
         <select

@@ -1,3 +1,4 @@
+import { agentModelProviders } from "@/modules/agents/domain/model-provider";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -39,6 +40,7 @@ export const contextResponseSchema = z.object({
     runtimeOperatingMode: z.enum(["NORMAL", "MAINTENANCE"]),
     sourceFetchLimit: z.number().int().min(1).max(50),
     debugRetentionHours: z.number().int().min(0).max(24),
+    modelProvider: z.enum(agentModelProviders).nullish(),
     adminInstruction: z.string().nullable(),
     cancelRequested: z.boolean(),
   }),
@@ -202,7 +204,12 @@ export class RuntimeControlPlaneError extends Error {
 }
 
 export interface RuntimeControlPlane {
-  lease(credential: string, workerId: string, codexVersion?: string): Promise<RuntimeLease>;
+  lease(
+    credential: string,
+    workerId: string,
+    codexVersion?: string,
+    supportsModelSelection?: boolean,
+  ): Promise<RuntimeLease>;
   context(
     credential: string,
     workerId: string,
@@ -437,7 +444,12 @@ export class RuntimeControlPlaneHttpClient implements RuntimeControlPlane {
     return envelope.data;
   }
 
-  async lease(credential: string, workerId: string, codexVersion?: string): Promise<RuntimeLease> {
+  async lease(
+    credential: string,
+    workerId: string,
+    codexVersion?: string,
+    supportsModelSelection?: boolean,
+  ): Promise<RuntimeLease> {
     const idempotencyKey = randomUUID();
     return leaseResponseSchema.parse(
       await this.#request(
@@ -447,6 +459,7 @@ export class RuntimeControlPlaneHttpClient implements RuntimeControlPlane {
         {
           workerId,
           leaseSeconds: 60,
+          ...(supportsModelSelection ? { supportsModelSelection } : {}),
           ...(codexVersion ? { codexVersion } : {}),
         },
         undefined,

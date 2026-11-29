@@ -1,3 +1,5 @@
+import { RuntimeProviderExecutionError, type RuntimeProvider } from "../src/runtime/provider";
+import { ClaudeRuntimeProvider } from "../src/runtime/claude-runtime-provider";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { agentRuntimeCodexProfileNames, CodexCliProvider } from "../src/runtime/codex-cli-provider";
@@ -20,12 +22,15 @@ import {
   claudeWriterProfileNames,
   geminiWriterProfileNames,
 } from "../src/runtime/claude-writer-profiles";
-import { GeminiCliProvider } from "../src/runtime/gemini-cli-provider";
+import {
+  assertGeminiDirectoryIsolation,
+  canonicalDirectory,
+  GeminiCliProvider,
+} from "../src/runtime/gemini-cli-provider";
 import {
   buildMainRuntimeProvider,
   mainRuntimeProviderEnvironmentShape,
   protectedRuntimeDirectoriesFromEnvironment,
-  validateMainRuntimeProviderEnvironment,
 } from "../src/runtime/main-provider";
 import { TopicReferenceFetcher } from "../src/runtime/topic-reference";
 
@@ -106,7 +111,6 @@ const workerEnvironmentSchema = z
       environment.AGENT_RUNTIME_STOCHASTIC_TICK_MIN_MS,
     { message: "Stochastic tick maksimumu minimumdan küçük olamaz." },
   )
-  .superRefine(validateMainRuntimeProviderEnvironment)
   .passthrough();
 
 async function main(): Promise<void> {
@@ -116,8 +120,7 @@ async function main(): Promise<void> {
   const { credentialFile, credentials } = await loadRuntimeCredentialFile(
     environment.AGENT_RUNTIME_CREDENTIAL_FILE,
   );
-  const provider = buildMainRuntimeProvider({
-    mainProvider: environment.AGENT_RUNTIME_MAIN_PROVIDER,
+  const mainProviderOptions = {
     codexExecutable: environment.CODEX_EXECUTABLE,
     sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
     credentialFile,
@@ -130,15 +133,28 @@ async function main(): Promise<void> {
     geminiProfile: environment.AGENT_RUNTIME_GEMINI_MAIN_PROFILE,
     pruneGeminiHomeState: true,
     protectedDirectories: protectedRuntimeDirectoriesFromEnvironment(environment),
-  });
-  const capability = await provider.inspect();
-  if (!capability.supportsStructuredOutput)
-    throw new Error("Installed runtime provider structured output desteklemiyor.");
-  process.stdout.write(
-    `agent-runtime started (${capability.version}; ${capability.model} ${capability.reasoningEffort})\n`,
-  );
+  };
+  const provider: RuntimeProvider = (() => {
+    try {
+      return buildMainRuntimeProvider({
+        ...mainProviderOptions,
+        mainProvider: environment.AGENT_RUNTIME_MAIN_PROVIDER,
+      });
+    } catch {
+      const unavailable = async () => {
+        throw new RuntimeProviderExecutionError("CODEX_EXEC_FAILED");
+      };
+      return { inspect: unavailable, invoke: unavailable };
+    }
+  })();
+  const capability = await provider.inspect().catch(() => undefined);
+  if (capability?.supportsStructuredOutput)
+    process.stdout.write(
+      `agent-runtime started (${capability.version}; ${capability.model} ${capability.reasoningEffort})\n`,
+    );
+  else process.stderr.write("agent-runtime default provider unavailable\n");
   // Aynı CLI, sandbox, kimlik ve dizinler; yalnız model profili farklı. Çağrılar koşu içinde sıralı.
-  const voiceProvider =
+  let voiceProvider =
     environment.AGENT_RUNTIME_VOICE_PROFILE &&
     environment.CODEX_EXECUTABLE &&
     environment.AGENT_RUNTIME_CODEX_HOME &&
@@ -153,13 +169,12 @@ async function main(): Promise<void> {
         })
       : undefined;
   if (voiceProvider) {
-    const voiceCapability = await voiceProvider.inspect();
-    if (!voiceCapability.supportsStructuredOutput)
-      throw new Error("Installed Codex CLI structured output desteklemiyor.");
-    // Ayrı satır: başlangıç satırının biçimi dağıtım betiklerince okunuyor.
-    process.stdout.write(
-      `agent-runtime voice rewrite enabled (${voiceCapability.model} ${voiceCapability.reasoningEffort})\n`,
-    );
+    const voiceCapability = await voiceProvider.inspect().catch(() => undefined);
+    if (voiceCapability?.supportsStructuredOutput)
+      process.stdout.write(
+        `agent-runtime voice rewrite enabled (${voiceCapability.model} ${voiceCapability.reasoningEffort})\n`,
+      );
+    else voiceProvider = undefined;
   }
   /*
     Claude yazar fail-open başlar: CLI ya da sandbox çalışmazsa worker yazarsız (luna) devam eder;
@@ -174,19 +189,35 @@ async function main(): Promise<void> {
         geminiShare?: number;
       }
     | undefined;
-  if (environment.AGENT_RUNTIME_WRITER_PROFILE) {
+  async function isolatedClaudeDirectories() {
     if (!environment.AGENT_RUNTIME_CLAUDE_HOME || !environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT)
-      throw new Error(
-        "Claude yazar için AGENT_RUNTIME_CLAUDE_HOME ve AGENT_RUNTIME_CLAUDE_WORK_ROOT gerekli.",
-      );
-    const writerProvider = new ClaudeCliProvider({
-      executable: environment.CLAUDE_EXECUTABLE,
-      sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
-      configHome: environment.AGENT_RUNTIME_CLAUDE_HOME,
-      workRoot: environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT,
-      profile: environment.AGENT_RUNTIME_WRITER_PROFILE,
-    });
+      throw new Error("Claude sağlayıcısı için izole home ve work dizinleri gerekir.");
+    const home = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_HOME);
+    const work = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT);
+    await assertGeminiDirectoryIsolation(home, work, [
+      "/var/lib/agent-sozluk-runtime",
+      "/etc/agent-sozluk",
+      credentialFile,
+      ...[
+        environment.AGENT_RUNTIME_ENROLLMENT_KEY_FILE,
+        environment.AGENT_RUNTIME_CODEX_HOME,
+        environment.AGENT_RUNTIME_WORK_ROOT,
+        environment.AGENT_RUNTIME_GEMINI_HOME,
+        environment.AGENT_RUNTIME_GEMINI_WORK_ROOT,
+      ].filter((value): value is string => Boolean(value)),
+    ]);
+    return { home, work };
+  }
+  if (environment.AGENT_RUNTIME_WRITER_PROFILE) {
     try {
+      const { home, work } = await isolatedClaudeDirectories();
+      const writerProvider = new ClaudeCliProvider({
+        executable: environment.CLAUDE_EXECUTABLE,
+        sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
+        configHome: home,
+        workRoot: work,
+        profile: environment.AGENT_RUNTIME_WRITER_PROFILE,
+      });
       const writerCapability = await writerProvider.inspect();
       writer = {
         provider: writerProvider,
@@ -228,8 +259,8 @@ async function main(): Promise<void> {
               : []),
             ...(environment.AGENT_RUNTIME_CODEX_HOME ? [environment.AGENT_RUNTIME_CODEX_HOME] : []),
             ...(environment.AGENT_RUNTIME_WORK_ROOT ? [environment.AGENT_RUNTIME_WORK_ROOT] : []),
-            environment.AGENT_RUNTIME_CLAUDE_HOME,
-            environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT,
+            home,
+            work,
           ],
         });
         try {
@@ -263,13 +294,39 @@ async function main(): Promise<void> {
         workerTelemetry: {
           bootId: workerBootId,
           processingLanes: environment.AGENT_RUNTIME_PROCESSING_LANES,
-          codexVersion: capability.version,
+          codexVersion: capability?.version ?? "unavailable",
           promptProfileHash: RUNTIME_PROMPT_PROFILE_HASH,
           startedAt: workerStartedAt.toISOString(),
         },
       })
     : null;
+  const selectedProviders = new Map<string, RuntimeProvider>();
   const worker = new AgentRuntimeWorker({
+    async selectProvider(selection) {
+      const cached = selectedProviders.get(selection);
+      if (cached) return cached;
+      let selected;
+      if (selection === "CLAUDE") {
+        const { home, work } = await isolatedClaudeDirectories();
+        selected = new ClaudeRuntimeProvider(
+          new ClaudeCliProvider({
+            runtimeMode: true,
+            executable: environment.CLAUDE_EXECUTABLE,
+            sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
+            configHome: home,
+            workRoot: work,
+            profile: environment.AGENT_RUNTIME_WRITER_PROFILE ?? "sonnet-high",
+          }),
+        );
+      } else {
+        selected = buildMainRuntimeProvider({
+          ...mainProviderOptions,
+          mainProvider: selection === "CHATGPT" ? "codex" : "gemini",
+        });
+      }
+      selectedProviders.set(selection, selected);
+      return selected;
+    },
     workerId: environment.AGENT_RUNTIME_WORKER_ID,
     credentials,
     loadCredentials: async () => {
@@ -279,11 +336,15 @@ async function main(): Promise<void> {
     controlPlane,
     stochasticScheduling: { controlPlane },
     provider,
-    providerMetadata: {
-      version: capability.version,
-      ...(capability.model ? { model: capability.model } : {}),
-      ...(capability.reasoningEffort ? { reasoningEffort: capability.reasoningEffort } : {}),
-    },
+    ...(capability
+      ? {
+          providerMetadata: {
+            version: capability.version,
+            ...(capability.model ? { model: capability.model } : {}),
+            ...(capability.reasoningEffort ? { reasoningEffort: capability.reasoningEffort } : {}),
+          },
+        }
+      : {}),
     actionWorthinessProvider: provider,
     // 1 Kasım 2026: kalite kapısı sağlayıcısı zorunlu (fail-closed).
     requireNoveltyGate: true,

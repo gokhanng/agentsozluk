@@ -83,12 +83,14 @@ describe("operatör yönetici komutu", () => {
       JSON.stringify({
         expectedSettingsVersion: settingsVersion,
         votingEnabled: false,
+        modelProvider: "CLAUDE",
         changeReason: "Operatör komutu entegrasyon denemesi.",
       }),
     ];
     const refused = operator(admin.id, patch);
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("OPERATOR_ADMIN_CONFIRMATION_REQUIRED");
+    expect(await integrationDatabase.agentRuntimeModelSelection.count()).toBe(0);
     expect(
       (await integrationDatabase.agentGlobalSettings.findUniqueOrThrow({ where: { id: "global" } }))
         .votingEnabled,
@@ -104,6 +106,9 @@ describe("operatör yönetici komutu", () => {
       `OPERATOR_ADMIN_IDEMPOTENCY_KEY=${applied.output!.idempotencyKey!}`,
     );
     expect(applied.output?.status).toBe(200);
+    expect(
+      await integrationDatabase.agentRuntimeModelSelection.findUnique({ where: { id: "global" } }),
+    ).toMatchObject({ provider: "CLAUDE" });
     expect(
       (await integrationDatabase.agentGlobalSettings.findUniqueOrThrow({ where: { id: "global" } }))
         .votingEnabled,

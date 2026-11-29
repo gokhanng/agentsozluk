@@ -1112,6 +1112,27 @@ model AgentRuntimeState {
   @@map("agent_runtime_states")
 }
 
+enum AgentModelProvider {
+  CHATGPT
+  GEMINI
+  CLAUDE
+}
+
+model AgentRuntimeModelSelection {
+  id       String             @id
+  provider AgentModelProvider
+
+  @@map("agent_runtime_model_selection")
+}
+
+model AgentRunModelSelection {
+  runId    String              @id @db.Uuid
+  provider AgentModelProvider?
+  run      AgentRun            @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("agent_run_model_selection")
+}
+
 model AgentGlobalSettings {
   birthMode                    AgentBirthMode            @default(OFF)
   lastBirthScanAt              DateTime?                 @db.Timestamptz(3)
@@ -1209,6 +1230,7 @@ model AgentScheduleSlot {
 }
 
 model AgentRun {
+  modelSelection        AgentRunModelSelection?
   createdPurposes       AgentPurpose[]       @relation("PurposeCreationRun")
   claimedPurposes       AgentPurpose[]       @relation("PurposeClaimRun")
   id                    String               @id @default(uuid()) @db.Uuid

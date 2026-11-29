@@ -19,6 +19,7 @@ export async function resetIntegrationDatabase(): Promise<void> {
       "agent_capacity_snapshots",
       "agent_runtime_capabilities",
       "agent_global_settings",
+      "agent_runtime_model_selection",
       "idempotency_records",
       "rate_limit_buckets",
       "outbox_reset_archive_events",

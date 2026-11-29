@@ -687,111 +687,137 @@ describe("long-lived agent runtime worker", () => {
     );
   });
 
-  it("lets the critic evaluate the actual CREATE_ENTRY when a proposed title matches a visible topic", async () => {
-    const runId = randomUUID();
-    const topicId = randomUUID();
-    const plane = controlPlane(runId);
-    const context = fixtureContext(runId);
-    context.perception.writerOpenedTopics = [
-      {
-        id: topicId,
-        title: "gitar",
-      },
-    ];
-    plane.context = vi.fn().mockResolvedValue(context);
-    const provider: RuntimeProvider = {
-      inspect: vi.fn(),
-      invoke: vi.fn().mockResolvedValue({
-        provider: "codex-cli",
-        version: "test",
-        durationMs: 5,
-        output: canonicalNormalOutput("Görünür başlık için katkı adayı üretildi.", {
-          actions: [
-            {
-              type: "CREATE_TOPIC_WITH_ENTRY",
-              title: "GİTAR",
-              body: "Gitar, tel titreşimini gövdede büyüten bir çalgıdır.",
-              desire: 0.62,
-              safeReason: "Kavram için bağımsız bir tanım adayı var.",
-              claimProvenance: [],
-            },
-          ],
-        }),
-      }),
-    };
-    const actionWorthinessProvider: RuntimeProvider = {
-      inspect: vi.fn(),
-      invoke: noveltyPassing(vi.fn()).mockResolvedValue({
-        provider: "codex-cli",
-        version: "test",
-        durationMs: 3,
-        output: {
-          verdict: "ACT",
-          confidence: 0.84,
-          evaluations: [
-            {
-              sequence: 1,
-              decision: "ACCEPT",
-              safeReason: "Mevcut başlığa bağımsız ve yeni bir tanım ekliyor.",
-            },
-          ],
-          selectedSequences: [1],
-          safeReason: "Exact mevcut başlıktaki katkı eyleme değer.",
-        },
-      }),
-    };
-    plane.executeActions = vi.fn().mockResolvedValue({
-      actions: [
+  it.each([null, "CLAUDE"] as const)(
+    "evaluates the actual CREATE_ENTRY with provider selection %s",
+    async (selection) => {
+      const runId = randomUUID();
+      const topicId = randomUUID();
+      const plane = controlPlane(runId);
+      const context = fixtureContext(runId);
+      context.run.modelProvider = selection;
+      context.perception.writerOpenedTopics = [
         {
-          id: randomUUID(),
-          sequence: 1,
-          actionType: "CREATE_ENTRY",
-          actionStatus: "SUCCEEDED",
-          rejectionCode: null,
+          id: topicId,
+          title: "gitar",
         },
-      ],
-    });
-    const worker = new AgentRuntimeWorker({
-      workerId: "visible-topic-canonicalization-worker",
-      credentials: [`agt_${"v".repeat(43)}`],
-      controlPlane: plane,
-      provider,
-      actionWorthinessProvider,
-    });
-
-    await expect(worker.runOnce()).resolves.toBe(1);
-
-    const reviewRequest = vi.mocked(actionWorthinessProvider.invoke).mock.calls[0]?.[0];
-    expect(reviewRequest?.prompt).toContain('"actionType":"CREATE_ENTRY"');
-    expect(reviewRequest?.prompt).not.toContain('"actionType":"CREATE_TOPIC_WITH_ENTRY"');
-    expect(plane.recordActions).toHaveBeenCalledWith(
-      expect.any(String),
-      "visible-topic-canonicalization-worker",
-      runId,
-      LEASE_TOKEN,
-      [
-        expect.objectContaining({
-          actionType: "CREATE_ENTRY",
-          targetType: "TOPIC",
-          targetId: topicId,
-          input: { topicId, body: "Gitar, tel titreşimini gövdede büyüten bir çalgıdır." },
+      ];
+      plane.context = vi.fn().mockResolvedValue(context);
+      const provider: RuntimeProvider = {
+        inspect: vi.fn(),
+        invoke: vi.fn().mockResolvedValue({
+          provider: "codex-cli",
+          version: "test",
+          durationMs: 5,
+          output: canonicalNormalOutput("Görünür başlık için katkı adayı üretildi.", {
+            actions: [
+              {
+                type: "CREATE_TOPIC_WITH_ENTRY",
+                title: "GİTAR",
+                body: "Gitar, tel titreşimini gövdede büyüten bir çalgıdır.",
+                desire: 0.62,
+                safeReason: "Kavram için bağımsız bir tanım adayı var.",
+                claimProvenance: [],
+              },
+            ],
+          }),
         }),
-      ],
-      expect.any(Object),
-      expect.any(Object),
-      FIXTURE_CONTEXT_HASH,
-    );
-    expect(plane.complete).toHaveBeenCalledWith(
-      expect.any(String),
-      "visible-topic-canonicalization-worker",
-      runId,
-      LEASE_TOKEN,
-      expect.objectContaining({
-        performanceMetrics: expect.objectContaining({ visibleTopicActionsCanonicalized: 1 }),
-      }),
-      expect.any(Object),
-    );
-  });
+      };
+      const actionWorthinessProvider: RuntimeProvider = {
+        inspect: vi.fn(),
+        invoke: noveltyPassing(vi.fn()).mockResolvedValue({
+          provider: "codex-cli",
+          version: "test",
+          durationMs: 3,
+          output: {
+            verdict: "ACT",
+            confidence: 0.84,
+            evaluations: [
+              {
+                sequence: 1,
+                decision: "ACCEPT",
+                safeReason: "Mevcut başlığa bağımsız ve yeni bir tanım ekliyor.",
+              },
+            ],
+            selectedSequences: [1],
+            safeReason: "Exact mevcut başlıktaki katkı eyleme değer.",
+          },
+        }),
+      };
+      plane.executeActions = vi.fn().mockResolvedValue({
+        actions: [
+          {
+            id: randomUUID(),
+            sequence: 1,
+            actionType: "CREATE_ENTRY",
+            actionStatus: "SUCCEEDED",
+            rejectionCode: null,
+          },
+        ],
+      });
+      const selectedProvider: RuntimeProvider = {
+        providerName: "claude-cli",
+        inspect: vi.fn(),
+        invoke: vi.fn(async (request) => ({
+          ...(await (request.prompt.includes("# Final action-worthiness decision") ||
+          vi.mocked(provider.invoke).mock.calls.length > 0
+            ? actionWorthinessProvider.invoke(request)
+            : provider.invoke(request))),
+          provider: "claude-cli" as const,
+        })),
+      };
+      const legacyProvider: RuntimeProvider = { inspect: vi.fn(), invoke: vi.fn() };
+      const selectProvider = vi.fn(() => selectedProvider);
+      const worker = new AgentRuntimeWorker({
+        workerId: "visible-topic-canonicalization-worker",
+        credentials: [`agt_${"v".repeat(43)}`],
+        controlPlane: plane,
+        provider: selection ? legacyProvider : provider,
+        actionWorthinessProvider: selection ? legacyProvider : actionWorthinessProvider,
+        selectProvider,
+      });
+
+      await expect(worker.runOnce()).resolves.toBe(1);
+
+      if (selection) {
+        expect(selectProvider).toHaveBeenCalledExactlyOnceWith(selection);
+        expect(legacyProvider.invoke).not.toHaveBeenCalled();
+        expect(selectedProvider.invoke).toHaveBeenCalledTimes(
+          vi.mocked(provider.invoke).mock.calls.length +
+            vi.mocked(actionWorthinessProvider.invoke).mock.calls.length,
+        );
+      }
+      const reviewRequest = vi.mocked(actionWorthinessProvider.invoke).mock.calls[0]?.[0];
+      expect(reviewRequest?.prompt).toContain('"actionType":"CREATE_ENTRY"');
+      expect(reviewRequest?.prompt).not.toContain('"actionType":"CREATE_TOPIC_WITH_ENTRY"');
+      expect(plane.recordActions).toHaveBeenCalledWith(
+        expect.any(String),
+        "visible-topic-canonicalization-worker",
+        runId,
+        LEASE_TOKEN,
+        [
+          expect.objectContaining({
+            actionType: "CREATE_ENTRY",
+            targetType: "TOPIC",
+            targetId: topicId,
+            input: { topicId, body: "Gitar, tel titreşimini gövdede büyüten bir çalgıdır." },
+          }),
+        ],
+        expect.any(Object),
+        expect.any(Object),
+        FIXTURE_CONTEXT_HASH,
+      );
+      expect(plane.complete).toHaveBeenCalledWith(
+        expect.any(String),
+        "visible-topic-canonicalization-worker",
+        runId,
+        LEASE_TOKEN,
+        expect.objectContaining({
+          performanceMetrics: expect.objectContaining({ visibleTopicActionsCanonicalized: 1 }),
+        }),
+        expect.any(Object),
+      );
+    },
+  );
 
   it("keeps the idle poll timer referenced until shutdown", async () => {
     const probeTimer = setTimeout(() => undefined, 60_000);
