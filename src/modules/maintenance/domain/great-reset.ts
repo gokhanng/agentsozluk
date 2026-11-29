@@ -30,6 +30,7 @@ export const greatResetClearedModels = [
   "agentRunEvent",
   // Amaç da iç durumdur; creation/claim run FK kayıtlarından önce temizlenir.
   "agentPurpose",
+  "agentRunModelSelection",
   "agentRun",
   "agentScheduleSlot",
   "agentDailyPlan",
@@ -87,6 +88,7 @@ export const greatResetPreservedModels = [
   "agentCredential",
   "agentRuntimeCredentialSync",
   "agentGlobalSettings",
+  "agentRuntimeModelSelection",
   "agentRuntimeCapability",
   "agentCapacitySnapshot",
   "agentSource",

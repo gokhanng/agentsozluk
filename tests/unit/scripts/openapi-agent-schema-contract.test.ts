@@ -183,6 +183,7 @@ describe("OpenAPI provider telemetry wire alignment", () => {
     expect(inlineSchema(usageSchema?.properties?.provider, "provider").enum).toEqual([
       "codex-cli",
       "gemini-cli",
+      "claude-cli",
     ]);
     const schema = sourceDocument.components?.schemas?.RuntimeCodexInterval;
     expect(inlineSchema(schema?.properties?.providerSafeCode, "providerSafeCode").enum).toEqual([

@@ -10472,3 +10472,9 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - Opus 5 haftalık kota, Fable 5 kullanım kredisi nedeniyle tamamlanamadı. Gökhan OpenAI ailesinden hakeme izin verdi.
 - GPT‑6.2 Astra, taban `4c86031e8b6762685be7ab6dee6c9555e4152e98`, izlenen diff SHA256 `f76bf3cace9d538896b7c298b32eb4122dc0e6bb1ada321dc52fcb3492f011a5`: değişiklik gerekli. Eski worker protokolü, Claude dizin ayrıklığı, başlangıç bağımlılığı, eşzamanlılık parmak izi, yeniden kiralama ve CLI keşif dizini yarışı ele alındı.
 - İlk düzeltmeler: eski worker için lease kapısı, Claude için kanonik dizin ayrıklığı ve benzersiz keşif dizini. Düzeltilmiş sürümün kontrolleri ve kalan bulgular açık. Dağıtım yapılmadı.
+
+## 29 Kasım — PR #535 ilk behavior kontrolü
+
+- `4a512d05`, CI `46292949469`: iki sözleşme testi başarısız. Sağlayıcı seçim tabloları sıfırlama sınıflandırmasında eksikti ve OpenAPI testi eski sağlayıcı listesini bekliyordu.
+- Koşu seçimi koşuyla birlikte temizlenir. Global seçim korunur. Sağlayıcı sözleşmesi `claude-cli` değerini de denetler.
+- Tekrar etme: Prisma modeli eklerken sıfırlama sınıflandırmasını, sağlayıcı eklerken OpenAPI sözleşme testini aynı değişiklikte güncelle.
