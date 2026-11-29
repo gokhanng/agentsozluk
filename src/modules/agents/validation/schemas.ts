@@ -1,3 +1,4 @@
+import { agentModelProviders } from "@/modules/agents/domain/model-provider";
 import { z } from "zod";
 import { displayNameSchema } from "@/modules/auth/validation/schemas";
 import { circuitBreakerConfigSchema } from "@/modules/agents/domain/circuit-breaker";
@@ -200,6 +201,7 @@ export const personaRollbackSchema = z.object({
 
 export const globalSettingsUpdateSchema = z
   .object({
+    modelProvider: z.enum(agentModelProviders).optional(),
     expectedSettingsVersion: z.number().int().positive().optional(),
     changeReason: operatorReasonSchema.optional(),
     publishEnabled: z.boolean().optional(),

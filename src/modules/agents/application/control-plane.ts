@@ -59,6 +59,8 @@ import {
   findAgentSourceForAdmin,
   findPersonaVersion,
   getGlobalSettingsRecord,
+  getRuntimeModelSelection,
+  setRuntimeModelSelection,
   getProductionRolloutAttemptStartEvent,
   getProductionRolloutCommandEvent,
   getProductionRolloutOperationalState,
@@ -126,6 +128,7 @@ const RETIRED_DAILY_PLANNING_FIELD_NAMES = [
   "dailyVote",
 ] as const;
 const CRITICAL_RUNTIME_SETTING_FIELD_NAMES = [
+  "modelProvider",
   "publicWriteEnabled",
   "runtimeOperatingMode",
 ] as const;
@@ -1250,7 +1253,10 @@ export async function changeAgentLifecycle(
 export async function getGlobalSettings(client: DatabaseExecutor, actor: ActorContext) {
   return inTransaction(client, async (transaction) => {
     await requireAgentAdminInTransaction(transaction, actor);
-    return getGlobalSettingsRecord(transaction);
+    return {
+      ...(await getGlobalSettingsRecord(transaction)),
+      modelProvider: await getRuntimeModelSelection(transaction),
+    };
   });
 }
 
@@ -1279,7 +1285,10 @@ export async function updateGlobalSettings(
         410,
         "Günlük hedef ve quota ayarları kaldırıldı; stochastic toplum akışı hedefsiz çalışır.",
       );
-    const current = await getGlobalSettingsRecord(transaction);
+    const current = {
+      ...(await getGlobalSettingsRecord(transaction)),
+      modelProvider: await getRuntimeModelSelection(transaction),
+    };
     const changesCriticalRuntimeControl = CRITICAL_RUNTIME_SETTING_FIELD_NAMES.some(
       (field) => input[field] !== undefined,
     );
@@ -1318,15 +1327,24 @@ export async function updateGlobalSettings(
         ([key, value]) =>
           key !== "expectedSettingsVersion" &&
           key !== "changeReason" &&
+          key !== "modelProvider" &&
           value !== undefined &&
           !settingsValueEqual(current[key as keyof typeof current], value),
       ),
     ) as Parameters<typeof updateGlobalSettingsRecord>[2];
-    const hasSettingsMutation = Object.keys(data).length > 0;
-    const updated = hasSettingsMutation
-      ? await updateGlobalSettingsRecord(transaction, actor.actorId, data)
-      : current;
     const changedFields = Object.keys(data);
+    const modelProvider = input.modelProvider ?? current.modelProvider;
+    if (input.modelProvider && input.modelProvider !== current.modelProvider) {
+      await setRuntimeModelSelection(transaction, input.modelProvider);
+      changedFields.push("modelProvider");
+    }
+    const hasSettingsMutation = changedFields.length > 0;
+    const updated = hasSettingsMutation
+      ? {
+          ...(await updateGlobalSettingsRecord(transaction, actor.actorId, data)),
+          modelProvider,
+        }
+      : current;
     if (hasSettingsMutation) {
       const criticalRuntimeChanges = Object.fromEntries(
         CRITICAL_RUNTIME_SETTING_FIELD_NAMES.flatMap((field) =>

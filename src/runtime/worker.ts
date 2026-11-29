@@ -1,3 +1,4 @@
+import type { AgentModelProvider } from "@/modules/agents/domain/model-provider";
 import {
   isRuntimeProviderExecutionSafeCode,
   runtimeProviderFailureStages,
@@ -171,6 +172,7 @@ export interface RuntimeWorkerOptions {
     reasoningEffort?: RuntimeProviderResult["reasoningEffort"];
   };
   actionWorthinessProvider?: RuntimeProvider;
+  selectProvider?: (selection: AgentModelProvider) => RuntimeProvider | Promise<RuntimeProvider>;
   /*
     Karma yazım (`src/runtime/voice-rewrite.ts`): sağlayıcı ve onun kapalı profil adı; ad koşu
     telemetrisine (`voice.profile`) yazılır. Yoksa faz kapalıdır ve çağrı bütçesi eski 8'dir;
@@ -1705,7 +1707,9 @@ export class AgentRuntimeWorker {
     const now = this.#options.now?.() ?? new Date();
     if (now.getTime() < this.#stochasticTickNotBefore) return;
     try {
-      const providerVersion = this.#options.providerMetadata?.version;
+      const providerVersion = this.#options.selectProvider
+        ? undefined
+        : this.#options.providerMetadata?.version;
       const result = providerVersion
         ? await scheduling.controlPlane.tickScheduler(
             credential,
@@ -1759,13 +1763,20 @@ export class AgentRuntimeWorker {
     let lease;
     const providerVersion = this.#options.providerMetadata?.version;
     try {
-      lease = providerVersion
+      lease = this.#options.selectProvider
         ? await this.#options.controlPlane.lease(
             credential,
             this.#options.workerId,
-            providerVersion,
+            undefined,
+            true,
           )
-        : await this.#options.controlPlane.lease(credential, this.#options.workerId);
+        : providerVersion
+          ? await this.#options.controlPlane.lease(
+              credential,
+              this.#options.workerId,
+              providerVersion,
+            )
+          : await this.#options.controlPlane.lease(credential, this.#options.workerId);
     } catch (error) {
       if (
         error instanceof RuntimeControlPlaneError &&
@@ -1780,6 +1791,11 @@ export class AgentRuntimeWorker {
     const runId = lease.run.id;
     const leaseToken = lease.run.leaseToken;
     const deadline = new RuntimeRunDeadline(lease.run.startedAt, lease.run.timeoutSeconds);
+    let runProvider = this.#options.provider;
+    let qualityProvider = this.#options.actionWorthinessProvider;
+    let providerMetadata = this.#options.providerMetadata;
+    let configuredWriter = this.#options.writer;
+    let configuredVoice = this.#options.voice;
     let runtimeStatus = "STARTING";
     let currentFailure: RuntimeWorkerFailure = runtimeWorkerFailures.starting;
     let heartbeatInFlight: Promise<void> | null = null;
@@ -1861,12 +1877,12 @@ export class AgentRuntimeWorker {
       Etkin çağrı bütçesi: karma yazım sağlayıcısı yoksa eski 8, varsa wire tavanı 12. Kapalı fazda
       son okuma, yenilik ve onarım bütçesi 12'ye çıkıştan önceki davranışla aynıdır (Astra, 16 Ekim).
     */
-    const invocationLimit = runtimeCodexInvocationBudget(this.#options.voice !== undefined);
+    let invocationLimit = runtimeCodexInvocationBudget(configuredVoice !== undefined);
     let transientCodexRetryUsed = false;
     const invokeCodexOnce = async (
       request: Parameters<RuntimeProvider["invoke"]>[0],
       phase: RuntimeCodexPhase,
-      provider: RuntimeProvider = this.#options.provider,
+      provider: RuntimeProvider = runProvider,
     ): Promise<RuntimeProviderResult> => {
       /*
         Bütçe sunucu sözleşmesinden okunuyor. Sabit olarak yazmak 28 Ağustos'ta
@@ -1944,7 +1960,7 @@ export class AgentRuntimeWorker {
     const invokeCodex = async (
       request: Parameters<RuntimeProvider["invoke"]>[0],
       phase: RuntimeCodexPhase,
-      provider: RuntimeProvider = this.#options.provider,
+      provider: RuntimeProvider = runProvider,
     ): Promise<RuntimeProviderResult> => {
       try {
         return await invokeCodexOnce(request, phase, provider);
@@ -2058,6 +2074,16 @@ export class AgentRuntimeWorker {
         deadline.requestOptions(),
       );
       deadline.throwIfStopped();
+      if (context.run.modelProvider) {
+        if (!this.#options.selectProvider)
+          throw new RuntimeProviderExecutionError("CODEX_EXEC_FAILED");
+        runProvider = await this.#options.selectProvider(context.run.modelProvider);
+        qualityProvider = runProvider;
+        providerMetadata = undefined;
+        configuredWriter = undefined;
+        configuredVoice = undefined;
+        invocationLimit = runtimeCodexInvocationBudget(false);
+      }
       if (context.run.cancelRequested) {
         deadline.requestCancel();
         deadline.throwIfStopped();
@@ -2424,11 +2450,7 @@ export class AgentRuntimeWorker {
       const actionWorthinessCandidateSequences = decision.actions
         .filter(({ actionType }) => actionType !== "NO_ACTION")
         .map(({ sequence }) => sequence);
-      if (
-        !reflectionOnly &&
-        this.#options.actionWorthinessProvider &&
-        actionWorthinessCandidateSequences.length > 0
-      ) {
+      if (!reflectionOnly && qualityProvider && actionWorthinessCandidateSequences.length > 0) {
         currentFailure = runtimeWorkerFailures.actionWorthinessProvider;
         await enterPhase("THINKING");
         const actionWorthinessResult = await invokeCodex(
@@ -2441,7 +2463,7 @@ export class AgentRuntimeWorker {
             signal: deadline.signal,
           },
           "ACTION_WORTHINESS",
-          this.#options.actionWorthinessProvider,
+          qualityProvider,
         );
         providerResult = {
           ...actionWorthinessResult,
@@ -2476,7 +2498,7 @@ export class AgentRuntimeWorker {
         düşerse `/fail` de tamamlanan denetimleri taşır. Son gözden geçirme sağlayıcısı (AW ile
         aynı) yoksa kapı da yoktur.
       */
-      const noveltyProvider = reflectionOnly ? undefined : this.#options.actionWorthinessProvider;
+      const noveltyProvider = reflectionOnly ? undefined : qualityProvider;
       const noveltyStats = () =>
         (novelty ??= {
           candidateCount: 0,
@@ -2643,7 +2665,7 @@ export class AgentRuntimeWorker {
       */
       const writerOption =
         noveltyProvider && !isMemoryConsolidationRun(context) && !isPersonaReflectionRun(context)
-          ? this.#options.writer
+          ? configuredWriter
           : undefined;
       const writerCandidates = writerOption
         ? runtimeWriterCandidates(decision, context.perception)
@@ -2790,8 +2812,8 @@ export class AgentRuntimeWorker {
         İçerik onarımının ürettiği gövde bu fazdan geçmez.
       */
       const voiceOption =
-        noveltyProvider && !consolidationRun && !personaReflectionRun && !this.#options.writer
-          ? this.#options.voice
+        noveltyProvider && !consolidationRun && !personaReflectionRun && !configuredWriter
+          ? configuredVoice
           : undefined;
       const voiceProvider = voiceOption?.provider;
       const voiceCandidates =
@@ -3312,15 +3334,14 @@ export class AgentRuntimeWorker {
         yokluğundan atlandıysa ya da koşu erken düştüyse de kolu bilmek
         gerekiyor (ITT).
       */
-      const failureCodexVersion =
-        providerResult?.version ?? this.#options.providerMetadata?.version;
+      const failureCodexVersion = providerResult?.version ?? providerMetadata?.version;
       const failureModel =
         providerResult?.model ??
         providerResult?.version ??
-        this.#options.providerMetadata?.model ??
-        this.#options.providerMetadata?.version;
+        providerMetadata?.model ??
+        providerMetadata?.version;
       const failureReasoningEffort =
-        providerResult?.reasoningEffort ?? this.#options.providerMetadata?.reasoningEffort;
+        providerResult?.reasoningEffort ?? providerMetadata?.reasoningEffort;
       const failureUsage =
         codexIntervals.length > 0 || browseExperiment
           ? {
@@ -3328,9 +3349,7 @@ export class AgentRuntimeWorker {
                 providerResult?.durationMs ??
                 codexIntervals.reduce((sum, interval) => sum + interval.durationMs, 0),
               provider:
-                providerResult?.provider ??
-                this.#options.provider.providerName ??
-                ("codex-cli" as const),
+                providerResult?.provider ?? runProvider.providerName ?? ("codex-cli" as const),
               ...(failureCodexVersion ? { codexVersion: failureCodexVersion } : {}),
               ...(failureModel ? { model: failureModel } : {}),
               ...(failureReasoningEffort ? { reasoningEffort: failureReasoningEffort } : {}),

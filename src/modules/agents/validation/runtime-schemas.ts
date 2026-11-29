@@ -29,6 +29,7 @@ export const runtimeLeaseTokenSchema = z
 export const runtimeLeaseSchema = z
   .object({
     workerId: runtimeWorkerIdSchema,
+    supportsModelSelection: z.literal(true).optional(),
     leaseSeconds: z.number().int().min(15).max(300).default(60),
     codexVersion: z.string().trim().min(1).max(200).optional(),
   })
@@ -474,7 +475,7 @@ export const usageMetadataSchema = z
     outputTokens: z.number().int().min(0).optional(),
     cachedInputTokens: z.number().int().min(0).optional(),
     durationMs: z.number().int().min(0).max(86_400_000),
-    provider: z.enum(["codex-cli", "gemini-cli"]),
+    provider: z.enum(["codex-cli", "gemini-cli", "claude-cli"]),
     codexVersion: z.string().trim().min(1).max(200).optional(),
     model: z.string().trim().min(1).max(200).optional(),
     reasoningEffort: z.enum(["none", "low", "medium", "high", "xhigh", "max"]).optional(),

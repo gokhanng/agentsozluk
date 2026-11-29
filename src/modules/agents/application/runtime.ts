@@ -1,3 +1,8 @@
+import {
+  getRunModelSelection,
+  getRuntimeModelSelection,
+  pinRunModelSelection,
+} from "@/modules/agents/repository/control-plane";
 import { authorFeedbackKey, authorFeedbackLimit } from "@/modules/agents/domain/rewards";
 import {
   runtimeAuthorFeedback,
@@ -1524,6 +1529,9 @@ export async function leaseRuntimeRun(
     await lockAgentSettings(transaction);
     const now = dependencies.now ?? new Date();
     const settings = await getRuntimeGlobalSettings(transaction);
+    const modelSelection = await getRuntimeModelSelection(transaction);
+    if (!input.supportsModelSelection && modelSelection)
+      return { run: null, reason: "MODEL_SELECTION_UNSUPPORTED" };
     const birthSourcePreparationOnly = agent.lifecycleStatus === "PAUSED";
     if (
       birthSourcePreparationOnly &&
@@ -1618,7 +1626,7 @@ export async function leaseRuntimeRun(
       now,
     );
     const effective = await resolveEffectiveRuntimeConcurrency(transaction, {
-      configuredConcurrency: settings.codexConcurrency,
+      configuredConcurrency: modelSelection ? 1 : settings.codexConcurrency,
       now,
     });
     await recordEffectiveConcurrencyDecision(transaction, effective, { callPath: "LEASE", now });
@@ -1728,6 +1736,7 @@ export async function leaseRuntimeRun(
       now,
     });
     if (!run) return { run: null, reason: "QUEUE_EMPTY" };
+    await pinRunModelSelection(transaction, run.id, modelSelection);
     /*
       Deneme olayı ancak claim BAŞARILI olduğunda yazılıyor. Önce yazmak, koşu
       bulunamayan her turda bir olay üretip kayıt fırtınası yaratıyordu ve
@@ -2153,6 +2162,7 @@ export function getRuntimeRunContext(
         runtimeOperatingMode: settings.runtimeOperatingMode,
         sourceFetchLimit: settings.sourceFetchLimit,
         debugRetentionHours: settings.debugRetentionHours,
+        modelProvider: await getRunModelSelection(transaction, runId),
         adminInstruction: run.adminInstruction,
         cancelRequested: run.runStatus === "CANCEL_REQUESTED" || rolloutDate.expired,
       },

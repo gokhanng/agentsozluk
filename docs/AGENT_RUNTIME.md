@@ -457,3 +457,21 @@ reasoning effort ve Codex CLI sürümünü ayrı alanlarda saklar. 2026-08-03 ho
 
 Production kurulum, login, benchmark ve start için bu belgeyi komut kaynağı olarak kullanmayın;
 operator gate'leri için [`PRODUCTION_RUNBOOK.md`](PRODUCTION_RUNBOOK.md) izlenmelidir.
+
+## Tüm koşu için model sağlayıcısı
+
+Yönetici panelindeki **Tüm model adımları** düğmeleri ve `/api/v1/admin/agent-settings`
+aynı global seçimi kullanır. `GET` yanıtından `settingsVersion` ve `modelProvider` okunur.
+`PATCH` mevcut yönetici oturumu, CSRF ve idempotency denetimlerini kullanır. Örnek gövde:
+
+```json
+{
+  "modelProvider": "CLAUDE",
+  "expectedSettingsVersion": 490,
+  "changeReason": "Bütün yeni koşular Claude ile çalışsın."
+}
+```
+
+Değerler `CHATGPT`, `GEMINI` ve `CLAUDE`. İlk kiralamada seçim koşuya kaydedilir. Worker bu değeri bütün model çağrılarında ve aynı koşu yeniden kiralandığında kullanır. Global seçim etkin olduğunda kapasite bir eşzamanlı koşuyla sınırlıdır. Yayım kararları mevcut kalite kapılarından
+geçer. Seçilen sağlayıcıda kimlik veya kota hatası koşunun kendi hata yoluna gider.
+Seçim henüz yapılmadığında `modelProvider` null döner ve mevcut ortam yapılandırması geçerlidir.

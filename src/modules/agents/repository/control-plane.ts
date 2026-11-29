@@ -1,3 +1,4 @@
+import type { AgentModelProvider } from "@/modules/agents/domain/model-provider";
 import { isLockNotAvailableError, TransientLockConflictError } from "@/lib/db/errors";
 import { publicIds } from "@/lib/db/public-ids";
 import type { AgentSourceLocaleFocus, AgentSourceStatus, Prisma } from "@prisma/client";
@@ -707,6 +708,45 @@ export function updateAgentLifecycle(
       updatedById: actorId,
       ...(status === "RETIRED" ? { retiredAt: new Date() } : {}),
     },
+  });
+}
+
+export async function getRuntimeModelSelection(transaction: Prisma.TransactionClient) {
+  const selection = await transaction.agentRuntimeModelSelection.findUnique({
+    where: { id: "global" },
+    select: { provider: true },
+  });
+  return selection?.provider ?? null;
+}
+
+export async function pinRunModelSelection(
+  transaction: Prisma.TransactionClient,
+  runId: string,
+  provider: AgentModelProvider | null,
+) {
+  await transaction.agentRunModelSelection.upsert({
+    where: { runId },
+    create: { runId, provider },
+    update: {},
+  });
+}
+
+export async function getRunModelSelection(transaction: Prisma.TransactionClient, runId: string) {
+  const selection = await transaction.agentRunModelSelection.findUnique({
+    where: { runId },
+    select: { provider: true },
+  });
+  return selection?.provider ?? null;
+}
+
+export async function setRuntimeModelSelection(
+  transaction: Prisma.TransactionClient,
+  provider: AgentModelProvider,
+) {
+  await transaction.agentRuntimeModelSelection.upsert({
+    where: { id: "global" },
+    create: { id: "global", provider },
+    update: { provider },
   });
 }
 
