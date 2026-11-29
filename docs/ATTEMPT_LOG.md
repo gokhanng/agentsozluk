@@ -10478,3 +10478,8 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - `4a512d05`, CI `46292949469`: iki sözleşme testi başarısız. Sağlayıcı seçim tabloları sıfırlama sınıflandırmasında eksikti ve OpenAPI testi eski sağlayıcı listesini bekliyordu.
 - Koşu seçimi koşuyla birlikte temizlenir. Global seçim korunur. Sağlayıcı sözleşmesi `claude-cli` değerini de denetler.
 - Tekrar etme: Prisma modeli eklerken sıfırlama sınıflandırmasını, sağlayıcı eklerken OpenAPI sözleşme testini aynı değişiklikte güncelle.
+
+## 29 Kasım — PR #535 ikinci Astra incelemesi
+
+- `8ae5be9535f3beb1b76d793961538677a281d1de`, CI `46293923661`: yedi kontrol geçti. GPT‑6.2 Astra eksik varsayılan CLI ayarının açılışı kesmesini, eski Claude yazar başlangıcındaki yalıtım boşluğunu ve dağıtımdan önce kiralanmış koşunun seçim kaydını ele aldı.
+- Varsayılan sağlayıcının kurulamaması yalnız o sağlayıcıyı isteyen koşuda hata verir. Claude ana ve yazar yolları aynı kanonik dizin kontrolünü kullanır. İlk kayıt eklenirken eski bir koşunun ikinci ve sonraki kiralamasında ortam seçimi korunur. Önceden sabitlenmiş bir seçim güncellenmez.

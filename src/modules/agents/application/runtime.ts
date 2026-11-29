@@ -1736,7 +1736,7 @@ export async function leaseRuntimeRun(
       now,
     });
     if (!run) return { run: null, reason: "QUEUE_EMPTY" };
-    await pinRunModelSelection(transaction, run.id, modelSelection);
+    await pinRunModelSelection(transaction, run.id, run.attempts === 1 ? modelSelection : null);
     /*
       Deneme olayı ancak claim BAŞARILI olduğunda yazılıyor. Önce yazmak, koşu
       bulunamayan her turda bir olay üretip kayıt fırtınası yaratıyordu ve

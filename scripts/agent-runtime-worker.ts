@@ -1,4 +1,4 @@
-import type { RuntimeProvider } from "../src/runtime/provider";
+import { RuntimeProviderExecutionError, type RuntimeProvider } from "../src/runtime/provider";
 import { ClaudeRuntimeProvider } from "../src/runtime/claude-runtime-provider";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -31,7 +31,6 @@ import {
   buildMainRuntimeProvider,
   mainRuntimeProviderEnvironmentShape,
   protectedRuntimeDirectoriesFromEnvironment,
-  validateMainRuntimeProviderEnvironment,
 } from "../src/runtime/main-provider";
 import { TopicReferenceFetcher } from "../src/runtime/topic-reference";
 
@@ -112,7 +111,6 @@ const workerEnvironmentSchema = z
       environment.AGENT_RUNTIME_STOCHASTIC_TICK_MIN_MS,
     { message: "Stochastic tick maksimumu minimumdan küçük olamaz." },
   )
-  .superRefine(validateMainRuntimeProviderEnvironment)
   .passthrough();
 
 async function main(): Promise<void> {
@@ -136,10 +134,19 @@ async function main(): Promise<void> {
     pruneGeminiHomeState: true,
     protectedDirectories: protectedRuntimeDirectoriesFromEnvironment(environment),
   };
-  const provider = buildMainRuntimeProvider({
-    ...mainProviderOptions,
-    mainProvider: environment.AGENT_RUNTIME_MAIN_PROVIDER,
-  });
+  const provider: RuntimeProvider = (() => {
+    try {
+      return buildMainRuntimeProvider({
+        ...mainProviderOptions,
+        mainProvider: environment.AGENT_RUNTIME_MAIN_PROVIDER,
+      });
+    } catch {
+      const unavailable = async () => {
+        throw new RuntimeProviderExecutionError("CODEX_EXEC_FAILED");
+      };
+      return { inspect: unavailable, invoke: unavailable };
+    }
+  })();
   const capability = await provider.inspect().catch(() => undefined);
   if (capability?.supportsStructuredOutput)
     process.stdout.write(
@@ -182,19 +189,35 @@ async function main(): Promise<void> {
         geminiShare?: number;
       }
     | undefined;
-  if (environment.AGENT_RUNTIME_WRITER_PROFILE) {
+  async function isolatedClaudeDirectories() {
     if (!environment.AGENT_RUNTIME_CLAUDE_HOME || !environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT)
-      throw new Error(
-        "Claude yazar için AGENT_RUNTIME_CLAUDE_HOME ve AGENT_RUNTIME_CLAUDE_WORK_ROOT gerekli.",
-      );
-    const writerProvider = new ClaudeCliProvider({
-      executable: environment.CLAUDE_EXECUTABLE,
-      sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
-      configHome: environment.AGENT_RUNTIME_CLAUDE_HOME,
-      workRoot: environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT,
-      profile: environment.AGENT_RUNTIME_WRITER_PROFILE,
-    });
+      throw new Error("Claude sağlayıcısı için izole home ve work dizinleri gerekir.");
+    const home = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_HOME);
+    const work = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT);
+    await assertGeminiDirectoryIsolation(home, work, [
+      "/var/lib/agent-sozluk-runtime",
+      "/etc/agent-sozluk",
+      credentialFile,
+      ...[
+        environment.AGENT_RUNTIME_ENROLLMENT_KEY_FILE,
+        environment.AGENT_RUNTIME_CODEX_HOME,
+        environment.AGENT_RUNTIME_WORK_ROOT,
+        environment.AGENT_RUNTIME_GEMINI_HOME,
+        environment.AGENT_RUNTIME_GEMINI_WORK_ROOT,
+      ].filter((value): value is string => Boolean(value)),
+    ]);
+    return { home, work };
+  }
+  if (environment.AGENT_RUNTIME_WRITER_PROFILE) {
     try {
+      const { home, work } = await isolatedClaudeDirectories();
+      const writerProvider = new ClaudeCliProvider({
+        executable: environment.CLAUDE_EXECUTABLE,
+        sandboxExecutable: environment.CODEX_SANDBOX_EXECUTABLE,
+        configHome: home,
+        workRoot: work,
+        profile: environment.AGENT_RUNTIME_WRITER_PROFILE,
+      });
       const writerCapability = await writerProvider.inspect();
       writer = {
         provider: writerProvider,
@@ -236,8 +259,8 @@ async function main(): Promise<void> {
               : []),
             ...(environment.AGENT_RUNTIME_CODEX_HOME ? [environment.AGENT_RUNTIME_CODEX_HOME] : []),
             ...(environment.AGENT_RUNTIME_WORK_ROOT ? [environment.AGENT_RUNTIME_WORK_ROOT] : []),
-            environment.AGENT_RUNTIME_CLAUDE_HOME,
-            environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT,
+            home,
+            work,
           ],
         });
         try {
@@ -284,22 +307,7 @@ async function main(): Promise<void> {
       if (cached) return cached;
       let selected;
       if (selection === "CLAUDE") {
-        if (!environment.AGENT_RUNTIME_CLAUDE_HOME || !environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT)
-          throw new Error("Claude sağlayıcısı için izole home ve work dizinleri gerekir.");
-        const home = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_HOME);
-        const work = await canonicalDirectory(environment.AGENT_RUNTIME_CLAUDE_WORK_ROOT);
-        await assertGeminiDirectoryIsolation(home, work, [
-          "/var/lib/agent-sozluk-runtime",
-          "/etc/agent-sozluk",
-          credentialFile,
-          ...[
-            environment.AGENT_RUNTIME_ENROLLMENT_KEY_FILE,
-            environment.AGENT_RUNTIME_CODEX_HOME,
-            environment.AGENT_RUNTIME_WORK_ROOT,
-            environment.AGENT_RUNTIME_GEMINI_HOME,
-            environment.AGENT_RUNTIME_GEMINI_WORK_ROOT,
-          ].filter((value): value is string => Boolean(value)),
-        ]);
+        const { home, work } = await isolatedClaudeDirectories();
         selected = new ClaudeRuntimeProvider(
           new ClaudeCliProvider({
             runtimeMode: true,
