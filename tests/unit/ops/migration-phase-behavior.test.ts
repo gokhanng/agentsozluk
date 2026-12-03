@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -345,6 +345,36 @@ echo GECTI`);
       expect(light.status, light.stderr).toBe(0);
       expect(light.stdout).toContain("GECTI");
       expect(light.stdout).toContain("light=1 db=8520000000 excluded=4430000000");
+    });
+
+    it("dump sınırı aşarsa yazımı keser ve yarım dosyayı siler (Sol 6.1)", () => {
+      const result = harness(`
+db_fingerprint() { : >"$2"; }
+sequence_safety() { :; }
+schema_hash() { printf 'x\\n'; }
+table_schema_hashes() { : >"$2"; }
+prisma_history() { :; }
+backups_dir="$state_dir/backups"
+mkdir -p "$backups_dir"
+assert_disk_budget() { printf '64\\n' >"$migration_dir/dump-limit"; }
+compose_stub() { head -c 4096 /dev/zero; }
+backup_and_fingerprint
+echo ULASILMAMALI`);
+      expect(result.status).toBe(97);
+      expect(result.stderr).toContain("code=BACKUP_DUMP_TOO_LARGE");
+      expect(result.stdout).not.toContain("ULASILMAMALI");
+      expect(readdirSync(path.join(result.root, "state/backups"))).toEqual([]);
+    });
+
+    it("hata tuzağı kapsayıcıdaki geri yükleme listesini de siler (Sol 6.1)", () => {
+      const result = harness(`
+trap migration_exit_trap EXIT
+light_list_container_path=/tmp/a5-0123456789abcdef.list
+exit 3`);
+      expect(result.status).toBe(3);
+      expect(readFileSync(path.join(result.root, "calls.log"), "utf8")).toContain(
+        "compose exec -T db rm -f /tmp/a5-0123456789abcdef.list",
+      );
     });
 
     it("SQL hayat defterini anarsa ya da incelenmiş profille birlikteyse durur", () => {

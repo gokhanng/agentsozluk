@@ -46,6 +46,7 @@ reviewed_migration_profile="${reviewed_migration_profile:-}"
 # blokları açılarak doğrulanır. Yalnız `apply-light:` modunda, yalnız-ekleme SQL'inde
 # ve SQL bu tabloyu hiç anmıyorsa (ve ona FK veren tablo yoksa) açılır.
 scratch_light="${scratch_light:-0}"
+light_list_container_path=''
 light_excluded_table=agent_runtime_events
 
 migration_fail() {
@@ -404,9 +405,12 @@ SQL
   if test "$stage" = full && test "$backup_device" = "$data_device"; then
     ((free_backup >= dump_budget + 2 * scratch_budget + 1073741824)) ||
       migration_fail DISK_HEADROOM_COMBINED
+    # Dump bu sınırı aşarsa yazım kesilir: restore payı ve 1 GiB rezerv korunur (Sol 6.1).
+    printf '%s\n' "$((free_backup - 2 * scratch_budget - 1073741824))" >"$migration_dir/dump-limit"
   elif test "$stage" = full; then
     ((free_backup >= dump_budget + 1073741824)) || migration_fail DISK_HEADROOM_BACKUP
     ((free_data >= 2 * scratch_budget + 1073741824)) || migration_fail DISK_HEADROOM_DATA
+    printf '%s\n' "$((free_backup - 1073741824))" >"$migration_dir/dump-limit"
   else
     ((free_data >= 2 * scratch_budget + 1073741824)) || migration_fail DISK_HEADROOM_RESTORE
   fi
@@ -673,10 +677,25 @@ backup_and_fingerprint() {
   backup="$backups_dir/agent-sozluk-$stamp-pre-${candidate_sha:0:12}.dump"
   partial="$backup.partial"
   test ! -e "$backup" && test ! -e "$partial"
-  local deadline
+  local deadline dump_limit
+  dump_limit="$(cat "$migration_dir/dump-limit")"
+  [[ "$dump_limit" =~ ^[0-9]+$ ]] && ((dump_limit > 0)) || migration_fail DUMP_LIMIT_INVALID
   deadline_prefix
-  (umask 077 && "${deadline[@]}" "${compose[@]}" exec -T db pg_dump -Fc --no-owner --no-privileges \
-    -U agent_sozluk -d agent_sozluk </dev/null >"$partial") || migration_fail BACKUP_DUMP_FAILED
+  if ! (umask 077 && "${deadline[@]}" "${compose[@]}" exec -T db pg_dump -Fc --no-owner \
+    --no-privileges -U agent_sozluk -d agent_sozluk </dev/null |
+    head -c "$((dump_limit + 1))" >"$partial"); then
+    # Sınırda kesilen dump `head` çıkınca SIGPIPE ile düşer; nedeni boyuttur.
+    if test -f "$partial" && (($(stat -c %s "$partial") > dump_limit)); then
+      rm -f "$partial"
+      migration_fail BACKUP_DUMP_TOO_LARGE
+    fi
+    rm -f "$partial"
+    migration_fail BACKUP_DUMP_FAILED
+  fi
+  if (($(stat -c %s "$partial") > dump_limit)); then
+    rm -f "$partial"
+    migration_fail BACKUP_DUMP_TOO_LARGE
+  fi
   test -s "$partial"
   deadline_prefix
   "${deadline[@]}" "${compose[@]}" exec -T db pg_restore --list <"$partial" >/dev/null ||
@@ -789,6 +808,7 @@ SQL
   if test "${scratch_light:-0}" = 1; then
     "${compose[@]}" exec -T db rm -f "$light_list_container_path" </dev/null ||
       migration_fail LIGHT_SCRATCH_LIST_CLEANUP_FAILED
+    light_list_container_path=''
   fi
 
   db_fingerprint "$scratch_database" "$migration_dir/restore-fingerprint"
@@ -1231,6 +1251,10 @@ migration_exit_trap() {
     if ((production_timeouts_set == 1)); then
       reset_database_timeouts agent_sozluk ||
         printf 'RELEASE_WARN database timeouts left on agent_sozluk; see runbook\n' >&2
+    fi
+    if test -n "${light_list_container_path:-}"; then
+      "${compose[@]}" exec -T db rm -f "$light_list_container_path" </dev/null >/dev/null 2>&1 ||
+        printf 'RELEASE_WARN light restore list left: %s\n' "$light_list_container_path" >&2
     fi
     if test -n "$scratch_database" && ((scratch_owned == 1)); then
       drop_scratch || printf 'RELEASE_WARN scratch database left: %s\n' "$scratch_database" >&2

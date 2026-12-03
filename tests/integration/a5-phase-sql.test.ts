@@ -239,13 +239,22 @@ describe("A5 faz SQL'i gerçek PostgreSQL'de", () => {
     await integrationDatabase.$executeRaw`
       INSERT INTO "agent_runtime_events" ("eventType", "safeMessage", "metadata")
       VALUES ('a5.light.probe', 'hafif prova sınaması', '{}'::jsonb)`;
+    // Üretimdeki gibi: dump akışa yazılır (veri blok ofsetleri yok), arşiv de restore'a
+    // ve listeye pipe üzerinden gelir (Sol 6.1: düz dosya aranabilir olduğu için sınamaz).
     const dump = path.join(root, "light.dump");
-    execFileSync("pg_dump", ["-Fc", "--no-owner", "--no-privileges", "-f", dump, "-d", libpqUrl()]);
+    const dumped = spawnSync(
+      "bash",
+      ["-c", 'pg_dump -Fc --no-owner --no-privileges -d "$1" | cat >"$2"', "_", libpqUrl(), dump],
+      { encoding: "utf8" },
+    );
+    expect(dumped.status, dumped.stderr).toBe(0);
     await integrationDatabase.$executeRaw`DROP DATABASE IF EXISTS "agent_sozluk_a5_probe_test" WITH (FORCE)`;
     await integrationDatabase.$executeRaw`CREATE DATABASE "agent_sozluk_a5_probe_test" TEMPLATE template0`;
 
     const restored = phase(`
 scratch_light=1
+piped_compose() { cat | compose_stub "$@"; }
+compose=(piped_compose)
 light_restore_list "${dump}"
 "\${compose[@]}" exec -T db pg_restore --exit-on-error --no-owner --no-privileges \
   -L "$light_list_container_path" -U agent_sozluk -d ${probeDatabase} <"${dump}"
