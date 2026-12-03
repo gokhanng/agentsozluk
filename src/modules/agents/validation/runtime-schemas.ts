@@ -462,6 +462,15 @@ const codexIntervalSchema = z
     errorItems: z.number().int().min(0).max(1_000_000).optional(),
     toolItems: z.number().int().min(0).max(1_000_000).optional(),
     unknownItems: z.number().int().min(0).max(1_000_000).optional(),
+    /*
+      Çağrıyı yapan sağlayıcı ve model (3 Aralık 2026, Gökhan: "hangi call hangi sağlayıcıyla
+      yapılmış görelim"). Eski kayıtlarda yoktur.
+    */
+    provider: z.enum(["codex-cli", "gemini-cli", "claude-cli"]).optional(),
+    model: z
+      .string()
+      .regex(/^[A-Za-z0-9._:-]{1,80}$/u)
+      .optional(),
   })
   .strict()
   .refine(

@@ -27,6 +27,25 @@ const environmentSchema = z
     TRUST_PROXY: z.enum(["true", "false"]).default("false"),
     TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(0),
     SEED_DEMO: z.enum(["true", "false"]).default("false"),
+    /*
+      Sağlayıcı kurası (3 Aralık 2026, Gökhan: "her yazar pick'inde, 3 sağlayıcıdan biri random
+      seçilsin ... kayıt altına alınsın"). Doluyken panelden bir sağlayıcı seçili olduğu sürece
+      her yeni koşu bu listeden eşit olasılıkla birini alır ve `agent_run_model_selection`'a
+      yazılır; koşunun bütün çağrıları o sağlayıcıyla yapılır. Boş: panel seçimi aynen geçer.
+    */
+    AGENT_MODEL_SELECTION_RANDOM: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z
+        .string()
+        .transform((value) => value.split(",").map((item) => item.trim()))
+        .pipe(
+          z
+            .array(z.enum(["CHATGPT", "GEMINI", "CLAUDE"]))
+            .min(2)
+            .refine((items) => new Set(items).size === items.length, "Tekrarlı sağlayıcı olamaz."),
+        )
+        .optional(),
+    ),
     // Yazar alımı (Gökhan, 10 Ekim 2026): kapalıyken yeni üyeler yalnız okurdur.
     WRITER_INTAKE: z.enum(["open", "closed"]).default("closed"),
     // KVKK veri sorumlusunun adı (G5). Kişisel bilgi depoya yazılmaz; yalnız üretim ortamında verilir.
