@@ -1853,6 +1853,12 @@ export class AgentRuntimeWorker {
       errorItems?: number;
       toolItems?: number;
       unknownItems?: number;
+      /*
+        Çağrıyı yapan sağlayıcı ve model (3 Aralık). Panel seçimi ya da kurayla sabitlenen
+        koşularda ayrı yazar/ses fazları kapalıdır (`configuredWriter`/`configuredVoice`), yani
+        koşunun BÜTÜN model çağrıları bu listededir. Panel seçimi yokken açılabilen ayrı yazar
+        çağrısı burada değil, `writer` özetinde (profil = model, kol) sayılır.
+      */
       provider?: RuntimeProviderName;
       model?: string;
     }> = [];

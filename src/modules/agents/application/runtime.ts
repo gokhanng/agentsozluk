@@ -1760,8 +1760,9 @@ export async function leaseRuntimeRun(
       dependencies.randomModelProviders === undefined
         ? (getEnvironment().AGENT_MODEL_SELECTION_RANDOM ?? null)
         : dependencies.randomModelProviders;
+    // Kura yalnız ilk denemede çekilir (Sol 6.1); yeniden denemede sabitlenmiş kayıt kalır.
     const runModelSelection =
-      modelSelection && randomProviders && randomProviders.length > 0
+      run.attempts === 1 && modelSelection && randomProviders && randomProviders.length > 0
         ? (dependencies.pickModelProvider ?? pickRandomModelProvider)(randomProviders)
         : modelSelection;
     await pinRunModelSelection(transaction, run.id, run.attempts === 1 ? runModelSelection : null);

@@ -1253,10 +1253,15 @@ describe("internal agent runtime API with PostgreSQL", () => {
         { workerId: "worker-kura-2", leaseSeconds: 60, supportsModelSelection: true },
         {
           randomModelProviders: ["CHATGPT", "GEMINI", "CLAUDE"],
-          pickModelProvider: () => "GEMINI",
+          pickModelProvider: (providers) => {
+            seen.push([...providers]);
+            return "GEMINI";
+          },
         },
       );
       expect(retried.run).toMatchObject({ id: first.run!.id, attempts: 2 });
+      // Yeniden denemede kura çekilmez (Sol 6.1).
+      expect(seen).toHaveLength(1);
       expect(
         await integrationDatabase.agentRunModelSelection.findUnique({
           where: { runId: first.run!.id },
