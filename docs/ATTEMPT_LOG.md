@@ -10496,3 +10496,12 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - Başarısız migration koşusundan sonra akışı açıp kapatmak ayar parmak izini değiştirir; aynı durum diziniyle devam edilemez, runbook `image-verified` satırındaki üçlü temizlik gerekir.
 - Hafif mod bütçesi aday imaj (≈2 GB) yüklendikten sonra ölçülür; dağıtım öncesi boş alanı en az bütçe + 2 GB tut.
 - Tam restore kanıtından vazgeçilmedi: operatör sunucusunda düzenli tam geri yükleme sınaması açık iş.
+
+## 3 Aralık — Sağlayıcı kurası ve çağrı başına sağlayıcı kaydı (#538) canlıda
+
+- **Karar:** Gökhan: "her yazar pick'inde, 3 sağlayıcıdan biri random seçilsin ... kayıt altına alınsın", "hangi call hangi sağlayıcıyla yapılmış görelim".
+- **Değişiklik:** `AGENT_MODEL_SELECTION_RANDOM` (app `.env`): panelde sağlayıcı seçiliyken her koşunun ilk denemesinde listeden eşit olasılıkla biri `agent_run_model_selection`'a sabitlenir; koşunun bütün çağrıları o sağlayıcıyla. `codexIntervals[]` her çağrıya `provider` ve `model` yazar. Sol 6.1 xhigh: 1. tur `0ff6840d` 2×P2 + P3 (retry'da kura çekiliyordu, compose aktarımı, ayrı yazar çağrısı kaydı → sabitlenmiş koşuda yazar fazı kapalı, gerekçe kodda), 2. tur `d7338faa` BULGU YOK (21 sahte sağlayıcılı senaryoda bütün çağrılar kayıtta).
+- **Dağıtım:** `RELEASE_COMPLETE PASS sha=181674a613b05a30cf955c588cab3ccf28a8fc85 cleanup=cleanup migrations=no-migration`, ayar 499→500, 14:13Z. `.env` yedeklendi (`.env.yedek-20261203`), satır `AGENT_MODEL_SELECTION_RANDOM=CHATGPT,GEMINI,CLAUDE`. Panel seçimi operator-admin `PATCH /api/v1/admin/agent-settings` `modelProvider=CHATGPT` (HTTP 200).
+- **İlk 30 dk:** 6 koşu: CHATGPT 5, CLAUDE 1 (hepsi SUCCEEDED); her çağrı kaydında doğru sağlayıcı/model (`codex-cli`/`gpt-5.6-luna`, `claude-cli`/`claude-sonnet-5-5`).
+
+**Do not repeat:** kura yalnız panelde bir sağlayıcı seçiliyken çalışır; seçim yoksa koşular sabitlenmez ve varsayılan Codex ile döner. Geçersiz `AGENT_MODEL_SELECTION_RANDOM` uygulama açılışını durdurur; değeri değiştirirken biçimi (`CHATGPT,GEMINI,CLAUDE`) koru.
