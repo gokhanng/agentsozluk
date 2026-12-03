@@ -10483,3 +10483,16 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 
 - `8ae5be9535f3beb1b76d793961538677a281d1de`, CI `46293923661`: yedi kontrol geçti. GPT‑6.2 Astra eksik varsayılan CLI ayarının açılışı kesmesini, eski Claude yazar başlangıcındaki yalıtım boşluğunu ve dağıtımdan önce kiralanmış koşunun seçim kaydını ele aldı.
 - Varsayılan sağlayıcının kurulamaması yalnız o sağlayıcıyı isteyen koşuda hata verir. Claude ana ve yazar yolları aynı kanonik dizin kontrolünü kullanır. İlk kayıt eklenirken eski bir koşunun ikinci ve sonraki kiralamasında ortam seçimi korunur. Önceden sabitlenmiş bir seçim güncellenmez.
+
+## 3 Aralık — Hafif migration provası (#536) ve `20261128180000_agent_model_provider` canlıda
+
+- **Sorun:** #535 migration'ı (enum + 2 boş tablo) diske sığmıyordu: tam prova `3 × DB + 1 GiB` = 27,7 GB, boş 14 GB. Veritabanı 8,5 GB; 4,4 GB'ı hash zincirli `agent_runtime_events`, 2,9 GB'ı `agent_runs` (çoğu `perceptionSummary`); ölü satır yok. Gökhan disk büyütmeyi ve veri silmeyi istemedi.
+- **Danışma:** Astra (`gpt-6-astra`, depo okuyarak) ve Gemini Neon (metin): dar payla bütçe (B) reddedildi; operatör sunucusunda prova uzun vadede doğru (Docker yok, 3 GB RAM; native PG16 gerekir); kısa vadede dar, açık sınırlı hafif mod kabul edilebilir. İkisi de FK'nin `agent_runs` üzerinde kısa `SHARE ROW EXCLUSIVE` kilidi aldığını hatırlattı.
+- **Değişiklik (#536):** `--light-scratch` / `apply-light:`; scratch `agent_runtime_events` verisi olmadan (`pg_restore -L`, arşiv stdin'den), yedek tam ve tüm veri blokları açılarak doğrulanır, parmak izi o tablo dışında birebir, dump bayt sınırı. Sol 6.1 xhigh: 1. tur `757d3aac` 2×P2+P3, 2. tur `db797749` 2×P2, 3. tur `5c3fcd81` BULGU YOK. CI gerçek PostgreSQL'de pipe ile hafif restore testi dahil yeşil.
+- **Dağıtım:** main `3da3cefd`, RC 47098667675. 1. koşu `DISK_HEADROOM_COMBINED` (aday imaj sonrası 12,54 GB, bütçe 12,8): Temmuz'dan kalan `releases/.defective-e74d60…` (761 MB, eski kod kopyası, 13 Ekim eski sürüm temizliği kapsamında) silindi, journal 100 MB, apt önbelleği → 13,81 GB. 2. koşu `UNEXPECTED line=283` (ayar parmak izi: ilk koşunun duraklat/aç döngüsü ayarı değiştirdi). Runbook `image-verified` satırıyla denetlendi (şema değişmedi, çalışan imaj = `previous-image-id`, dondurma yok); kilit + işaret + durum dizini birlikte kaldırıldı. 3. koşu: `RELEASE_MIGRATION_DISK stage=full light=1 db=8987909143 excluded=4646543360 free=13815033856`, yedek 2.682.966.217 bayt, restore öncesi boş 11,1 GB; `RELEASE_COMPLETE PASS sha=3da3cefd7a4f7c3c380d7d78ad207f3fd6d55b0f cleanup=cleanup migrations=apply-light:20261128180000_agent_model_provider`, ayar 497→498, 12:29Z. Sonrası disk %70 (12 GB; ön yedek `…-pre-3da3cefd7a4f.dump` duruyor). Uyarı: `RELEASE_WARN host inventory drift=4`.
+
+**Do not repeat:**
+
+- Başarısız migration koşusundan sonra akışı açıp kapatmak ayar parmak izini değiştirir; aynı durum diziniyle devam edilemez, runbook `image-verified` satırındaki üçlü temizlik gerekir.
+- Hafif mod bütçesi aday imaj (≈2 GB) yüklendikten sonra ölçülür; dağıtım öncesi boş alanı en az bütçe + 2 GB tut.
+- Tam restore kanıtından vazgeçilmedi: operatör sunucusunda düzenli tam geri yükleme sınaması açık iş.
