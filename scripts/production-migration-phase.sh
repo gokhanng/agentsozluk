@@ -1253,7 +1253,12 @@ migration_exit_trap() {
         printf 'RELEASE_WARN database timeouts left on agent_sozluk; see runbook\n' >&2
     fi
     if test -n "${light_list_container_path:-}"; then
-      "${compose[@]}" exec -T db rm -f "$light_list_container_path" </dev/null >/dev/null 2>&1 ||
+      # Kurtarma bütçesiyle sınırlı: takılan bir temizlik eski sitenin geri açılmasını
+      # engellememeli (Sol 6.1, 2. tur).
+      local deadline
+      deadline_prefix
+      "${deadline[@]}" "${compose[@]}" exec -T db rm -f "$light_list_container_path" \
+        </dev/null >/dev/null 2>&1 ||
         printf 'RELEASE_WARN light restore list left: %s\n' "$light_list_container_path" >&2
     fi
     if test -n "$scratch_database" && ((scratch_owned == 1)); then

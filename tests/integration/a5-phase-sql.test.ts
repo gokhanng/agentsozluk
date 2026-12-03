@@ -253,7 +253,7 @@ describe("A5 faz SQL'i gerçek PostgreSQL'de", () => {
 
     const restored = phase(`
 scratch_light=1
-piped_compose() { cat | compose_stub "$@"; }
+piped_compose() { { cat || true; } | compose_stub "$@"; }
 compose=(piped_compose)
 light_restore_list "${dump}"
 "\${compose[@]}" exec -T db pg_restore --exit-on-error --no-owner --no-privileges \
