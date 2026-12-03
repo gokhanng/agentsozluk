@@ -307,4 +307,107 @@ printf 'faz=%s\\n' "$(cat "$migration_marker/phase")"
 `);
     expect(result.stdout).toContain("faz=frozen");
   });
+
+  describe("hafif prova (3 Aralık)", () => {
+    // 8,5 GB veritabanı, 4,43 GB hayat defteri, aynı dosya sisteminde 14 GB boş alan.
+    const diskStubs = (light: number) => `
+scratch_light=${light}
+backups_dir="$state_dir/backups"
+db_psql() {
+  local input=""
+  if ! test -t 0; then input="$(cat)"; fi
+  case "$*$input" in
+    *pg_database_size*) printf '8520000000\n' ;;
+    *pg_total_relation_size*) printf '4430000000\n' ;;
+    *) printf '0\n' ;;
+  esac
+}
+df() {
+  if test "$1" = -Pk; then printf 'h\n/dev/sda1 1 1 13671875 63%% /\n'; else printf 'h\n/dev/sda1 1 1 1 63%% /\n'; fi
+}
+docker() { printf '/var/lib/docker/volumes/x\n'; }
+sudo() { "$@"; }
+xargs() { shift; local value; value="$(cat)"; "$@" "$value"; }
+compose_stub() { printf '13671875\n'; }
+`;
+
+    it("tam provada 14 GB yetmez, hafif provada yeter ve makbuz basar", () => {
+      const full = harness(`${diskStubs(0)}
+assert_disk_budget full
+echo GECTI`);
+      expect(full.status).toBe(97);
+      expect(full.stderr).toContain("code=DISK_HEADROOM_COMBINED");
+
+      const light = harness(`${diskStubs(1)}
+assert_disk_budget full
+assert_disk_budget restore
+echo GECTI`);
+      expect(light.status, light.stderr).toBe(0);
+      expect(light.stdout).toContain("GECTI");
+      expect(light.stdout).toContain("light=1 db=8520000000 excluded=4430000000");
+    });
+
+    it("SQL hayat defterini anarsa ya da incelenmiş profille birlikteyse durur", () => {
+      const named = harness(`
+scratch_light=1
+printf 'ALTER TABLE "Agent_Runtime_Events" ADD COLUMN x int;\\n' >"$state_dir/p.sql"
+assert_light_scratch_sql "$state_dir/p.sql"
+echo ULASILMAMALI`);
+      expect(named.status).toBe(97);
+      expect(named.stderr).toContain("code=LIGHT_SCRATCH_TABLE_REFERENCED");
+
+      const profile = harness(`
+reviewed_migration_profile=october-2026-v1
+printf 'CREATE TABLE "x" ("id" TEXT);\\n' >"$state_dir/p.sql"
+assert_light_scratch_sql "$state_dir/p.sql"
+echo ULASILMAMALI`);
+      expect(profile.stderr).toContain("code=LIGHT_SCRATCH_WITH_REVIEWED_PROFILE");
+
+      const clean = harness(`
+printf 'CREATE TABLE "agent_run_model_selection" ("runId" UUID);\\n' >"$state_dir/p.sql"
+assert_light_scratch_sql "$state_dir/p.sql"
+echo GECTI`);
+      expect(clean.stdout).toContain("GECTI");
+    });
+
+    it("içindekiler listesinden yalnız hayat defterinin verisini çıkarır, yoksa durur", () => {
+      const toc = [
+        "; Archive created at 2026-12-03",
+        "215; 1259 16400 TABLE public agent_runtime_events agent_sozluk",
+        "3601; 0 16400 TABLE DATA public agent_runtime_events agent_sozluk",
+        "3602; 0 16410 TABLE DATA public agent_runs agent_sozluk",
+        "3603; 0 16420 TABLE DATA public agent_runtime_events_archive agent_sozluk",
+      ].join("\\n");
+      const result = harness(`
+scratch_light=1
+compose_stub() {
+  printf 'compose %s\\n' "$*" >>"$log"
+  case "$*" in
+    *"pg_restore --list"*) printf '${toc}\\n' ;;
+    *"sh -ec"*) cat >"$state_dir/kopya.list" ;;
+  esac
+}
+: >"$state_dir/arsiv.dump"
+light_restore_list "$state_dir/arsiv.dump"
+printf 'yol=%s\\n' "$light_list_container_path"
+cat "$state_dir/kopya.list"`);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("yol=/tmp/a5-0123456789abcdef.list");
+      expect(result.stdout).not.toContain("TABLE DATA public agent_runtime_events agent_sozluk");
+      expect(result.stdout).toContain("TABLE DATA public agent_runs agent_sozluk");
+      expect(result.stdout).toContain(
+        "TABLE DATA public agent_runtime_events_archive agent_sozluk",
+      );
+      expect(result.stdout).toContain("TABLE public agent_runtime_events agent_sozluk");
+
+      const missing = harness(`
+scratch_light=1
+compose_stub() { printf '3602; 0 16410 TABLE DATA public agent_runs agent_sozluk\\n'; }
+: >"$state_dir/arsiv.dump"
+light_restore_list "$state_dir/arsiv.dump"
+echo ULASILMAMALI`);
+      expect(missing.status).toBe(97);
+      expect(missing.stderr).toContain("code=LIGHT_SCRATCH_TOC_UNEXPECTED");
+    });
+  });
 });

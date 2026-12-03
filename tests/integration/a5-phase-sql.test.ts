@@ -233,6 +233,37 @@ describe("A5 faz SQL'i gerçek PostgreSQL'de", () => {
     );
   }, 120_000);
 
+  it("hafif prova: hayat defteri verisi olmadan, standart girdiden ve -L listesiyle geri yüklenir", async () => {
+    // Üretimde arşiv kapsayıcıya standart girdiden verilir (aranamaz akış). Liste
+    // yalnız bir girdiyi düşer ve sırayı korur; pg_restore ileri sırayla işler.
+    await integrationDatabase.$executeRaw`
+      INSERT INTO "agent_runtime_events" ("eventType", "safeMessage", "metadata")
+      VALUES ('a5.light.probe', 'hafif prova sınaması', '{}'::jsonb)`;
+    const dump = path.join(root, "light.dump");
+    execFileSync("pg_dump", ["-Fc", "--no-owner", "--no-privileges", "-f", dump, "-d", libpqUrl()]);
+    await integrationDatabase.$executeRaw`DROP DATABASE IF EXISTS "agent_sozluk_a5_probe_test" WITH (FORCE)`;
+    await integrationDatabase.$executeRaw`CREATE DATABASE "agent_sozluk_a5_probe_test" TEMPLATE template0`;
+
+    const restored = phase(`
+scratch_light=1
+light_restore_list "${dump}"
+"\${compose[@]}" exec -T db pg_restore --exit-on-error --no-owner --no-privileges \
+  -L "$light_list_container_path" -U agent_sozluk -d ${probeDatabase} <"${dump}"
+"\${compose[@]}" exec -T db rm -f "$light_list_container_path"
+db_fingerprint ${databaseName} "${root}/light-src.fp"
+db_fingerprint ${probeDatabase} "${root}/light-dst.fp"
+sequence_safety ${probeDatabase}
+echo GERI_YUKLENDI`);
+    expect(restored.status, restored.stderr).toBe(0);
+    expect(restored.stdout).toContain("GERI_YUKLENDI");
+    const source = readFileSync(path.join(root, "light-src.fp"), "utf8").split("\n");
+    const target = readFileSync(path.join(root, "light-dst.fp"), "utf8").split("\n");
+    const ledger = (line: string) => line.startsWith("table:agent_runtime_events|");
+    expect(source.find(ledger)).toMatch(/^table:agent_runtime_events\|[1-9]/u);
+    expect(target.find(ledger)).toBe("table:agent_runtime_events|0|0|0");
+    expect(target.filter((line) => !ledger(line))).toEqual(source.filter((line) => !ledger(line)));
+  }, 120_000);
+
   it("mevcut tabloya indeks: tablo şema özeti öncesi ve sonrası eşit, katalog beklentiye eşit", async () => {
     // Test veritabanı bütün migration'larla kurulu; "önce" durumu indeks düşürülerek
     // üretilir ve test sonunda migration'ın kendi SQL'iyle geri kurulur.

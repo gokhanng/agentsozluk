@@ -1580,6 +1580,29 @@ kontrol her sütunun türünün sabit uzunlukta (`pg_type.typlen > 0`: timestamp
 olduğunu katalogdan doğrular. İndeks, tablo ve sütun adları `[A-Za-z_][A-Za-z0-9_]*` olmalıdır
 (`EXISTING_TABLE_INDEX_IDENTIFIER`).
 
+**Hafif prova (`--light-scratch`, 3 Aralık 2026).** Veritabanı 8,5 GB'a çıkınca tam provanın
+`3 × DB + 1 GiB` kapısı 38 GB'lık kök diske sığmaz hâle geldi; Gökhan diski büyütmeyi ve veri
+silmeyi istemedi ("disk büyütmeden bi yol bul", "ok"). Astra ve Gemini Neon danışmasıyla seçilen
+yol: scratch kopyası hayat defteri tablosu `agent_runtime_events`'in (4,4 GB, hash zincirli)
+**verisi olmadan** kurulur; şeması, diğer bütün tablolar, sequence'ler ve default'lar tam gelir.
+Kurallar:
+
+- Yalnız düz yalnız-ekleme modunda (`--apply-migrations` + `--light-scratch`; incelenmiş profille
+  birlikte kullanılamaz) ve bekleyen SQL tabloyu hiç anmıyorsa (`LIGHT_SCRATCH_TABLE_REFERENCED`);
+  ona FK veren başka tablo varsa durur (`LIGHT_SCRATCH_INCOMING_FK`).
+- Yedeğin tamamı yine alınır; hayat defteri verisinin kanıtı arşivdir: bütün veri blokları
+  açılarak okunur (`pg_restore -f /dev/null`, `BACKUP_DECODE_FAILED`).
+- Geri yükleme, arşivin içindekiler listesinden yalnız o tablonun `TABLE DATA` girdisini çıkaran
+  liste ile yapılır (tam bir satır, sıra korunur; `LIGHT_SCRATCH_TOC_UNEXPECTED`).
+- Parmak izi o tablo dışında birebir; scratch'teki satırı `0|0|0` olmalı. Üretim sonrası doğrulama
+  tam parmak iziyle yapılır.
+- Disk bütçesi: dump için DB'nin 2/5'i (ölçüm 2,7 / 8,5 GB), scratch için `DB − tablo boyutu`:
+  `0,4 × DB + 2 × (DB − tablo) + 1 GiB` (8,5 / 4,4 GB'ta ~12,7 GB). Restore öncesi alan yeniden
+  ölçülür; makbuz `RELEASE_MIGRATION_DISK stage=… light=1 db=… excluded=…`.
+
+Tam restore kanıtından vazgeçilmez: operatör sunucusunda düzenli tam geri yükleme sınaması ayrı
+iştir (`docs/PLAN.md`).
+
 **Dar reset istisnası.** `reset-2026-v1`, yalnız
 [altı exact immutable SQL ve checksum sözleşmesi](RESET_MIGRATION_PROFILI_2026-10-06.md)
 için genel additive kuralından ayrılır. İki `publicId` INTEGER→BIGINT, aynı eski

@@ -40,6 +40,13 @@ frozen_deadline=0
 recovering=0
 migration_status=0
 reviewed_migration_profile="${reviewed_migration_profile:-}"
+# Hafif prova (3 Aralık 2026, Gökhan "ok"; Astra ve Neon danışması): scratch kopyası
+# hayat defteri tablosunun VERİSİ olmadan kurulur; şeması, diğer bütün tablolar ve
+# sequence'ler tam gelir. Yedeğin tamamı yine alınır ve hayat defteri dahil bütün veri
+# blokları açılarak doğrulanır. Yalnız `apply-light:` modunda, yalnız-ekleme SQL'inde
+# ve SQL bu tabloyu hiç anmıyorsa (ve ona FK veren tablo yoksa) açılır.
+scratch_light="${scratch_light:-0}"
+light_excluded_table=agent_runtime_events
 
 migration_fail() {
   printf 'RELEASE_FAIL code=%s\n' "$1" >&2
@@ -86,6 +93,7 @@ migration_identity() {
   if test -n "$reviewed_migration_profile"; then
     printf '%s|' "$reviewed_migration_profile"
   fi
+  if test "${scratch_light:-0}" = 1; then printf 'light|'; fi
   printf '%s|%s\n' "$candidate_sha" "$(printf '%s\n' "$approved_migrations" | sha256sum | cut -d ' ' -f 1)"
 }
 
@@ -185,6 +193,7 @@ plan_migrations() {
     "$host_node" "$app_root/scripts/check-additive-migration.mjs" "$migration_dir/pending.sql" \
       >"$migration_dir/expectation.json" || migration_fail MIGRATION_NOT_ADDITIVE
   fi
+  if test "${scratch_light:-0}" = 1; then assert_light_scratch_sql "$migration_dir/pending.sql"; fi
   # Mevcut tabloya eklenen indekslerin adları: şema özetinde yalnız bunların
   # `CREATE INDEX` satırı hariç tutulur (başka her şey birebir kalmalı).
   "$host_node" -e '
@@ -202,6 +211,14 @@ plan_migrations() {
   migration_identity >"$migration_marker/identity"
   printf '%s\n' "$state_dir" >"$migration_marker/state-dir"
   set_phase planned
+}
+
+# Hafif prova yalnız düz yalnız-ekleme modunda ve SQL hayat defterini hiç anmıyorsa
+# (tırnaklı ya da tırnaksız, büyük/küçük harf fark etmeksizin) açılır.
+assert_light_scratch_sql() {
+  test -z "$reviewed_migration_profile" || migration_fail LIGHT_SCRATCH_WITH_REVIEWED_PROFILE
+  test -s "$1" || migration_fail LIGHT_SCRATCH_SQL_MISSING
+  ! grep -qiF "${light_excluded_table:-agent_runtime_events}" "$1" || migration_fail LIGHT_SCRATCH_TABLE_REFERENCED
 }
 
 # --- 2. İmaj --------------------------------------------------------------------
@@ -252,6 +269,17 @@ preflight_migration() {
 
   assert_fk_targets
   assert_existing_index_targets
+  if test "${scratch_light:-0}" = 1; then
+    test "$(db_psql agent_sozluk -v "excluded=public.${light_excluded_table:-agent_runtime_events}" <<'SQL'
+SELECT count(*) FROM pg_constraint
+WHERE contype = 'f' AND confrelid = to_regclass(:'excluded') AND conrelid <> confrelid;
+SQL
+)" = 0 || migration_fail LIGHT_SCRATCH_INCOMING_FK
+    test "$(db_psql agent_sozluk -v "excluded=public.${light_excluded_table:-agent_runtime_events}" <<'SQL'
+SELECT to_regclass(:'excluded') IS NOT NULL;
+SQL
+)" = t || migration_fail LIGHT_SCRATCH_TABLE_MISSING
+  fi
   if [[ "$reviewed_migration_profile" = october-2026-v1 || "$reviewed_migration_profile" = october-2026-v2 ]]; then
     test "$(db_psql agent_sozluk -c \
       "SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.agent_global_settings'::regclass
@@ -342,9 +370,26 @@ SQL
 # yeniden girişte önceki dump yerinde kalır ve alanı küçültür (Astra, 23 Eylül).
 assert_disk_budget() {
   local stage="$1" db_bytes free_backup free_data backup_device data_device
+  local excluded_bytes=0 dump_budget scratch_budget
   install -d -m 0700 "$backups_dir"
   db_bytes="$(db_psql agent_sozluk -c 'SELECT pg_database_size(current_database());' </dev/null)"
   [[ "$db_bytes" =~ ^[0-9]+$ ]]
+  # Tam prova: dump ≤ DB ve scratch = DB (3 × DB + 1 GiB, aynı dosya sisteminde).
+  # Hafif prova: scratch'e hayat defteri verisi girmez; dump bütçesi DB'nin 2/5'i
+  # (sıkıştırılmış özel biçim; 3 Aralık ölçümü 2,7 / 8,5 GB). Dump'tan sonra restore
+  # öncesi alan yeniden ölçülür; gerçek dump büyükse ikinci ölçüm onu görür.
+  dump_budget="$db_bytes"
+  scratch_budget="$db_bytes"
+  if test "${scratch_light:-0}" = 1; then
+    excluded_bytes="$(db_psql agent_sozluk -v "excluded=public.${light_excluded_table:-agent_runtime_events}" <<'SQL'
+SELECT pg_total_relation_size(to_regclass(:'excluded'));
+SQL
+)"
+    [[ "$excluded_bytes" =~ ^[0-9]+$ ]] && ((excluded_bytes < db_bytes)) ||
+      migration_fail LIGHT_SCRATCH_SIZE_UNKNOWN
+    dump_budget=$((db_bytes * 2 / 5))
+    scratch_budget=$((db_bytes - excluded_bytes))
+  fi
   free_backup=$(($(df -Pk "$backups_dir" | awk 'NR == 2 {print $4}') * 1024))
   free_data=$(($("${compose[@]}" exec -T db sh -ec \
     "df -Pk /var/lib/postgresql/data | awk 'NR == 2 { print \$4 }'" </dev/null) * 1024))
@@ -357,13 +402,16 @@ assert_disk_budget() {
   test -n "$backup_device" && test -n "$data_device" || migration_fail DISK_DEVICE_UNKNOWN
   # Aynı dosya sisteminde bütçe birleşik (dump + restore kopyası + WAL/geçici alan).
   if test "$stage" = full && test "$backup_device" = "$data_device"; then
-    ((free_backup >= 3 * db_bytes + 1073741824)) || migration_fail DISK_HEADROOM_COMBINED
+    ((free_backup >= dump_budget + 2 * scratch_budget + 1073741824)) ||
+      migration_fail DISK_HEADROOM_COMBINED
   elif test "$stage" = full; then
-    ((free_backup >= db_bytes + 1073741824)) || migration_fail DISK_HEADROOM_BACKUP
-    ((free_data >= 2 * db_bytes + 1073741824)) || migration_fail DISK_HEADROOM_DATA
+    ((free_backup >= dump_budget + 1073741824)) || migration_fail DISK_HEADROOM_BACKUP
+    ((free_data >= 2 * scratch_budget + 1073741824)) || migration_fail DISK_HEADROOM_DATA
   else
-    ((free_data >= 2 * db_bytes + 1073741824)) || migration_fail DISK_HEADROOM_RESTORE
+    ((free_data >= 2 * scratch_budget + 1073741824)) || migration_fail DISK_HEADROOM_RESTORE
   fi
+  printf 'RELEASE_MIGRATION_DISK stage=%s light=%s db=%s excluded=%s free=%s\n' \
+    "$stage" "${scratch_light:-0}" "$db_bytes" "$excluded_bytes" "$free_backup"
   printf '%s\n' "$db_bytes" >"$migration_dir/db-bytes"
 }
 
@@ -633,6 +681,13 @@ backup_and_fingerprint() {
   deadline_prefix
   "${deadline[@]}" "${compose[@]}" exec -T db pg_restore --list <"$partial" >/dev/null ||
     migration_fail BACKUP_LIST_FAILED
+  if test "${scratch_light:-0}" = 1; then
+    # Hayat defteri scratch'e girmediği için verisinin kanıtı arşivin kendisidir:
+    # bütün veri blokları açılır (çıktı atılır). Gece yedeğindeki denetimin aynısı.
+    deadline_prefix
+    "${deadline[@]}" "${compose[@]}" exec -T db pg_restore -f /dev/null <"$partial" ||
+      migration_fail BACKUP_DECODE_FAILED
+  fi
   mv -T "$partial" "$backup"
   printf '%s\n' "$backup" >"$migration_dir/backup-path"
   sha256sum "$backup" | cut -d ' ' -f 1 >"$migration_dir/backup-sha256"
@@ -683,6 +738,25 @@ drop_scratch() {
   scratch_owned=0
 }
 
+# Hafif prova listesi: arşivin içindekiler listesinden yalnız hayat defterinin
+# `TABLE DATA` girdisi çıkar (tam olarak bir satır). Sıra korunur; arşiv standart
+# girdiden okunduğu için `pg_restore` öğeleri yalnız ileri sırayla işleyebilir.
+light_restore_list() {
+  local archive="$1" full="$migration_dir/light-toc-full" kept="$migration_dir/light-toc"
+  local deadline removed
+  deadline_prefix
+  "${deadline[@]}" "${compose[@]}" exec -T db pg_restore --list <"$archive" >"$full" ||
+    migration_fail LIGHT_SCRATCH_TOC_FAILED
+  { grep -v -E "^[0-9]+; [0-9]+ [0-9]+ TABLE DATA public ${light_excluded_table:-agent_runtime_events}( |$)" "$full" ||
+    test $? = 1; } >"$kept"
+  removed=$(($(wc -l <"$full") - $(wc -l <"$kept")))
+  test "$removed" = 1 || migration_fail LIGHT_SCRATCH_TOC_UNEXPECTED
+  grep -q -E "TABLE DATA public " "$kept" || migration_fail LIGHT_SCRATCH_TOC_UNEXPECTED
+  light_list_container_path="/tmp/a5-$op_id.list"
+  "${compose[@]}" exec -T db sh -ec 'umask 077; cat >"$1"' sh "$light_list_container_path" \
+    <"$kept" || migration_fail LIGHT_SCRATCH_LIST_COPY_FAILED
+}
+
 restore_and_verify() {
   local collate ctype
   scratch_database="agent_sozluk_a5_$(date -u +%Y%m%d_%H%M%S)_${op_id:0:6}"
@@ -703,15 +777,32 @@ SQL
     migration_fail SCRATCH_CREATE_FAILED
   scratch_owned=1
   printf '%s\n' "$scratch_database" >"$migration_dir/scratch-database"
-  local deadline
+  local deadline restore_list=()
+  if test "${scratch_light:-0}" = 1; then
+    light_restore_list "$(cat "$migration_dir/backup-path")"
+    restore_list=(-L "$light_list_container_path")
+  fi
   deadline_prefix
   "${deadline[@]}" "${compose[@]}" exec -T db pg_restore --exit-on-error --no-owner --no-privileges \
-    -U agent_sozluk -d "$scratch_database" <"$(cat "$migration_dir/backup-path")" ||
-    migration_fail RESTORE_FAILED
+    "${restore_list[@]}" -U agent_sozluk -d "$scratch_database" \
+    <"$(cat "$migration_dir/backup-path")" || migration_fail RESTORE_FAILED
+  if test "${scratch_light:-0}" = 1; then
+    "${compose[@]}" exec -T db rm -f "$light_list_container_path" </dev/null ||
+      migration_fail LIGHT_SCRATCH_LIST_CLEANUP_FAILED
+  fi
 
   db_fingerprint "$scratch_database" "$migration_dir/restore-fingerprint"
-  cmp -s "$migration_dir/pre-fingerprint" "$migration_dir/restore-fingerprint" ||
-    migration_fail RESTORE_FINGERPRINT_MISMATCH
+  if test "${scratch_light:-0}" = 1; then
+    # Hayat defteri satırı scratch'te boş olmalı; geri kalan her satır birebir.
+    test "$(grep -c "^table:${light_excluded_table:-agent_runtime_events}|0|0|0$" "$migration_dir/restore-fingerprint")" = 1 ||
+      migration_fail LIGHT_SCRATCH_TABLE_NOT_EMPTY
+    cmp -s <(grep -v "^table:${light_excluded_table:-agent_runtime_events}|" "$migration_dir/pre-fingerprint") \
+      <(grep -v "^table:${light_excluded_table:-agent_runtime_events}|" "$migration_dir/restore-fingerprint") ||
+      migration_fail RESTORE_FINGERPRINT_MISMATCH
+  else
+    cmp -s "$migration_dir/pre-fingerprint" "$migration_dir/restore-fingerprint" ||
+      migration_fail RESTORE_FINGERPRINT_MISMATCH
+  fi
   sequence_safety "$scratch_database"
   # Şema: arşiv canlıyla birebir (yukarıda) ve restore --exit-on-error ile
   # bitti. Scratch'in kendi tablo şemaları migration provasının kıyas tabanıdır.
@@ -925,6 +1016,13 @@ post_verify() {
   db_fingerprint "$database" "$migration_dir/post-$label-fingerprint"
   grep '^table:' "$migration_dir/pre-fingerprint" |
     grep -v '^table:_prisma_migrations|' >"$migration_dir/pre-tables"
+  if test "${scratch_light:-0}" = 1 && test "$label" = scratch; then
+    # Scratch'te hayat defteri boş kuruldu; onun boş kaldığı ayrıca sınanır.
+    test "$(grep -c "^table:${light_excluded_table:-agent_runtime_events}|0|0|0$" "$migration_dir/post-$label-fingerprint")" = 1 ||
+      migration_fail LIGHT_SCRATCH_TABLE_NOT_EMPTY
+    grep -v "^table:${light_excluded_table:-agent_runtime_events}|" "$migration_dir/pre-tables" >"$migration_dir/pre-tables.light"
+    mv -T "$migration_dir/pre-tables.light" "$migration_dir/pre-tables"
+  fi
   awk -F '|' 'NR == FNR {want[$1] = 1; next} ($1 in want)' \
     "$migration_dir/pre-tables" "$migration_dir/post-$label-fingerprint" \
     >"$migration_dir/post-$label-tables"

@@ -19,6 +19,7 @@ pause_society_flow=0
 artifact_transport=server-fetch
 approved_migrations=''
 reviewed_migration_profile=''
+light_scratch=0
 
 usage() {
   printf '%s\n' \
@@ -30,6 +31,7 @@ usage() {
     'A release that adds migrations (additive only, A5) additionally needs the exact approved list:' \
     '  AGENT_SOZLUK_PRODUCTION_APPROVED_MIGRATIONS=<name1,name2> ... --apply-migrations <name1,name2>' \
     'Exact reviewed October/reset bundle only: additionally --reviewed-migration-profile october-2026-v1|october-2026-v2|reset-2026-v1' \
+    'Light rehearsal (scratch copy without agent_runtime_events data; additive SQL that never names it): add --light-scratch' \
     '' \
     'The default artifact path passes a short-lived GitHub redirect to the pinned server; the' \
     'artifact never transits the operator Mac. Use --operator-transfer only as an explicit fallback.' \
@@ -74,6 +76,12 @@ while (($# > 0)); do
     --apply-migrations)
       approved_migrations="${2:-}"
       shift 2
+      ;;
+    --light-scratch)
+      # Hafif prova (3 Aralık 2026, Gökhan "ok"): scratch kopyası hayat defteri
+      # (`agent_runtime_events`) verisi olmadan kurulur; yalnız ekleyen migration'da.
+      light_scratch=1
+      shift
       ;;
     --reviewed-migration-profile)
       reviewed_migration_profile="${2:-}"
@@ -156,8 +164,13 @@ if test -n "$approved_migrations"; then
     exit 90
   }
   migration_mode="apply:$approved_migrations"
+  if test "$light_scratch" = 1; then migration_mode="apply-light:$approved_migrations"; fi
 elif test -n "${AGENT_SOZLUK_PRODUCTION_APPROVED_MIGRATIONS:-}"; then
   printf 'RELEASE_WRAPPER_FAIL code=MIGRATION_APPROVAL_WITHOUT_FLAG\n' >&2
+  exit 90
+fi
+if test "$light_scratch" = 1 && { test -z "$approved_migrations" || test -n "$reviewed_migration_profile"; }; then
+  printf 'RELEASE_WRAPPER_FAIL code=LIGHT_SCRATCH_REQUIRES_PLAIN_APPLY\n' >&2
   exit 90
 fi
 if test -n "$reviewed_migration_profile"; then
