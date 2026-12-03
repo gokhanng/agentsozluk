@@ -763,6 +763,7 @@ describe("long-lived agent runtime worker", () => {
             ? actionWorthinessProvider.invoke(request)
             : provider.invoke(request))),
           provider: "claude-cli" as const,
+          model: "claude-sonnet-5-5",
         })),
       };
       const legacyProvider: RuntimeProvider = { inspect: vi.fn(), invoke: vi.fn() };
@@ -785,6 +786,13 @@ describe("long-lived agent runtime worker", () => {
           vi.mocked(provider.invoke).mock.calls.length +
             vi.mocked(actionWorthinessProvider.invoke).mock.calls.length,
         );
+        // Her çağrının kaydında sağlayıcı ve model (3 Aralık, Gökhan: "kaydolsun").
+        const usage = vi.mocked(plane.complete).mock.calls[0]?.[4] as {
+          usageMetadata: { codexIntervals: Array<{ provider?: string; model?: string }> };
+        };
+        expect(usage.usageMetadata.codexIntervals.length).toBeGreaterThan(1);
+        for (const interval of usage.usageMetadata.codexIntervals)
+          expect(interval).toMatchObject({ provider: "claude-cli", model: "claude-sonnet-5-5" });
       }
       const reviewRequest = vi.mocked(actionWorthinessProvider.invoke).mock.calls[0]?.[0];
       expect(reviewRequest?.prompt).toContain('"actionType":"CREATE_ENTRY"');

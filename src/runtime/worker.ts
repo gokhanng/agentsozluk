@@ -14,6 +14,7 @@ import {
   type RuntimeProvider,
   type RuntimeProviderAttemptDiagnostics,
   type RuntimeProviderHostMetrics,
+  type RuntimeProviderName,
   type RuntimeProviderResult,
 } from "@/runtime/provider";
 import type {
@@ -1852,6 +1853,8 @@ export class AgentRuntimeWorker {
       errorItems?: number;
       toolItems?: number;
       unknownItems?: number;
+      provider?: RuntimeProviderName;
+      model?: string;
     }> = [];
     const codexInvocationErrors = new Set<unknown>();
     /* Düşen çağrının host metriği; başarısızlık kaydına bu yazılır. */
@@ -1905,10 +1908,13 @@ export class AgentRuntimeWorker {
       let completed = false;
       let censored = false;
       let diagnostics: RuntimeProviderAttemptDiagnostics | undefined;
+      // Çağrıyı yapan sağlayıcı ve model kaydedilir; model bilinmiyorsa yazılmaz.
+      let callModel: string | undefined;
       try {
         const result = await provider.invoke(request);
         completed = true;
         diagnostics = result.diagnostics;
+        callModel = result.model;
         /*
           Buradaki `throwIfStopped` çağrı TAMAMLANDIKTAN sonra patlayabilir;
           o durumda süre gerçek bir ölçümdür ve `censored` işaretlenmez.
@@ -1954,6 +1960,8 @@ export class AgentRuntimeWorker {
           // Y6: yalnız CLI'nin bildirdiği sayılar; eksikse alan yazılmaz, sıfır sayılmaz.
           ...(diagnostics?.tokenUsage ? { ...diagnostics.tokenUsage } : {}),
           ...(diagnostics?.itemCounts ? { ...diagnostics.itemCounts } : {}),
+          ...(provider.providerName ? { provider: provider.providerName } : {}),
+          ...(callModel && /^[A-Za-z0-9._:-]{1,80}$/u.test(callModel) ? { model: callModel } : {}),
         });
       }
     };

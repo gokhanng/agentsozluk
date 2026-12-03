@@ -1213,6 +1213,60 @@ describe("internal agent runtime API with PostgreSQL", () => {
     ).toBe(1);
   });
 
+  it("sağlayıcı kurası koşuya sabitlenir, yeniden deneme aynı sağlayıcıyla sürer (3 Aralık)", async () => {
+    const fixture = await createFixture(1);
+    const principal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    await integrationDatabase.agentRuntimeModelSelection.upsert({
+      where: { id: "global" },
+      create: { id: "global", provider: "CHATGPT" },
+      update: { provider: "CHATGPT" },
+    });
+    try {
+      const seen: string[][] = [];
+      const first = await leaseRuntimeRun(
+        integrationDatabase,
+        principal,
+        { workerId: "worker-kura", leaseSeconds: 60, supportsModelSelection: true },
+        {
+          randomModelProviders: ["CHATGPT", "GEMINI", "CLAUDE"],
+          pickModelProvider: (providers) => {
+            seen.push([...providers]);
+            return "CLAUDE";
+          },
+        },
+      );
+      expect(first.run).not.toBeNull();
+      expect(seen).toEqual([["CHATGPT", "GEMINI", "CLAUDE"]]);
+      expect(
+        await integrationDatabase.agentRunModelSelection.findUnique({
+          where: { runId: first.run!.id },
+        }),
+      ).toMatchObject({ provider: "CLAUDE" });
+
+      await integrationDatabase.agentRun.update({
+        where: { id: first.run!.id },
+        data: { leaseExpiresAt: new Date(Date.now() - 1000) },
+      });
+      const retried = await leaseRuntimeRun(
+        integrationDatabase,
+        principal,
+        { workerId: "worker-kura-2", leaseSeconds: 60, supportsModelSelection: true },
+        {
+          randomModelProviders: ["CHATGPT", "GEMINI", "CLAUDE"],
+          pickModelProvider: () => "GEMINI",
+        },
+      );
+      expect(retried.run).toMatchObject({ id: first.run!.id, attempts: 2 });
+      expect(
+        await integrationDatabase.agentRunModelSelection.findUnique({
+          where: { runId: first.run!.id },
+        }),
+      ).toMatchObject({ provider: "CLAUDE" });
+    } finally {
+      await integrationDatabase.agentRuntimeModelSelection.deleteMany({});
+    }
+  });
+
   it("leases only one run per agent under concurrency and reclaims an expired lease", async () => {
     const fixture = await createFixture(2);
     const principal = await runtimePrincipal(fixture.credential, "runtime:lease");

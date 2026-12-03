@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+import { getEnvironment } from "@/config/env";
 import {
   getRunModelSelection,
   getRuntimeModelSelection,
@@ -194,6 +196,14 @@ type RuntimeSourceState = Awaited<
   ReturnType<typeof storeRuntimeSourceResult>
 >["changes"][number]["before"];
 
+type RuntimeModelProvider = NonNullable<Awaited<ReturnType<typeof getRuntimeModelSelection>>>;
+
+function pickRandomModelProvider(providers: readonly RuntimeModelProvider[]): RuntimeModelProvider {
+  const selected = providers[randomInt(providers.length)];
+  if (!selected) throw new Error("Sağlayıcı kurası boş liste aldı.");
+  return selected;
+}
+
 interface RuntimeLeaseDependencies {
   checkReadiness?: (executor: DatabaseExecutor) => Promise<void>;
   /*
@@ -203,6 +213,12 @@ interface RuntimeLeaseDependencies {
     da bu). Üretimde parametre verilmiyor ve davranış değişmiyor.
   */
   now?: Date;
+  /*
+    Sağlayıcı kurası (3 Aralık 2026): verilmezse ortamdaki `AGENT_MODEL_SELECTION_RANDOM` okunur.
+    `pick` yalnız test içindir; üretimde `crypto.randomInt` kullanılır.
+  */
+  randomModelProviders?: readonly RuntimeModelProvider[] | null;
+  pickModelProvider?: (providers: readonly RuntimeModelProvider[]) => RuntimeModelProvider;
 }
 
 const GLOBAL_SETTINGS_AGGREGATE_ID = "00000000-0000-4000-8000-000000000001";
@@ -1736,7 +1752,19 @@ export async function leaseRuntimeRun(
       now,
     });
     if (!run) return { run: null, reason: "QUEUE_EMPTY" };
-    await pinRunModelSelection(transaction, run.id, run.attempts === 1 ? modelSelection : null);
+    /*
+      Kura yalnız panelde bir sağlayıcı seçiliyken ve koşunun ilk denemesinde yapılır; sonuç
+      koşuya sabitlenir (`agent_run_model_selection`), yeniden denemeler aynı sağlayıcıyla sürer.
+    */
+    const randomProviders =
+      dependencies.randomModelProviders === undefined
+        ? (getEnvironment().AGENT_MODEL_SELECTION_RANDOM ?? null)
+        : dependencies.randomModelProviders;
+    const runModelSelection =
+      modelSelection && randomProviders && randomProviders.length > 0
+        ? (dependencies.pickModelProvider ?? pickRandomModelProvider)(randomProviders)
+        : modelSelection;
+    await pinRunModelSelection(transaction, run.id, run.attempts === 1 ? runModelSelection : null);
     /*
       Deneme olayı ancak claim BAŞARILI olduğunda yazılıyor. Önce yazmak, koşu
       bulunamayan her turda bir olay üretip kayıt fırtınası yaratıyordu ve
