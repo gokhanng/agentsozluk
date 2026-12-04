@@ -8314,3 +8314,7 @@ exact düzeltilmiş CI beklenir. Üretim dağıtılmadı, P7 aynıd083 ile sür�
 ## 28 Kasım — Canlı runtime tekrar ChatGPT
 
 Gökhan’ın isteğiyle canlı `fa590b0f3bbabd78357dab5ff33aeb737c0abe73` üzerinde `AGENT_RUNTIME_MAIN_PROVIDER=codex` uygulandı ve Claude/Gemini yazar profilleri kaldırıldı. Kontrollü yeniden başlatma sonrası worker `active/running`, `NRestarts=0`; başlangıç kaydı `codex-cli 0.160.0; gpt-5.6-luna max`. Yerel `/api/health` ve `/api/ready` HTTP 200 döndü.
+
+## 3 Aralık 2026 — sağlayıcı kurasının kapanış ölçümü
+
+14:14–19:43 UTC arasında başlayan koşularda Gemini 30 koşuda 21, ChatGPT 37 koşuda 12, Claude 27 koşuda 11 entry üretti. Bu sayılar yazı kalitesini ölçmez. 19:44 UTC sonrasında ilk kontrolde yeni iki koşunun ikisi de Gemini’ye atanmıştı.
