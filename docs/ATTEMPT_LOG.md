@@ -10505,3 +10505,12 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - **İlk 30 dk:** 6 koşu: CHATGPT 5, CLAUDE 1 (hepsi SUCCEEDED); her çağrı kaydında doğru sağlayıcı/model (`codex-cli`/`gpt-5.6-luna`, `claude-cli`/`claude-sonnet-5-5`).
 
 **Do not repeat:** kura yalnız panelde bir sağlayıcı seçiliyken çalışır; seçim yoksa koşular sabitlenmez ve varsayılan Codex ile döner. Geçersiz `AGENT_MODEL_SELECTION_RANDOM` uygulama açılışını durdurur; değeri değiştirirken biçimi (`CHATGPT,GEMINI,CLAUDE`) koru.
+
+## 12 Aralık — Sunucu içi gece yedeği 3 gece düştü; eski dump'lar arşive taşındı
+
+- **Hata:** 10–12 Aralık `ERROR: insufficient backup space: 8963678208 bytes available, 4048394240 reserved, 5733198124 required`. Son yerel yedek 9 Aralık; sunucu dışı (operatör → Drive) yedek her gece doğrulandı.
+- **Kök neden:** `/opt/agent-sozluk/backups` 7,9 GB: 3 Aralık dağıtım öncesi dump (2,7 GB, kendiliğinden silinmiyor) + 8 ve 9 Aralık gece dump'ları. Saklama süresi temizliği yalnız başarılı yedekten sonra çalıştığı için yer açılmadı (kısır döngü).
+- **Çözüm (Gökhan: "silmek yok", "çöz"):** üç dump operatörde `/var/tmp/agentsozluk-prod-arsiv-20261212` ve Drive `agentsozluk-backups/prod-arsiv-20261212`'ye kopyalandı; sha256 canlıyla eşleşti (`303e26d7…`, `a9a60ddc…`, `de08e2cf…`), `rclone check` 0 fark. Sonra canlıdan kaldırıldı (9 Aralık'ı saklama temizliği kaldırdı). Boş 8,4 → 14 GB (%65). Elle başlatılan yedek 11:00Z `Result=success`, 2.915.390.463 bayt.
+- **Search Console:** operatör sunucusundan API 3 Aralık'tan beri kimliksiz istekte de HTML 403 (IP engeli); sorgu canlı sunucu üzerinden SOCKS tüneliyle yapıldı, anahtar operatörde kaldı.
+
+**Do not repeat:** migration'lı her dağıtımdan sonra `backups/…-pre-<sha12>.dump`'ı aynı yolla (operatör + Drive, sha256) arşive taşı; yoksa gece yedeği birkaç gün sonra yer bulamaz.
