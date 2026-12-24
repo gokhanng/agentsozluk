@@ -21,11 +21,11 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   Ancak diğer işler nedeniyle `/home/agent` boş alanı `2,31 GB` (%96) düzeyine düştü;
   bu geceki (`25 Aralık 01:35 UTC`) dış yedek `DISK_LOW` ile güvenle duracak. Alan
   açma ve ilk gece gözlemi açık.
-- **B1a/B1b/B2/C1 repo hazırlığı.** [#554](https://github.com/gokhanng/agentsozluk/pull/554) (`1f69d2ad`),
+- **B1a/B1b/B2/C1/B3.** [#554](https://github.com/gokhanng/agentsozluk/pull/554) (`1f69d2ad`),
   [#555](https://github.com/gokhanng/agentsozluk/pull/555) (`8d3922c8`),
   [#556](https://github.com/gokhanng/agentsozluk/pull/556) (`57cc3cee`) ve
-  [#557](https://github.com/gokhanng/agentsozluk/pull/557) (`9595e07d`) Astra `GO` ve
-  7/7 CI ile `main`'e birleşti; **henüz üretime dağıtılmadı** (`181674a6` canlıda).
+  [#557](https://github.com/gokhanng/agentsozluk/pull/557) (`9595e07d`) `main`'de (**dağıtılmadı**,
+  `181674a6` canlıda). B3 ölçüm/simülasyonu tamamlandı; aday çıkmadı (`worker.ts` değişmedi).
 - **Gökhan'dan beklenen** üç konu var. Kura dönemi kör okuması sürüyor (yeni ChatGPT
   tabanı sayılmaz). Tam PG16 provası için tek diskte ~29,49 GiB boş alan gerekiyor.
   Operatör `/home/agent` diski %96 dolu; diğer iş yükleri (`~/cttr-mvp/Builds`,
@@ -62,15 +62,12 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - B1a (`#554`), B1b (`#555`) ve B2 (`#556`) repo düzeltmeleri ve testleri `main`'e
   birleşti; **henüz üretime dağıtılmadı**. Canlı eşzamanlılık ayarı `1` kalır;
   istemciye yeni sağlayıcı sıfırlama yetkisi eklenmedi.
-- [İşçi](../src/runtime/worker.ts) için kesilen ve tamamlanan çağrıları aynı faz,
-  önceki onarım sayısı ve kalan süre dilimiyle karşılaştır. Maliyet için çağrı,
-  süre ve mevcutsa token sayısını, eksikleri ayrı raporla. Önce kayıtlarla simülasyon.
-  Sonraki fazlar için süre ayırmayı tek değişken olarak sına. Eforu ve süre tavanını
-  sabit tut. Zorunlu kapı tamamlanmadan yayın yok.
-- Aday varsa en az 50 doğal koşuda ortak korumaları kontrol et. Sonraki tam yedi
-  günde aynı paydada zaman aşımı kodu oranı %10,51'in altına inmiyorsa, başka
-  kesintiye taşınıyorsa veya yararlı katkı düşüyorsa genişletme. Karşılaştırma
-  yetersizse sonuç belirsiz. Hata halinde önceki sürüme ve ayara dön, kaydı koru.
+- B3 ölçüm ve çevrimdışı simülasyonu [tamamlandı](STATUS.md#24-aralık-2026--b3-işçi-süre-bütçesi-ve-çevrimdışı-simülasyon-ölçümü):
+  sabit `max` efor ve `480` sn tavan altında `DECISION` sonrası tek değişkenli süre ayırma
+  (`R`) zaman aşımı oranını düşürmüyor, yalnız hatayı öne taşıyor ve `R ≥ 90` sn'de entry
+  yazan koşuları kesiyor. Aday üretilmedi, `worker.ts` değişmedi ve B4 tetiklenmedi.
+  `%10,51` oranını düşürmek için sabit tutulan değişkenler (istem boyutu, efor veya
+  koşu tavanı) ayrı kararla ele alınır.
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
@@ -173,6 +170,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 ## Kapanan işler ve kanıt
 
+- 24 Aralık [B3 işçi süre bütçesi ve çevrimdışı simülasyonu](STATUS.md#24-aralık-2026--b3-işçi-süre-bütçesi-ve-çevrimdışı-simülasyon-ölçümü)
+  ve [kök neden hükmü](ATTEMPT_LOG.md#24-aralık-2026--b3-işçi-süre-bütçesi-salt-okunur-ölçüm-ve-simülasyon-hükmü):
+  17–23 Aralık (`n=1.294`, `136` zaman aşımı = `%10,51`, `547/547` etkin entry)
+  verisinde tek değişkenli süre ayırma aday üretmedi; `src/runtime/worker.ts` değişmedi.
 - 24 Aralık [B1a, B1b, B2 ve C1 repo teslimleri](STATUS.md#24-aralık-2026--b1a-b1b-b2-ve-c1-repo-teslimleri-554557)
   ve [Astra/CI makbuzları](ATTEMPT_LOG.md#24-aralık-2026--b1a-b1b-b2-ve-c1-astra-hakemliği-ve-ci-makbuzları):
   `#554` (`1f69d2ad`), `#555` (`8d3922c8`), `#556` (`57cc3cee`) ve `#557` (`9595e07d`)

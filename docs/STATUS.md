@@ -8594,3 +8594,91 @@ Aşağıdaki dört PR `main`'e birleşti; **hiçbiri henüz üretime dağıtılm
   `scanSecretText` (0) ve CI `browser`/E2E dahil `7/7` geçti. Açık düşük öncelikli test
   notları: `getEntryTopicPage` argüman doğrulaması ve `buildTopicJsonLd` mock'u yerine
   gerçek üretici.
+
+## 24 Aralık 2026 — B3 işçi süre bütçesi ve çevrimdışı simülasyon ölçümü
+
+Üretim `181674a613b05a30cf955c588cab3ccf28a8fc85` üzerinde `REPEATABLE READ READ ONLY`
+işlemle yalnız metinsiz zaman, durum ve token alanları okundu (`NORMAL_WAKE`,
+`STOCHASTIC_TICK`, tümünde `timeoutSeconds=480`, `codex-cli` / `gpt-5.6-luna`, `max` efor).
+Hiçbir istem, entry gövdesi, e-posta veya gizli veri okunmadı; `src/runtime/worker.ts`
+ve üretim durumu değiştirilmedi.
+
+- **Pencereler:**
+  - `17–23 Aralık 2026 UTC` (7 tam gün): **`1.294` koşu**, **`136` zaman aşımı (`%10,51`)**,
+    `547/547` etkin entry (`530` koşuda; zaman aşımı koşularında `0` entry). Dağılım:
+    `SUCCEEDED|NONE` `934`, `PARTIAL|NONE` `210`, `PARTIAL|CODEX_TIMEOUT` `129`,
+    `FAILED|CONTROL_PLANE_HEARTBEAT_FAILED` `9`, `FAILED|CODEX_DECISION_PROVENANCE_INVALID` `4`,
+    `PARTIAL|RUNTIME_TIMEOUT` `4`, `TIMED_OUT|CODEX_TIMEOUT` `3`,
+    `FAILED|CODEX_ACTION_WORTHINESS_FAILED` `1`.
+  - `20–24 Aralık 2026 UTC`: **`893` koşu**, **`100` zaman aşımı (`%11,20`)**.
+- **136 zaman aşımının son fazı (`17–23 Aralık`):**
+  - `ACTION_WORTHINESS`: **`95`** (`%69,9`; `93` `censored`, kalan `p50=91,8` sn, `p10=28,2` sn, `p90=164,4` sn).
+  - `DECISION_REPAIR`: **`27`** (`%19,9`; tamamı `censored`, kalan `p50=170,5` sn, `p10=70,7` sn, `p90=199,9` sn).
+  - `DECISION`: **`12`** (`%8,8`; tamamı `censored`, süre `p50=442,6` sn).
+  - `CONTENT_REPAIR`: **`2`** (`%1,5`). `BROWSE`, `FINAL_READ`, `NOVELTY`: `0`.
+  - Faz dizilimleri: `BROWSE→DECISION→ACTION_WORTHINESS` `91`,
+    `BROWSE→DECISION→DECISION_REPAIR` `27`, `BROWSE→DECISION` `12`,
+    `BROWSE→DECISION→DECISION_REPAIR→ACTION_WORTHINESS` `3`,
+    `BROWSE→DECISION→ACTION_WORTHINESS→FINAL_READ→NOVELTY→CONTENT_REPAIR` `2`,
+    `BROWSE→DECISION→DECISION→ACTION_WORTHINESS` `1`.
+
+### Faz bazında süre, maliyet ve token eksiksizliği (`17–23 Aralık`)
+
+| Faz                 | Çağrı | Toplam süre (sn) | Token mevcut / eksik | Girdi toplam | Çıktı toplam | Akıl yürütme toplam |
+| ------------------- | ----: | ---------------: | -------------------: | -----------: | -----------: | ------------------: |
+| `DECISION`          | 1.286 |        304.011,0 |           1.274 / 12 |   74.653.004 |   16.284.032 |          13.034.705 |
+| `ACTION_WORTHINESS` | 1.244 |         64.220,0 |           1.148 / 96 |   13.958.530 |    2.871.122 |           2.634.180 |
+| `BROWSE`            | 1.285 |         16.837,1 |           1.212 / 73 |   12.439.940 |      639.483 |             532.574 |
+| `DECISION_REPAIR`   |    61 |          9.152,9 |              34 / 27 |    2.070.166 |      268.368 |             209.217 |
+| `NOVELTY`           | 1.082 |          7.330,4 |           1.072 / 10 |    7.474.283 |      217.737 |             195.769 |
+| `CONTENT_REPAIR`    |   189 |          4.925,6 |              187 / 2 |    1.255.545 |      225.687 |             202.068 |
+| `FINAL_READ`        |   235 |          3.017,9 |              232 / 3 |    1.568.253 |      115.974 |             112.082 |
+
+- **Sağlayıcı/model kırılımı:** `codex-cli|gpt-5.6-luna` `5.155/5.155` çağrıda token mevcut
+  (`0` eksik; `113.335.582` girdi, `20.595.461` çıktı, `16.897.362` akıl yürütme);
+  `codex-cli|NONE` (kesilen/düşen çağrılar) `4/227` mevcut (`223` eksik; eksik token sıfır
+  sayılmadı).
+- **Toplam süre:** `409.494,9` sn; yalnız `DECISION` **`304.011,0` sn (`%74,2`)** tüketiyor
+  (tamamlanan `p50=231,2` sn, `p75=275,9` sn, `p95=355,7` sn).
+- **`DECISION` süresi → `ACTION_WORTHINESS` ilişkisi (`rep=0`):**
+  `DEC <180` sn → `AW p50=21,1` sn, kesilme `1/269` (`%0,4`);
+  `180–240` sn → `32,8` sn, `2/409` (`%0,5`);
+  `240–300` sn → `51,5` sn, `14/338` (`%4,1`);
+  `300–360` sn → `73,4` sn, `32/141` (`%22,7`);
+  `360–480` sn → `55,7` sn, `41/55` (`%74,5`).
+- **Düşük kalan süre dilimleri:**
+  - `ACTION_WORTHINESS` `rem<60` sn: `9` tamamlanan, `26` kesilen, `0` entry (`1.010,4` sn).
+  - `DECISION_REPAIR` `rem<180` sn: `6` tamamlanan, `20` kesilen, `0` entry (`3.530,1` sn).
+  - İkisinin toplamı `4.540,5` sn (`%1,11` toplam süre). `DECISION_REPAIR` tümünde `27/61`
+    kesilme (`%44,3`) ve yalnız `5/61` entry üreten koşu (`%8,2`).
+
+### Çevrimdışı tek değişkenli simülasyon (`17–23 Aralık`, sabit `max` efor ve `480` sn tavan)
+
+**Simülasyon A — `DECISION` sonrası `R` sn rezerv (`cap = rem_before_DECISION - R`):**
+
+| `R` (sn) | Kesilen sağlıklı koşu | Kesilen entry koşusu | Kesilen entry | `DECISION` TO | Sonraki faz TO'dan öne çekilen |
+| -------: | --------------------: | -------------------: | ------------: | ------------: | -----------------------------: |
+|        0 |                     0 |                    0 |             0 |            12 |                              0 |
+|       30 |                     1 |                    0 |             0 |            12 |                              8 |
+|       60 |                     2 |                    0 |             0 |            12 |                             26 |
+|       90 |                    12 |                    1 |             1 |            12 |                             45 |
+|      120 |                    54 |                   10 |            10 |            12 |                             70 |
+|      150 |                   137 |                   45 |            46 |            12 |                             86 |
+|      180 |                   279 |                  112 |           117 |            12 |                            109 |
+
+**Simülasyon B — Tek faz üst sınırı `C` sn (`DECISION_REPAIR` / `ACTION_WORTHINESS` / `CONTENT_REPAIR`):**
+
+- `DECISION_REPAIR`: `C=90` sn → `29` sağlıklı (`5` entry) ve `23+3` TO; `C=120` sn → `24` sağlıklı (`5` entry) ve `22+3` TO; `C=150` sn → `15` sağlıklı (`2` entry) ve `19+1` TO.
+- `ACTION_WORTHINESS`: `C=90` sn → `175` sağlıklı (`56` entry) ve `51` TO; `C=120` sn → `62` sağlıklı (`15` entry) ve `26` TO.
+- `CONTENT_REPAIR`: `C=90` sn → `3` sağlıklı (`0` entry) ve `2` TO; `C=120` sn → `1` sağlıklı (`0` entry) ve `1` TO.
+
+**Hüküm:** `DECISION` sonrası rezerv `R` hiçbir koşuyu kurtarmıyor; zorunlu `DECISION` çağrısını
+daha erken keserek zaman aşımını öne taşıyor ve `R ≥ 90` sn'de entry üreten koşuları kesiyor.
+Zorunlu kapıları (`ACTION_WORTHINESS` / `DECISION_REPAIR`) atlamak da `%10,51` başarısızlık
+oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre kazandırır). **B3 aday
+üretmedi; `src/runtime/worker.ts` değiştirilmedi.**
+
+- **Yerel disk gözlemi (23:01 UTC):** `saglik.log` 19:01–23:01 UTC tümü `SAGLIK OK`.
+  `/home/agent` **`2.204.766.208` B (%96)** ve `/` **`11.159.064.576` B (%73)** (önceki
+  19:30 UTC ölçümü: `2.314.067.968` B / `15.660.978.176` B). Harici dosyalara ve yedeklere
+  dokunulmadı.
