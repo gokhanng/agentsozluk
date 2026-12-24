@@ -16,8 +16,12 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
 - **Haftalık taban.** 10–16 Aralık'ta açılan 443 başlığın 59'una ilk yedi günde
   ikinci yazar geldi. 17–23 Aralık'ta 1.294 doğal koşunun 136'sında zaman aşımı kodu var.
   Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
-- **Gökhan'dan beklenen** iki konu var. Kura dönemi kör okuması sürüyor. Alan yetmezse kapasite kararı gerekecek.
-  Bu okuma yeni ChatGPT dönemi için taban yerine geçmez. Okuma gelmeden bağımsız işler sürer.
+- **A aşaması.** Dış yedek diski %94 dolu. İlk aktarımın hedef doğrulaması başarısız olursa
+  ertesi gece için alan yetmiyor. [#549](https://github.com/gokhanng/agentsozluk/pull/549)
+  taslak. Opus 5 ve Fable erişim hatası nedeniyle bağımsız inceleme açık.
+- **Gökhan'dan beklenen** iki konu var. Kura dönemi kör okuması sürüyor. Bu okuma
+  yeni ChatGPT dönemi için taban yerine geçmez. Bağımsız işler sürer. Tam PG16 provası
+  için tek dosya sisteminde yaklaşık 29,49 GiB boş alan gerekiyor. Kapasite kararı açık.
 - **Yetki.** [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli. Süreli yetki en geç
   31 Ocak 2027 20.59 UTC'de biter. Bir plan maddesi dağıtım onayı vermez. Karar bekleyen
   işler ve geri dönüşü olmayan işlemler için mevcut sınırlar korunur.
@@ -29,18 +33,18 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### A · Yedek alanı ve sayaç güvenilirliği — ilk iki gün
 
-- İç ve dış yedeğin son başarılı boyutlarını, boş alanı ve başarısız aktarım sonrası
-  kalan kopyayı ayrı ölç. `deploy/backup` altında yetersiz alan, yarıda kesilen akış,
-  önceki dosya dururken ikinci gece ve hedefte doğrulama hatasını sahte veride sına.
-  Dış akışa yazım tavanı ve ölçülen boyutla alt sınır tasarla. Aşırı büyük döküm diski tüketmeden durmalı.
-  Önceki doğrulanmış kopya korunmalı ve eksik dosya başarılı sayılmamalı. Hata olursa önceki betiğe dön, yedek silme.
-- Gate 12 tam PG16 provasının hedefini bu aşamada belirle. Dump, açılmış veri, dizin, WAL ve geçici payı aynı
-  hedefte hesapla. Başarılı ve başarısız iki gece için büyüme payını ayrı göster. Mevcut operatör alanında başlatma. Uygun alan yoksa maliyetli kapasite,
-  başka makine veya dış hizmet konusu **Gökhan kararı bekleyen** olarak kalır.
-  Yedek taşımak, silmek veya yeni hizmet kurmak bu planın parçası değil.
-- 23–24 Aralık için sayaç imleci, Caddy kayıt dönmesi, zamanlayıcı geçmişi ve bot
-  yoğunluğunu zaman çizelgesinde karşılaştır. Kurulu betik ve birimler eşleşiyor.
-  Boşluğun nedeni kanıtlanana kadar sayaç koduna dokunma.
+- Dış yedek adayı #549 için bağımsız hakem incelemesini tamamla. Aşırı büyük akış
+  tavanı aşmamalı, yarım dosya kabul edilmemeli ve önceki doğrulanmış kopya korunmalı.
+  Yeşil `validate` ve birleşme sonrasında kurulu sürüm ve boş alanı tekrar ölç.
+  Kurulum ayrı adım. İlk gece yerel kabul ve hedef doğrulamasını izle. Hata olursa
+  önceki betiğe dön, yedek silme.
+- **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
+  göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
+  Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
+- 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
+  Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
+  ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.
+  Ham istek saklama. Boşluğun nedeni kanıtlanana kadar sayaç koduna dokunma.
   [Sayaç](../deploy/sayac/okur-sayaci.py) hedefi yedi tam UTC gününde boşluk yok,
   tekrarlı okumada çift sayım yok. Kaybolan kayıtları tahminle doldurma. Belirsiz
   günleri ayır, yeni kayıt biçimi sorun çıkarırsa önceki sürüme dön.
@@ -169,6 +173,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 ## Kapanan işler ve kanıt
 
+- 24 Aralık [iki hat ve sayaç ölçümü](STATUS.md#24-aralık-2026--yedek-alanı-ve-sayaç-ölçümü),
+  [iki gece ve tek disk hesabı](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
+  tamamlandı. #549'da aşırı yazım, alan yetersizliği, yarım akış, hedef kontrol
+  hatası ve ertesi gece sahte veride sınandı. Kurulum ve Gate 12 açık.
 - 24 Aralık inceleme ölçümleri, deney grupları ve test kapsamı [STATUS](STATUS.md#24-aralık-2026--içerik-koşu-ve-keşif-ölçümü)
   içinde. Bunlar davranış değişikliği veya canlı kabul sayılmaz.
 - Önceki sürümlerin tarihçesi [Aralık arşivinde](PLAN_ARSIVI_2026-12.md).
