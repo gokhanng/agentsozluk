@@ -46,6 +46,7 @@ function sandbox(
     host?: string | null;
     uploadTimeoutSec?: string;
     driveChunkSize?: string;
+    minFreeBytes?: string;
     smallDump?: boolean;
   } = {},
 ) {
@@ -131,7 +132,11 @@ esac`,
         AGENTSOZLUK_KNOWN_HOSTS: path.join(root, "known_hosts"),
         AGENTSOZLUK_PG_RESTORE: path.join(bin, "pg_restore"),
         AGENTSOZLUK_RCLONE: path.join(bin, "rclone"),
-        ...(options.smallDump ? { AGENTSOZLUK_BACKUP_MIN_FREE_BYTES: "1" } : {}),
+        ...(options.minFreeBytes !== undefined
+          ? { AGENTSOZLUK_BACKUP_MIN_FREE_BYTES: options.minFreeBytes }
+          : options.smallDump
+            ? { AGENTSOZLUK_BACKUP_MIN_FREE_BYTES: "1" }
+            : {}),
         ...(options.notify === undefined ? {} : { AGENTSOZLUK_BACKUP_NOTIFY: options.notify }),
         ...(options.uploadTimeoutSec === undefined
           ? {}
@@ -276,14 +281,83 @@ describe("sunucu dışı yedeğin alan ve aktarım sınırları", () => {
     expect(statSync(path.join(backups, `${base}.dump`)).size).toBe(6144);
   });
 
-  it("aynı adlı yan dosya varsa ona dokunmadan önce durur", () => {
-    const { bin, root, backups, run } = sandbox();
+  it("taşan stderr yazımını 1 MiB sınırında keser ve sınırın bir bayt altını kabul eder", () => {
+    const overflow = sandbox();
+    mkdirSync(overflow.backups);
+    writeFileSync(path.join(overflow.backups, ".dump-bytes"), "1700000000\n");
+    executable(path.join(overflow.bin, "ssh"), "printf PGDMP; head -c 2097152 /dev/zero >&2");
+    executable(path.join(overflow.bin, "stat"), '/usr/bin/stat "$@" | tee -a "$HOME/sizes"');
+    const capped = overflow.run();
+    expect(capped.status).toBe(1);
+    expect(capped.stderr).toContain("YEDEK_FAIL code=META_LIMIT");
+    expect(readFileSync(path.join(overflow.root, "sizes"), "utf8").trim().split("\n")).toEqual([
+      "11", // .dump-bytes ("1700000000\n")
+      "5", // tmp_dump ("PGDMP")
+      "1048576", // tmp_meta (ulimit -f ile 1 MiB tavanında kesildi)
+    ]);
+    expect(existsSync(path.join(overflow.root, "drive-calls"))).toBe(false);
+    expect(readFileSync(path.join(overflow.backups, ".dump-bytes"), "utf8")).toBe("1700000000\n");
+
+    const boundary = sandbox();
+    const baseMeta = readFileSync(path.join(boundary.root, "meta.txt"));
+    const padTo = (targetBytes: number) => {
+      const padding = targetBytes - baseMeta.length;
+      expect(padding).toBeGreaterThan(1);
+      writeFileSync(
+        path.join(boundary.root, "meta-exact.txt"),
+        Buffer.concat([baseMeta, Buffer.alloc(padding - 1, "x"), Buffer.from("\n")]),
+      );
+      executable(
+        path.join(boundary.bin, "ssh"),
+        'printf PGDMP-sahte; cat "$HOME/meta-exact.txt" >&2',
+      );
+    };
+    padTo(1048576);
+    const atLimit = boundary.run();
+    expect(atLimit.status).toBe(1);
+    expect(atLimit.stderr).toContain("YEDEK_FAIL code=META_LIMIT");
+    expect(existsSync(path.join(boundary.root, "drive-calls"))).toBe(false);
+
+    padTo(1048575);
+    const belowLimit = boundary.run();
+    expect(belowLimit.status, belowLimit.stderr).toBe(0);
+    expect(belowLimit.stdout).toContain("YEDEK_OK");
+  });
+
+  it("MIN_FREE_BYTES dinamik eşiğin üzerindeyse bağlayıcı olur", () => {
+    const minFreeBytes = 4_000_000_000;
+    const minFreeKiB = Math.ceil(minFreeBytes / 1024);
+    const { disk, root, run } = sandbox({ minFreeBytes: String(minFreeBytes) });
+    disk(minFreeKiB - 1);
+    expect(run().stderr).toContain("YEDEK_FAIL code=DISK_LOW");
+    expect(existsSync(path.join(root, "ssh-args"))).toBe(false);
+    disk(minFreeKiB);
+    expect(run().status).toBe(0);
+  });
+
+  it("aynı adlı yan dosya veya sağlama dosyası varsa dokunmadan önce durur", () => {
+    for (const suffix of [".meta", ".dump.sha256"] as const) {
+      const { bin, root, backups, run } = sandbox();
+      mkdirSync(backups);
+      const sidecar = path.join(backups, `agent-sozluk-${stamp}${suffix}`);
+      writeFileSync(sidecar, "onceki");
+      executable(path.join(bin, "date"), `echo ${stamp}`);
+      expect(run().stderr).toContain("YEDEK_FAIL code=FINAL_EXISTS");
+      expect(readFileSync(sidecar, "utf8")).toBe("onceki");
+      expect(existsSync(path.join(root, "ssh-args"))).toBe(false);
+    }
+  });
+
+  it.each([
+    ["geçerli hedefe symlink", true],
+    ["ucu boşta symlink", false],
+  ] as const)("boyut kaydı %s ise indirme yapmaz", (_, createTarget) => {
+    const { root, backups, run } = sandbox();
     mkdirSync(backups);
-    const sidecar = path.join(backups, `agent-sozluk-${stamp}.meta`);
-    writeFileSync(sidecar, "onceki");
-    executable(path.join(bin, "date"), `echo ${stamp}`);
-    expect(run().stderr).toContain("YEDEK_FAIL code=FINAL_EXISTS");
-    expect(readFileSync(sidecar, "utf8")).toBe("onceki");
+    const target = path.join(root, "hedef-boyut");
+    if (createTarget) writeFileSync(target, "1700000000\n");
+    symlinkSync(target, path.join(backups, ".dump-bytes"));
+    expect(run().stderr).toContain("YEDEK_FAIL code=SIZE_HISTORY_INVALID");
     expect(existsSync(path.join(root, "ssh-args"))).toBe(false);
   });
 
