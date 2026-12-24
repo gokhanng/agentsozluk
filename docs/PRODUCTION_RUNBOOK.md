@@ -2822,10 +2822,11 @@ döner ve gönderilen bildirimler doğrulanamaz.
 
 ## Gecelik sunucu dışı yedek (B9)
 
-Karar: Gökhan, 24 Eylül 2026 ("mantıklıysa ok"). Kişisel operatör sunucusu her gece
-04:30 TSİ'de üretimden salt okunur, anlık görüntü tutarlı bir `pg_dump -Fc` çeker;
-6 Ekim 2026 açık v2 onayından sonra yerelde son 3 kopya kalır. Kurulum üretim mutasyonudur (yeni `authorized_keys` satırı ve kök sahipli betik);
-bu karar kapsamındadır, Astra incelemesinden sonra yapılır.
+Gökhan'ın 24 Eylül 2026 kararıyla kişisel operatör sunucusu her gece 04.30 TSİ'den
+itibaren 10 dakika içinde üretimden salt okunur, aynı anlık görüntüye bağlı bir
+`pg_dump -Fc` çeker. 21 Ekim'den beri Drive doğrulanırsa yalnız o çalışmanın yerel
+üçlüsü temizlenir. Doğrulanamazsa üçlü kalır. Eski dosyalar otomatik silinmez.
+Üretimde yeni `authorized_keys` satırı ve kök sahipli betik kurulumu ayrıca yetki gerektirir.
 
 **Tehdit modeli, dürüstçe:** operatör sunucusunda zaten tam yetkili dağıtım anahtarı var;
 bu sunucu ele geçirilirse ayrı yedek anahtarı riski azaltmaz. Kısıtlı anahtarın faydası
@@ -2865,8 +2866,9 @@ Parçalar (`deploy/backup/`):
   `pg_restore --list` ve 600 saniye sınırlı tam veri bloğu decode geçmeden dosyayı kalıcı
   adına taşımaz; tek-çalışma kilidi, çalışma başına
   benzersiz geçici dosya, var olan kopyanın üzerine yazmama, her hata ve TERM için tek
-  yakalayıcı (bildirim + yalnız bu çalışmanın dosyalarını silme). Döndürme yalnız
-  `agent-sozluk-YYYYMMDDTHHMMSSZ.dump` biçimini seçer, bu çalışmanın yedeğini silmez.
+  yakalayıcı (bildirim ve yalnız bu çalışmanın geçici dosyalarının temizliği).
+  Önce [iki gece için alanı](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
+  ayrı hesapla. `DISK_LOW` durumunda önceki kopyaları koru.
   Decode SQL'i DB'ye uygulamaz; constraint/index/veri eşitliğini kanıtlamaz. Tam restore
   provası (24 Eylül yöntemi) ayda bir elle yapılır. İlk native zstd tam restore kabulüne
   kadar checksum/blok kontrolü geçmiş son gzip kopyası retention kalıbı dışında
@@ -2876,17 +2878,19 @@ Parçalar (`deploy/backup/`):
 **6 Ekim onaylı v2 — Drive ikincil kopyası:** yerel yedek kabulünden sonra
 mevcut `~/.local/bin/rclone` ile yalnız yeni `.dump`, `.dump.sha256` ve `.meta`
 `gdrive:agentic-server-yedekler/agentsozluk-backups` hedefine kopyalanır. Üç dosyalı
-manifest ile `copy` için900sn, ardından `check --one-way` için300sn bütçe vardır.
-Drive’da silme veya saklama sayısı uygulanmaz. `DRIVE_FAIL` yerel başarılı yedeği
-geçersiz yapmaz ve yerel döndürme devam eder; ama 17 Ekim 2026'dan beri sonuç başarı
-sayılmaz (Astra bulgu 6): betik `YEDEK_OK_YEREL … drive=UPLOAD_FAILED|CHECK_FAILED|SETUP_FAILED`
-yazar, bildirim gönderir ve 3 ile çıkar; kullanıcı birimi başarısız görünür. Tam başarısızlık
-(`YEDEK_FAIL`) 1 ile çıkar. Bildirim gönderilemezse `YEDEK_NOTIFY_FAIL exit=<n>` journal'a düşer;
-çıkış kodu değişmez. Yalnız `YEDEK_OK … drive=VERIFIED` (çıkış 0) tam başarıdır.
-Kullanıcı servisi `TimeoutStartSec=100min`; timer saati ve10dakika rastgele payı aynı.
-İlk gerçek14:54 çalışması yerelde PASS, Drive upload403 `RATE_LIMIT_EXCEEDED`;
-check çalışmadı. Dolayısıyla kurulum başarılı, bulut doğrulaması henüz yok.
-Ortak Google client_id2026 içinde kapanacak; kişisel client_id gerekebilir.
+manifest ile `copy` varsayılan 2.700 saniye, `check --one-way` 300 saniye, üç ayrı
+adın tekilliği için `lsf` çağrıları en çok 120'şer saniye sürer. Kullanıcı biriminde
+`TimeoutStartSec=150min`. Drive'da eski dosyalar silinmez.
+
+- Tam başarı için `YEDEK_OK … drive=VERIFIED` ve çıkış 0 gerekir. Hedef doğrulandıktan
+  sonra yerel temizlik başarısızsa `YEDEK_TEMIZLIK_FAIL` ve çıkış 3 görülür.
+- `YEDEK_OK_YEREL … drive=UPLOAD_FAILED|CHECK_FAILED|SETUP_FAILED` çıkış 3 verir.
+  Yerel üçlü korunur. İkinci geceye kalan boşluğu yeniden ölç.
+- `YEDEK_FAIL` çıkış 1 verir. Bildirim gönderilemezse `YEDEK_NOTIFY_FAIL exit=<n>`
+  journal'a düşer ve çıkış kodu değişmez.
+
+6 Ekim'deki ilk 14.54 çalışmasında yükleme `403 RATE_LIMIT_EXCEEDED` ile durdu.
+[24 Aralık ölçümünde](STATUS.md#gece-yedekleri-ve-pg16) son sekiz gece doğrulandı.
 Mevcut remote/config veya credential başka cihazdan kopyalanmaz. İndirilen
 `.sha256` dosyası kaynak mutlak yerel yolu içerir; dump checksum’u bu yol dikkate
 alınarak doğrulanır. Cloud copy/check, gerçek DB restore provasının yerine geçmez.

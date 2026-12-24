@@ -8455,3 +8455,70 @@ hazırlık, runtime bağımlılık sınırı ve CI sabitlemeleri için 8 dosyada
 `pnpm requirements:m2:check:development` geçti. Geliştirme çıktısı 543 kimlikte
 464 etkin PASS, 77 tam ve 25 kısmi ikame, iki BLOCKED ve sıfır FAIL verdi.
 [İzlenebilirlik](M2_TRACEABILITY.md) tablosunda `DONE-082` ve `DONE-084` açık.
+
+## 24 Aralık 2026 — yedek alanı ve sayaç ölçümü
+
+Depo ve uzak `main` `b7832ee76a4b0dcda3eddfad6b29d7d185559798`. 17.36–17.41 UTC'de
+salt okunur ölçüm. Üretimde `runtime/current` hedefi `181674a613b05a30cf955c588cab3ccf28a8fc85`.
+Aynı günün [önceki kesitinde](#24-aralık-2026--içerik-koşu-ve-keşif-ölçümü) boş alan farklıydı.
+
+### Gece yedekleri ve PG16
+
+| Hat                           | 24 Aralık UTC     | Son başarılı dump (bayt) | 17–24 Aralık en büyük günlük artış (bayt) | Hedefte boş alan (bayt) |
+| ----------------------------- | ----------------- | -----------------------: | ----------------------------------------: | ----------------------: |
+| Sunucu içi                    | 00.30.21–00.40.00 |            3.059.452.705 |                                12.826.290 |          14.071.635.968 |
+| Dış, operatör üzerinden Drive | 01.35.02–01.46.58 |            1.611.991.972 |                                 7.416.530 |           3.293.507.584 |
+
+17–24 Aralık'ta iç hatta sekiz `scheduled` makbuzu, son dosyayla eşit boyut ve `Result=success` görüldü.
+Üretim kökü %66 dolu, dizinde bir dump ve sağlaması var. Dış hatta sekiz
+`YEDEK_OK` makbuzu var. Sonuncusu 63 tablo, `local=deleted drive=VERIFIED`.
+Tablodaki dış hat için operatörün geçici yazım diskindeki boş alan ölçüldü. Drive kotası ölçülmedi.
+Operatörün yedek diski %94 dolu. Ayrı kök dosya sisteminde 15.670.218.752 bayt boş.
+28 Kasım'daki üç `UPLOAD_FAILED` kaydının her biri için dump ve iki yan dosya hâlâ
+yerelde. Dump boyutları 1.351.004.759, 1.357.691.275 ve 1.359.347.801 bayt.
+Dokuz dosya bloklar dahil 4.068.089.856 bayt tutuyor. Bu alan `df` ölçümünde zaten kullanılmış.
+
+PG 16.14 üzerinde `pg_database_size` 10.197.621.783 bayt. `public` içindeki tablolar ve
+materyalize görünümler için `pg_table_size` toplamı 8.148.852.736, `pg_indexes_size`
+toplamı 2.036.924.416, geriye kalan fark 11.844.631 bayt. En büyük tek dizin
+258.908.160 bayt. `max_wal_size` 1.073.741.824 bayt, `temp_file_limit=-1`.
+Geri yükleme başlatılmadı. [Alan hesabı](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı) ayrı.
+
+### Sayaç ve Caddy zaman çizelgesi
+
+Tüm saatler UTC. [Sayaç](../deploy/sayac/okur-sayaci.py#L551) önceki imleç ile ilk yeni zaman damgası
+arasındaki fark 900 saniyeyi geçerse veya konteyner kimliği değişirse aradaki günleri
+işaretliyor. Bozuk imleç için ayrı uyarı var. SQLite'ta son imleç ve günün ilk ve son
+istek saatleri var. Geçmiş koşuların imleç çiftleri yok.
+
+| Gün       | Sayaçta ilk ve son istek    | Kaydedilen istek | Bot HTML | Gözlem                                       |
+| --------- | --------------------------- | ---------------: | -------: | -------------------------------------------- |
+| 22 Aralık | 00.00.03,815 – 23.59.59,534 |           61.984 |   19.129 | 16–22 Aralık'ta eksik gün işareti yok        |
+| 23 Aralık | 00.00.10,423 – 23.59.58,710 |           94.675 |   57.818 | `bosluk=1`, 42.033 `taklit_tarayici`         |
+| 24 Aralık | 00.00.01,718 – 17.33.11,222 |          131.360 |   56.633 | `bosluk=1`, 39.028 `yapay_zeka`, gün sürüyor |
+
+- 23 Aralık 00.26–24 Aralık 17.33 arasında 42 başlangıç, 42 başarılı bitiş, sıfır
+  sayaç uyarısı var. Başlangıç aralıkları 3.600,15–3.649,99 saniye. En uzun çalışma
+  5,07 saniye. Son imleç 17.33.11,222. SQLite'taki Caddy kimliği çalışana eşit.
+  Konteynerin son başlangıcı 3 Aralık. Gece yarısındaki iki uç arasında 3,008 saniye var.
+- Caddy ağ arayüzünün `sar` örneklerinde 23 Aralık 16–19 UTC saatlerinde ortalama
+  gönderim 135–163 paket/sn, 24 Aralık 02–04 UTC saatlerinde 125–165 paket/sn.
+  22 Aralık'ın saatlik ortalamaları 17–32 paket/sn. Ağ paketleri HTTP isteklerini veya
+  bot türlerini tek tek göstermiyor.
+- Docker `json-file` ayarı `10m × 5`. 17.37'de kalan dosyaların başlangıçları
+  14.00, 14.26, 14.55, 15.41 ve 16.54. 14.00.54'te alınan raporda iki gün de
+  işaretliydi. O rapordan önceki son sayaç çalışması 13.31'deydi.
+  Elde kalan 14.00.04–17.33.11 kesitinde 15.119 zaman damgası arasındaki en büyük
+  aralık 19,26 saniye. Eski kayıtlar dönmüş. Yoğunluk sırasında kayıtların iki okuma
+  arasında kaybolduğunu kanıtlayan veri yok. İki gün de eksik tutuldu.
+
+### Dış yedek adayı için yerel kontrol
+
+[#549](https://github.com/gokhanng/agentsozluk/pull/549) kodu
+`f951784d838e17f7200c517246df6b213094002b`. Node.js 22.23.1, pnpm 10.34.5 ve
+Vitest 3.2.7 ile 68 gece yedeği, 21 geri yükleme makbuzu ve 35 sayaç testi geçti.
+Sahte 6.144 bayt tavanında 6.143 bayt kabul edildi. 6.144, 6.145 ve 131.072 bayt
+gönderen süreçlerde dosya 6.144 baytta kaldı ve `DUMP_LIMIT` döndü. Sahte hedef
+kontrolü hatasında yerel üçlü korundu. Sonraki gece düşük alanda SSH başlamadı.
+`bash -n`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck` ve
+`pnpm requirements:check` geçti. Operatördeki betik değiştirilmedi.

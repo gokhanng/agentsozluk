@@ -10528,3 +10528,80 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - T3'te doğrudan Carbon için XHigh sunulmadı. Gökhan High seçti. İlk inceleme ve iki tartışma turu aynı oturumda doğrudan `gemini-4-carbon-high` ile tamamlandı. Bu çalışma üretim onayı veya kod hakemliği sağlamaz.
 - [İnceleme](PROJE_INCELEMESI_2026-12-24.md) ve [ölçümler](STATUS.md#24-aralık-2026--içerik-koşu-ve-keşif-ölçümü) tek [plana](PLAN.md) işlendi. Raporlanan sürekli eşzamanlılık değişimi ölçümde görülmedi. Sayacın boş günleri için neden açık. #449 önkaydında karşılaştırma formülü kesin olmadığı için ham ve tabana göre düzeltilmiş sonuçlar ayrı gösterildi.
 - Tekrarlama. Zaman aşımını yalnız terminal durumdan sayma, iki yedek hattının çıktı boyutlarını karıştırma ve farklı dönemleri kontrollü sağlayıcı karşılaştırması olarak kullanma.
+
+## 24 Aralık 2026 — iki gece ve Gate 12 alan hesabı
+
+- Depo ve uzak `main` `b7832ee76a4b0dcda3eddfad6b29d7d185559798`, canlı runtime
+  `181674a613b05a30cf955c588cab3ccf28a8fc85`. Süreli yetkiyle A aşamasının salt
+  okunur incelemesi yapıldı. Her bağlantıda SSH parmak izi, DNS, hostname, Git
+  origin, Compose yolu ve runtime hedefi doğrulandı. [Ölçümler](STATUS.md#24-aralık-2026--yedek-alanı-ve-sayaç-ölçümü)
+  servis günlükleri, dosya boyutları, PG16 katalogları, SQLite, Caddy ve ağ özetlerinden geldi.
+- `permission denied for function pg_ls_waldir` alındı. DB rolüne hak eklenmedi.
+  Boyut sorgusu bu işlev olmadan salt okunur işlemde tekrarlandı. İç yedek makbuzları
+  journal yerine birimin `StandardOutput=append` hedefinde. Doğrudan okuma
+  `Permission denied` verdi. Sadece tarih ve boyutlar mevcut okuma yetkisiyle süzüldü.
+- Dış kopya için kurulu betik depo tabanıyla eşleşti. Dosyaya yazan SSH akışında
+  boyut sınırı yoktu. 28 Kasım'daki iki `exit=124` ve bir `exit=5` sonrasında üç
+  yerel kopya korunmuş. 24 Aralık'ın iki yedeği de başarılı.
+
+### İki gece için alan hesabı
+
+Bunlar 17–24 Aralık'taki en büyük günlük artışın iki gece üst üste tekrarlandığı
+varsayımıyla yapılan hesaplar. Diğer yazımlar ve yan dosyalar hariç. Tüm sayılar bayt.
+
+- **İç hat.** Artış 12.826.290 olursa ilk dump 3.072.278.995, ikincisi 3.085.105.285.
+  Mevcut iç betik %10 rezerv ve saklanan en büyük dump'ın iki katını ister.
+  14.071.635.968 boş alan ilk gece gereken eşiğin 3.904.336.318 üzerinde. İlk başarıdan
+  sonra eski dump 1.440 dakika sınırını geçmiş ve normal döngüde kalkmışsa ikinci gece
+  eşiğin 3.865.857.448 üzerinde kalırız. Eski dump da kalırsa fark 806.404.743. İlk akış
+  yarıda kesilir ve betik kendi geçici dosyasını temizlerse önceki dump ve ilk eşik korunur.
+- **Dış hat.** Artış 7.416.530 olursa ilk dump 1.619.408.502, ikincisi 1.626.825.032.
+  3.293.507.584 boş alanda iki gece de doğrulanırsa yerel döküm birikmez.
+  İkinci akış sırasında yaklaşık 1.666.682.552 kalır. İlk hedef doğrulanamazsa
+  en çok 1.674.099.082 kalır. Ertesi gece kurulu 2.684.354.560 eşiğine bile
+  1.010.255.478 eksik kalır. Kontrol olmasa iki dump'tan sonra yalnız 47.274.050
+  kalırdı. Aday betikle ilk gecenin alt sınırı 2.904.010.009, yazım tavanı
+  2.202.988.544. İkinci gece için ilk dosya tutuluyorsa başlangıçta iki geceye
+  toplam en az 4.531.762.107 ve ilk geceden kalan yan dosyalar kadar yer gerekir.
+  Dosya sistemi blok yuvarlamaları için ayrıca pay gerekir.
+
+### Gate 12 için tek hedef
+
+Tam PG16 provasında açılmış veriyi bugünkü DB boyutuyla tahmin ettik. Tablolar,
+dizinler ve kalan farkın toplamı 10.197.621.783 bayt. WAL için 2 GiB
+(ölçülen `max_wal_size` değerinin iki katı), geçici işler için 2 GiB
+(tek tablonun en büyük dizin toplamı 1.645.666.304 bayt), ayrıca
+[8 GiB boş pay](O3_YEDEK_2026-10-04.md#native-restore-makbuzunu-karşılaştırma--4-ekim-yerel-hazırlık)
+ile dış dump dahil 24.694.515.643, iç dump dahil 26.141.976.376 bayt hesaplandı.
+Bu paylar tahmin. WAL ve geçici alanın gerçek tepe kullanımı ölçülmedi.
+
+[A5 tam prova kuralını](PRODUCTION_RUNBOOK.md#migrationlı-sürüm-a5-yalnız-ek-yapan) koruyunca `3 × DB + 1 GiB` daha
+yüksek bir eşik veriyor. Bugünkü alt sınır **31.666.607.173 bayt (29,49 GiB)**.
+Planlama hedefi ayrı, izole bir PG16 ortamında en az 32 GiB **boş** tek dosya
+sistemi. Prova öncesi büyüme ve güncel kapılar yeniden hesaplanmalı. Üretim,
+operatör kökü ve yedek diski tek başlarına yetmiyor. Kapasite Gökhan'ın kararını
+bekliyor. Tam prova, yeni hizmet, veri taşıma veya yedek silme yapılmadı.
+
+**Tekrarlama.** Farklı disklerin boşluklarını toplama. WAL ayarını fiziksel üst sınır,
+hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç kanıtı sayma.
+23–24 Aralık için eski imleç ve ilk yeni satır çifti kalmamış. Neden henüz bilinmiyor.
+
+### Dış yedek adayı ve hakem engeli
+
+- [#549](https://github.com/gokhanng/agentsozluk/pull/549) taslağı
+  `f951784d838e17f7200c517246df6b213094002b` üzerinde operatör betiği ve
+  `tests/unit/ops/nightly-backup.test.ts` değişti. Boyut tabanı son dış yedek,
+  ardından yerel kabulden geçmiş en büyük boyut. %12,5 büyüme, 1 GiB boş pay
+  ve 16 MiB yan dosya payı seçildi. Başlangıç eşiği yapılandırılan asgari alanı
+  (varsayılan 2,5 GiB) da korur. Döküm tavanı, boşluktan paylar düşüldükten sonra
+  kalan alan ile tabanın iki katından küçük olanı. Metadata tavanı 1 MiB.
+  Sınıra eşit dosya da reddedilir. Eşzamanlı başka
+  yazımlar için dosya sistemi kotası sağlamaz.
+- [Yerel sonuçlar](STATUS.md#dış-yedek-adayı-için-yerel-kontrol) sahte akışlarla alındı.
+  Sırasıyla `claude-opus-5` ve `claude-fable-5` istendi. İkisi de
+  `Claude Code can't use your Claude subscription` hatasıyla model başlamadan durdu.
+  Gerçek hakem modeli ve inceleme sonucu yok. Aynı modelle ikame edilmedi.
+  Kurulum, zamanlayıcı değişikliği ve gerçek aktarım yapılmadı.
+- **Tekrarlama.** Sağlayıcı erişim hatasını kod bulgusu ya da onay sayma.
+  Hakem ve CI kapıları geçmeden adayı birleştirme veya kurma. Dönüş yalnız
+  operatör betiğiyle sınırlı. Önceki sürümde yazım tavanı yok.
