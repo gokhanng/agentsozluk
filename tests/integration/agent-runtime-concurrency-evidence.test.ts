@@ -486,13 +486,28 @@ describe("proven runtime concurrency with PostgreSQL", () => {
     },
   ];
 
+  const uniformActiveTimeWeights = {
+    "07:00-10:00": 0.12495,
+    "10:00-14:00": 0.1666,
+    "14:00-19:00": 0.20825,
+    "19:00-23:00": 0.1666,
+    "23:00-07:00": 0.3332,
+  };
+
   for (const cell of parityCases) {
     it(`keeps scheduler, lease and capacity view aligned for codexConcurrency=${cell.codexConcurrency} and modelSelection=${cell.modelSelection ?? "none"}`, async () => {
       const admin = await createAdmin();
       const agents = await createActiveAgents(3);
       await integrationDatabase.agentGlobalSettings.update({
         where: { id: "global" },
-        data: { codexConcurrency: cell.codexConcurrency, schedulerEnabled: false },
+        data: {
+          codexConcurrency: cell.codexConcurrency,
+          schedulerEnabled: false,
+          activeTimeWeights: uniformActiveTimeWeights,
+        },
+      });
+      await integrationDatabase.agentProfile.updateMany({
+        data: { activeTimeProfile: uniformActiveTimeWeights },
       });
       await measureDualLanesAround(NOW);
       if (cell.modelSelection) {
@@ -548,11 +563,20 @@ describe("proven runtime concurrency with PostgreSQL", () => {
         );
         if (!("createdRuns" in secondTick))
           throw new Error("Tick rollout guard tarafından durduruldu.");
-        expect(secondTick).toMatchObject({ createdRuns: 0, skipReason: "CAPACITY_FULL" });
+        expect(secondTick).toMatchObject({ createdRuns: 0, skipReason: "QUEUE_NOT_EMPTY" });
+        expect(await integrationDatabase.agentRun.count({ where: { runStatus: "QUEUED" } })).toBe(
+          1,
+        );
       } else {
-        await queueManualRun(agents[1]!.agent.profile.id);
+        expect(firstTick).toMatchObject({ createdRuns: 1, skipReason: null });
+        expect(firstTick.selectedAgentProfileIds).toHaveLength(1);
+        const selectedProfileId = firstTick.selectedAgentProfileIds[0]!;
+        await integrationDatabase.agentGlobalSettings.update({
+          where: { id: "global" },
+          data: { schedulerEnabled: false },
+        });
         const secondLease = await lease(
-          await principalFor(agents[1]!.agent.profile.id),
+          await principalFor(selectedProfileId),
           new Date(NOW.getTime() + 90_000),
           leaseOptions,
         );
@@ -560,6 +584,13 @@ describe("proven runtime concurrency with PostgreSQL", () => {
         expect(await integrationDatabase.agentRun.count({ where: { runStatus: "RUNNING" } })).toBe(
           2,
         );
+        expect(await integrationDatabase.agentRun.count({ where: { runStatus: "QUEUED" } })).toBe(
+          0,
+        );
+        await integrationDatabase.agentGlobalSettings.update({
+          where: { id: "global" },
+          data: { schedulerEnabled: true },
+        });
         const secondTick = await runRuntimeStochasticTick(
           integrationDatabase,
           tickPrincipal,
@@ -568,7 +599,7 @@ describe("proven runtime concurrency with PostgreSQL", () => {
         );
         if (!("createdRuns" in secondTick))
           throw new Error("Tick rollout guard tarafından durduruldu.");
-        expect(secondTick.createdRuns).toBe(0);
+        expect(secondTick).toMatchObject({ createdRuns: 0, skipReason: "CAPACITY_FULL" });
       }
 
       const events = await decisionEvents();
@@ -581,7 +612,20 @@ describe("proven runtime concurrency with PostgreSQL", () => {
       });
 
       // İstemciye model sağlayıcısını sıfırlama yetkisi eklenmedi.
-      expect(globalSettingsUpdateSchema.safeParse({ modelProvider: null }).success).toBe(false);
+      expect(
+        globalSettingsUpdateSchema.safeParse({
+          modelProvider: "CHATGPT",
+          expectedSettingsVersion: 1,
+          changeReason: "Sağlayıcı doğrulama testi.",
+        }).success,
+      ).toBe(true);
+      expect(
+        globalSettingsUpdateSchema.safeParse({
+          modelProvider: null,
+          expectedSettingsVersion: 1,
+          changeReason: "Sağlayıcı sıfırlama denemesi.",
+        }).success,
+      ).toBe(false);
     });
   }
 });
