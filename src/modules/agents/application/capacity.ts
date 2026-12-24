@@ -26,6 +26,7 @@ import {
   appendRuntimeEvent,
   getGlobalSettingsRecord,
   getLatestRuntimeConcurrencyDecisionEvent,
+  getRuntimeModelSelection,
   lockAgentSettings,
   updateGlobalSettingsRecord,
 } from "@/modules/agents/repository/control-plane";
@@ -82,12 +83,14 @@ export function getRuntimeCapacity(
   return inTransaction(client, async (transaction) => {
     await requireAgentAdminInTransaction(transaction, actor);
     const localDate = istanbulLocalDate(now);
-    const [settings, capability, fingerprintRecord, decisionEvent] = await Promise.all([
-      getGlobalSettingsRecord(transaction),
-      getLatestRuntimeCapability(transaction),
-      getLatestRuntimeFingerprintRecord(transaction),
-      getLatestRuntimeConcurrencyDecisionEvent(transaction),
-    ]);
+    const [settings, capability, fingerprintRecord, decisionEvent, modelSelection] =
+      await Promise.all([
+        getGlobalSettingsRecord(transaction),
+        getLatestRuntimeCapability(transaction),
+        getLatestRuntimeFingerprintRecord(transaction),
+        getLatestRuntimeConcurrencyDecisionEvent(transaction),
+        getRuntimeModelSelection(transaction),
+      ]);
     const observedFingerprint = runtimeFingerprint(fingerprintRecord?.usageMetadata);
     const fingerprint = {
       codexVersion: observedFingerprint.codexVersion ?? "UNKNOWN",
@@ -97,6 +100,7 @@ export function getRuntimeCapacity(
     const calculated = calculateRuntimeCapacity({
       capability,
       configuredConcurrency,
+      modelProviderSelected: modelSelection !== null,
       degradedMode: settings.degradedMode,
       now,
       ...fingerprint,

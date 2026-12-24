@@ -134,6 +134,7 @@ export function assertDualConcurrencySupported(
 export function calculateRuntimeCapacity(input: {
   capability: RuntimeCapabilityMeasurement | null;
   configuredConcurrency: 1 | 2;
+  modelProviderSelected?: boolean;
   degradedMode: boolean;
   now: Date;
   codexVersion?: string;
@@ -150,6 +151,7 @@ export function calculateRuntimeCapacity(input: {
     : null;
   const effectiveConcurrency =
     input.configuredConcurrency === 2 &&
+    !input.modelProviderSelected &&
     supportsDualConcurrency(input.capability, {
       now: input.now,
       ...(input.codexVersion !== undefined ? { codexVersion: input.codexVersion } : {}),

@@ -42,6 +42,7 @@ export type ConcurrencyDecisionCallPath = "LEASE" | "STOCHASTIC_SCHEDULER";
 
 export type EffectiveConcurrencyReason =
   | "CONFIGURED_SINGLE"
+  | "MODEL_SELECTION_SINGLE"
   | "EVIDENCE_FRESH"
   | "BENCHMARK_MISSING"
   | "CODEX_VERSION_UNKNOWN"
@@ -96,7 +97,7 @@ export interface EffectiveRuntimeConcurrency {
  */
 export async function resolveEffectiveRuntimeConcurrency(
   transaction: TransactionClient,
-  input: { configuredConcurrency: number; now: Date },
+  input: { configuredConcurrency: number; modelProviderSelected?: boolean; now: Date },
   dependencies: EffectiveRuntimeConcurrencyDependencies = defaultDependencies,
 ): Promise<EffectiveRuntimeConcurrency> {
   const configuredConcurrency: 1 | 2 = input.configuredConcurrency === 2 ? 2 : 1;
@@ -108,6 +109,9 @@ export async function resolveEffectiveRuntimeConcurrency(
   };
   // Ayar 1 ise kanıta bakmaya gerek yok; kapı yalnız 2 içindir.
   if (configuredConcurrency === 1) return { concurrency: 1, reason: "CONFIGURED_SINGLE", ...base };
+  // Global model sağlayıcısı seçiliyse lease, scheduler ve kapasite görünümü tek şeritte birleşir.
+  if (input.modelProviderSelected)
+    return { concurrency: 1, reason: "MODEL_SELECTION_SINGLE", ...base };
 
   const capability = await dependencies.getLatestRuntimeCapability(transaction);
   if (!capability) return { concurrency: 1, reason: "BENCHMARK_MISSING", ...base };
@@ -159,6 +163,7 @@ export async function resolveEffectiveRuntimeConcurrency(
 
 const reasonMessages: Record<EffectiveConcurrencyReason, string> = {
   CONFIGURED_SINGLE: "operatör ayarı zaten tek şerit",
+  MODEL_SELECTION_SINGLE: "global model sağlayıcısı seçili olduğu için tek şerit uygulanıyor",
   EVIDENCE_FRESH: "ölçüm taze ve çift şeridi destekliyor",
   BENCHMARK_MISSING: "hiç kapasite ölçümü yok",
   CODEX_VERSION_UNKNOWN: "çalışan Codex sürümü okunamadı",

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  recordEffectiveConcurrencyDecision,
   recordObservedRuntimeFingerprint,
   resolveEffectiveRuntimeConcurrency,
   type EffectiveRuntimeConcurrencyDependencies,
@@ -280,6 +281,107 @@ describe("effective runtime concurrency", () => {
       expect(appliedRollback).toMatchObject({ concurrency: 2, reason: "EVIDENCE_FRESH" });
       expect(shownRollback.effectiveConcurrency).toBe(2);
       expect(shownRollback.benchmark?.stale).toBe(false);
+    }
+  });
+
+  it("aligns resolver and capacity view across the 2x2 configured concurrency and model-provider matrix without decision flapping", async () => {
+    const cases: Array<{
+      configuredConcurrency: 1 | 2;
+      modelProviderSelected: boolean;
+      expectedConcurrency: 1 | 2;
+      expectedReason: "CONFIGURED_SINGLE" | "MODEL_SELECTION_SINGLE" | "EVIDENCE_FRESH";
+      skipsEvidenceLookup: boolean;
+    }> = [
+      {
+        configuredConcurrency: 1,
+        modelProviderSelected: false,
+        expectedConcurrency: 1,
+        expectedReason: "CONFIGURED_SINGLE",
+        skipsEvidenceLookup: true,
+      },
+      {
+        configuredConcurrency: 1,
+        modelProviderSelected: true,
+        expectedConcurrency: 1,
+        expectedReason: "CONFIGURED_SINGLE",
+        skipsEvidenceLookup: true,
+      },
+      {
+        configuredConcurrency: 2,
+        modelProviderSelected: false,
+        expectedConcurrency: 2,
+        expectedReason: "EVIDENCE_FRESH",
+        skipsEvidenceLookup: false,
+      },
+      {
+        configuredConcurrency: 2,
+        modelProviderSelected: true,
+        expectedConcurrency: 1,
+        expectedReason: "MODEL_SELECTION_SINGLE",
+        skipsEvidenceLookup: true,
+      },
+    ];
+
+    for (const item of cases) {
+      const dependencies = deps(fresh);
+      const applied = await resolveEffectiveRuntimeConcurrency(
+        tx,
+        {
+          configuredConcurrency: item.configuredConcurrency,
+          modelProviderSelected: item.modelProviderSelected,
+          now,
+        },
+        dependencies,
+      );
+      const shown = calculateRuntimeCapacity({
+        capability: fresh,
+        configuredConcurrency: item.configuredConcurrency,
+        modelProviderSelected: item.modelProviderSelected,
+        degradedMode: false,
+        now,
+        codexVersion: fresh.codexVersion,
+        promptProfileHash: RUNTIME_PROMPT_PROFILE_HASH,
+      });
+
+      expect(applied.concurrency).toBe(item.expectedConcurrency);
+      expect(applied.configuredConcurrency).toBe(item.configuredConcurrency);
+      expect(applied.reason).toBe(item.expectedReason);
+      expect(shown.effectiveConcurrency).toBe(item.expectedConcurrency);
+      expect(shown.configuredConcurrency).toBe(item.configuredConcurrency);
+      expect(applied.concurrency).toBe(shown.effectiveConcurrency);
+      if (item.skipsEvidenceLookup) {
+        expect(dependencies.getLatestRuntimeCapability).not.toHaveBeenCalled();
+        expect(dependencies.getLatestRuntimeFingerprintRecord).not.toHaveBeenCalled();
+      } else {
+        expect(dependencies.getLatestRuntimeCapability).toHaveBeenCalledTimes(1);
+      }
+
+      if (item.configuredConcurrency === 2 && item.modelProviderSelected) {
+        let lastEvent: { metadata: Record<string, unknown> } | null = null;
+        const appendRuntimeEvent = vi.fn(async (_tx, event) => {
+          lastEvent = { metadata: event.metadata as Record<string, unknown> };
+        });
+        const recordDeps = {
+          getLatestRuntimeConcurrencyDecisionEvent: vi.fn(async () => lastEvent),
+          appendRuntimeEvent,
+        };
+        const first = await recordEffectiveConcurrencyDecision(
+          tx,
+          applied,
+          { callPath: "STOCHASTIC_SCHEDULER", now },
+          recordDeps as never,
+        );
+        const second = await recordEffectiveConcurrencyDecision(
+          tx,
+          applied,
+          { callPath: "LEASE", now: new Date(now.getTime() + 60_000) },
+          recordDeps as never,
+        );
+        expect(first.recorded).toBe(true);
+        expect(second.recorded).toBe(false);
+        expect(second.fingerprint).toBe(first.fingerprint);
+        expect(appendRuntimeEvent).toHaveBeenCalledTimes(1);
+      }
     }
   });
 });

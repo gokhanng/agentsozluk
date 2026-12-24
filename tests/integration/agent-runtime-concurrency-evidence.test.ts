@@ -6,6 +6,8 @@ import {
   completeRuntimeRun,
   createAgent,
   createAgentSchema,
+  getRuntimeCapacity,
+  globalSettingsUpdateSchema,
   lifecycleChangeSchema,
   leaseRuntimeRun,
   runRuntimeStochasticTick,
@@ -144,11 +146,19 @@ async function queueManualRun(agentProfileId: string) {
   });
 }
 
-function lease(principal: RuntimePrincipal, now: Date) {
+function lease(
+  principal: RuntimePrincipal,
+  now: Date,
+  options: { supportsModelSelection?: boolean } = {},
+) {
   return leaseRuntimeRun(
     integrationDatabase,
     principal,
-    runtimeLeaseSchema.parse({ workerId: "evidence-worker", leaseSeconds: 300 }),
+    runtimeLeaseSchema.parse({
+      workerId: "evidence-worker",
+      leaseSeconds: 300,
+      ...(options.supportsModelSelection ? { supportsModelSelection: true } : {}),
+    }),
     { now },
   );
 }
@@ -443,4 +453,135 @@ describe("proven runtime concurrency with PostgreSQL", () => {
     );
     expect(await decisionEvents()).toHaveLength(2);
   });
+
+  const parityCases: Array<{
+    codexConcurrency: 1 | 2;
+    modelSelection: null | "CHATGPT";
+    expectedEffective: 1 | 2;
+    expectedReason: "CONFIGURED_SINGLE" | "MODEL_SELECTION_SINGLE" | "EVIDENCE_FRESH";
+  }> = [
+    {
+      codexConcurrency: 1,
+      modelSelection: null,
+      expectedEffective: 1,
+      expectedReason: "CONFIGURED_SINGLE",
+    },
+    {
+      codexConcurrency: 1,
+      modelSelection: "CHATGPT",
+      expectedEffective: 1,
+      expectedReason: "CONFIGURED_SINGLE",
+    },
+    {
+      codexConcurrency: 2,
+      modelSelection: null,
+      expectedEffective: 2,
+      expectedReason: "EVIDENCE_FRESH",
+    },
+    {
+      codexConcurrency: 2,
+      modelSelection: "CHATGPT",
+      expectedEffective: 1,
+      expectedReason: "MODEL_SELECTION_SINGLE",
+    },
+  ];
+
+  for (const cell of parityCases) {
+    it(`keeps scheduler, lease and capacity view aligned for codexConcurrency=${cell.codexConcurrency} and modelSelection=${cell.modelSelection ?? "none"}`, async () => {
+      const admin = await createAdmin();
+      const agents = await createActiveAgents(3);
+      await integrationDatabase.agentGlobalSettings.update({
+        where: { id: "global" },
+        data: { codexConcurrency: cell.codexConcurrency, schedulerEnabled: false },
+      });
+      await measureDualLanesAround(NOW);
+      if (cell.modelSelection) {
+        await integrationDatabase.agentRuntimeModelSelection.upsert({
+          where: { id: "global" },
+          create: { id: "global", provider: cell.modelSelection },
+          update: { provider: cell.modelSelection },
+        });
+      }
+      const leaseOptions = { supportsModelSelection: cell.modelSelection !== null };
+
+      const capacity = await getRuntimeCapacity(integrationDatabase, adminActor(admin.id), NOW);
+      expect(capacity.configuredConcurrency).toBe(cell.codexConcurrency);
+      expect(capacity.effectiveConcurrency).toBe(cell.expectedEffective);
+      expect(capacity.dualConcurrencyAvailable).toBe(true);
+
+      await queueManualRun(agents[0]!.agent.profile.id);
+      const firstLease = await lease(
+        await principalFor(agents[0]!.agent.profile.id),
+        NOW,
+        leaseOptions,
+      );
+      expect(firstLease.run).not.toBeNull();
+
+      await integrationDatabase.agentGlobalSettings.update({
+        where: { id: "global" },
+        data: { schedulerEnabled: true },
+      });
+      const tickPrincipal = await principalFor(agents[0]!.agent.profile.id);
+      const firstTick = await runRuntimeStochasticTick(
+        integrationDatabase,
+        tickPrincipal,
+        { workerId: "evidence-worker" },
+        new Date(NOW.getTime() + 60_000),
+      );
+      if (!("createdRuns" in firstTick))
+        throw new Error("Tick rollout guard tarafından durduruldu.");
+
+      if (cell.expectedEffective === 1) {
+        expect(firstTick).toMatchObject({ createdRuns: 0, skipReason: "CAPACITY_FULL" });
+        await queueManualRun(agents[1]!.agent.profile.id);
+        const blockedLease = await lease(
+          await principalFor(agents[1]!.agent.profile.id),
+          new Date(NOW.getTime() + 90_000),
+          leaseOptions,
+        );
+        expect(blockedLease).toMatchObject({ run: null, reason: "CAPACITY_FULL" });
+        const secondTick = await runRuntimeStochasticTick(
+          integrationDatabase,
+          tickPrincipal,
+          { workerId: "evidence-worker" },
+          new Date(NOW.getTime() + 120_000),
+        );
+        if (!("createdRuns" in secondTick))
+          throw new Error("Tick rollout guard tarafından durduruldu.");
+        expect(secondTick).toMatchObject({ createdRuns: 0, skipReason: "CAPACITY_FULL" });
+      } else {
+        await queueManualRun(agents[1]!.agent.profile.id);
+        const secondLease = await lease(
+          await principalFor(agents[1]!.agent.profile.id),
+          new Date(NOW.getTime() + 90_000),
+          leaseOptions,
+        );
+        expect(secondLease.run).not.toBeNull();
+        expect(await integrationDatabase.agentRun.count({ where: { runStatus: "RUNNING" } })).toBe(
+          2,
+        );
+        const secondTick = await runRuntimeStochasticTick(
+          integrationDatabase,
+          tickPrincipal,
+          { workerId: "evidence-worker" },
+          new Date(NOW.getTime() + 120_000),
+        );
+        if (!("createdRuns" in secondTick))
+          throw new Error("Tick rollout guard tarafından durduruldu.");
+        expect(secondTick.createdRuns).toBe(0);
+      }
+
+      const events = await decisionEvents();
+      expect(events).toHaveLength(1);
+      expect(events[0]?.metadata).toMatchObject({
+        callPath: "LEASE",
+        configuredConcurrency: cell.codexConcurrency,
+        effectiveConcurrency: cell.expectedEffective,
+        reason: cell.expectedReason,
+      });
+
+      // İstemciye model sağlayıcısını sıfırlama yetkisi eklenmedi.
+      expect(globalSettingsUpdateSchema.safeParse({ modelProvider: null }).success).toBe(false);
+    });
+  }
 });
