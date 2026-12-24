@@ -26,8 +26,10 @@ import { paginatedCanonical } from "./public-seo";
   - Koruma: deney kohortunun toplam tıklaması (entry + başlık) kontrole göre
     %25'ten fazla düşerse deney kapatılır.
   Kapatma: aşağıdaki sabit `false` yapılır; JSON-LD eski `/entry/N`'ye döner.
+
+  24 Aralık 2026: #449 geriye dönük ölçümü sonrası deney kapatıldı (`false`).
 */
-export const ENTRY_SIGNAL_COHORT_ENABLED = true;
+export const ENTRY_SIGNAL_COHORT_ENABLED = false;
 
 export type EntrySignalCohort = "treatment" | "control";
 

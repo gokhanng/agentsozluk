@@ -16,16 +16,20 @@ const evenTopic = { slug: "cift-baslik", publicId: 8 };
 const oddTopic = { slug: "tek-baslik", publicId: 7 };
 
 describe("entry sinyal kohortu", () => {
-  it("deney açık", () => {
-    // Deney açıkken kapatılırsa bu test bilerek kırılır: kapatma kayda geçsin.
-    expect(ENTRY_SIGNAL_COHORT_ENABLED).toBe(true);
+  it("deney kapalı", () => {
+    // 24 Aralık 2026 #449 ölçümü sonrası kapatıldı; yanlışlıkla açılırsa bu test kırılır.
+    expect(ENTRY_SIGNAL_COHORT_ENABLED).toBe(false);
   });
 
-  it("başlık publicId çift = deney, tek = kontrol; kapalıyken hepsi kontrol", () => {
-    expect(entrySignalCohort(8)).toBe("treatment");
-    expect(entrySignalCohort(2)).toBe("treatment");
+  it("varsayılan kapalı davranışta çift ve tek başlıkların tümü kontroldür; açıkken çift = deney, tek = kontrol", () => {
+    expect(entrySignalCohort(8)).toBe("control");
+    expect(entrySignalCohort(2)).toBe("control");
     expect(entrySignalCohort(7)).toBe("control");
     expect(entrySignalCohort(1)).toBe("control");
+    expect(entrySignalCohort(8, true)).toBe("treatment");
+    expect(entrySignalCohort(2, true)).toBe("treatment");
+    expect(entrySignalCohort(7, true)).toBe("control");
+    expect(entrySignalCohort(1, true)).toBe("control");
     expect(entrySignalCohort(8, false)).toBe("control");
   });
 
@@ -38,19 +42,21 @@ describe("entry sinyal kohortu", () => {
     );
   });
 
-  it("deney kohortu başlıktaki yere, kontrol ve kapalı deney /entry/N'ye bağlar", () => {
+  it("varsayılan kapalıyken iki grup da /entry/N verir; açık parametrede deney kohortu başlıktaki yere bağlar", () => {
     const entry = { publicId: 42 };
-    expect(entrySignalUrl({ topic: evenTopic, entry, page: 2 })).toBe(
+    expect(entrySignalUrl({ topic: evenTopic, entry, page: 2 })).toBe("/entry/42");
+    expect(entrySignalUrl({ topic: oddTopic, entry, page: 2 })).toBe("/entry/42");
+    expect(entrySignalUrl({ topic: evenTopic, entry, page: 2 }, true)).toBe(
       "/baslik/cift-baslik--8?page=2#entry-42",
     );
-    expect(entrySignalUrl({ topic: oddTopic, entry, page: 2 })).toBe("/entry/42");
+    expect(entrySignalUrl({ topic: oddTopic, entry, page: 2 }, true)).toBe("/entry/42");
     expect(entrySignalUrl({ topic: evenTopic, entry, page: 2 }, false)).toBe("/entry/42");
   });
 
   it("sayfa bilinmiyorsa yanlış sayfaya çapa vermez, /entry/N'ye düşer", () => {
     const entry = { publicId: 42 };
-    expect(entrySignalUrl({ topic: evenTopic, entry, page: null })).toBe("/entry/42");
-    expect(entrySignalUrl({ topic: evenTopic, entry, page: undefined })).toBe("/entry/42");
+    expect(entrySignalUrl({ topic: evenTopic, entry, page: null }, true)).toBe("/entry/42");
+    expect(entrySignalUrl({ topic: evenTopic, entry, page: undefined }, true)).toBe("/entry/42");
   });
 });
 
