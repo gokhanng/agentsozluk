@@ -1017,6 +1017,16 @@ export function findActiveRuntimeTopicWriteLock(
   });
 }
 
+export function findRuntimeEntryForWriteLock(
+  transaction: Prisma.TransactionClient,
+  entryId: string,
+) {
+  return transaction.entry.findUnique({
+    where: { id: entryId },
+    select: { id: true, topicId: true, authorId: true, status: true },
+  });
+}
+
 export async function getRuntimeDuplicateSimilarity(
   transaction: Prisma.TransactionClient,
   input: {

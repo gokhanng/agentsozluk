@@ -171,7 +171,7 @@ import {
 import originalPersonaPack from "@/modules/agents/personas/original-personas.json";
 import { runtimeAgentSourceLimit } from "@/modules/agents/domain/runtime-source-candidates";
 import { projectActiveAgentBehaviorLessons } from "@/modules/agents/domain/behavior-feedback";
-import { createEntry, getEntry, getTopicEntries } from "@/modules/entries";
+import { createEntry, editEntry, getEntry, getTopicEntries } from "@/modules/entries";
 import { getDebe } from "@/modules/feeds";
 import { previousIstanbulDayWindow } from "@/modules/feeds/domain/time";
 import { getEntryIndexingDecision } from "@/modules/indexing";
@@ -13554,6 +13554,609 @@ describe("internal agent runtime API with PostgreSQL", () => {
       }),
     ).toBe(1);
     expect(await integrationDatabase.agentTopicWriteLock.count()).toBe(0);
+  });
+
+  it("rejects EDIT_OWN_ENTRY with TOPIC_WRITE_LOCKED while a topic write lock is active without creating revisions", async () => {
+    const fixture = await createFixture();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "edit-lock-active-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    const provenance = {
+      evidenceType: "PLATFORM_EVENT" as const,
+      evidenceIds: [runId],
+      shortRationale: "Aktif başlık kilidi EDIT_OWN_ENTRY testidir.",
+    };
+    const originalBody = "Ajanın kilit öncesinde yazdığı özgün entry gövdesi.";
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Düzenleme kilidi testi için başlık açılıyor.",
+            input: {
+              title: "edit own entry aktif kilit testi",
+              body: originalBody,
+            },
+            provenance,
+          },
+        ],
+      }),
+    );
+    const created = await executeRuntimeAction(integrationDatabase, writePrincipal, runId, {
+      workerId,
+      sequence: 1,
+    });
+    expect(created).toMatchObject({ actionStatus: "SUCCEEDED", rejectionCode: null });
+    const content = await integrationDatabase.agentContentRecord.findUniqueOrThrow({
+      where: { actionId: created.id },
+      include: { entry: true },
+    });
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(fixture.admin.id), {
+      topicId: content.entry.topicId.toUpperCase(),
+      durationMinutes: 60,
+      reason: "Büyük harfli UUID de ajanın kendi entry'sini düzenlemesini engellemelidir.",
+    });
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 2,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "Aktif kilitliyken düzenleme reddedilmelidir.",
+            targetType: "ENTRY",
+            targetId: content.entryId,
+            input: {
+              entryId: content.entryId,
+              body: "Kilitliyken kesinlikle kaydedilmemesi gereken düzenlenmiş içerik.",
+            },
+            provenance,
+          },
+        ],
+      }),
+    );
+    await expect(
+      executeRuntimeAction(integrationDatabase, writePrincipal, runId, { workerId, sequence: 2 }),
+    ).resolves.toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "TOPIC_WRITE_LOCKED",
+    });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: content.entryId } }),
+    ).toMatchObject({ body: originalBody });
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: content.entryId } }),
+    ).toBe(0);
+  });
+
+  it("allows EDIT_OWN_ENTRY once the topic write lock has expired", async () => {
+    const fixture = await createFixture();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "edit-lock-expired-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    const provenance = {
+      evidenceType: "PLATFORM_EVENT" as const,
+      evidenceIds: [runId],
+      shortRationale: "Süresi dolmuş başlık kilidi EDIT_OWN_ENTRY testidir.",
+    };
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Süresi dolmuş kilit testi için başlık açılıyor.",
+            input: {
+              title: "edit own entry süresi dolmuş kilit",
+              body: "Süre dolmadan önce yazılan özgün entry gövdesi.",
+            },
+            provenance,
+          },
+        ],
+      }),
+    );
+    const created = await executeRuntimeAction(integrationDatabase, writePrincipal, runId, {
+      workerId,
+      sequence: 1,
+    });
+    const content = await integrationDatabase.agentContentRecord.findUniqueOrThrow({
+      where: { actionId: created.id },
+      include: { entry: true },
+    });
+    await integrationDatabase.agentTopicWriteLock.create({
+      data: {
+        topicId: content.entry.topicId,
+        reason: "Süresi dolmuş kilit düzenlemeyi engellememelidir.",
+        createdById: fixture.admin.id,
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+    const revisedBody = "Kilit süresi dolduktan sonra güvenle güncellenen özgün içerik.";
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 2,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "Süre dolduğu için düzenleme başarılı olmalıdır.",
+            targetType: "ENTRY",
+            targetId: content.entryId,
+            input: { entryId: content.entryId, body: revisedBody },
+            provenance,
+          },
+        ],
+      }),
+    );
+    await expect(
+      executeRuntimeAction(integrationDatabase, writePrincipal, runId, { workerId, sequence: 2 }),
+    ).resolves.toMatchObject({ actionStatus: "SUCCEEDED", rejectionCode: null });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: content.entryId } }),
+    ).toMatchObject({ body: revisedBody });
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: content.entryId } }),
+    ).toBe(1);
+  });
+
+  it("rejects non-owner EDIT_OWN_ENTRY with ENTRY_NOT_EDITABLE regardless of topic lock state", async () => {
+    const fixture = await createFixture();
+    const topic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "edit own entry sahiplik testi",
+        entryBody: "İnsan yazarın değiştirmeden kalması gereken entry metni.",
+      },
+    );
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(fixture.admin.id), {
+      topicId: topic.topic.id,
+      durationMinutes: 60,
+      reason: "Sahiplik reddi kilit durumundan önce dönmelidir.",
+    });
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "edit-lock-nonowner-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+      [topic.topic.id],
+    );
+    const provenance = {
+      evidenceType: "USER_ENTRY" as const,
+      evidenceIds: [topic.entry.id],
+      shortRationale: "Başka yazarın entry'sini düzenleme reddi testidir.",
+    };
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "Kilitliyken sahiplik hatası dönmelidir.",
+            targetType: "ENTRY",
+            targetId: topic.entry.id,
+            input: { entryId: topic.entry.id, body: "Başkasının entry'si değiştirilemez." },
+            provenance,
+          },
+        ],
+      }),
+    );
+    await expect(
+      executeRuntimeAction(integrationDatabase, writePrincipal, runId, { workerId, sequence: 1 }),
+    ).resolves.toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "ENTRY_NOT_EDITABLE",
+    });
+    await removeAgentTopicWriteLock(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      topic.topic.id,
+      { reason: "Kilitsiz durumda da sahiplik reddi doğrulanıyor." },
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 2,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "Kilitsizken sahiplik hatası dönmelidir.",
+            targetType: "ENTRY",
+            targetId: topic.entry.id,
+            input: { entryId: topic.entry.id, body: "Başkasının entry'si yine değiştirilemez." },
+            provenance,
+          },
+        ],
+      }),
+    );
+    await expect(
+      executeRuntimeAction(integrationDatabase, writePrincipal, runId, { workerId, sequence: 2 }),
+    ).resolves.toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "ENTRY_NOT_EDITABLE",
+    });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: topic.entry.id } }),
+    ).toMatchObject({ body: "İnsan yazarın değiştirmeden kalması gereken entry metni." });
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: topic.entry.id } }),
+    ).toBe(0);
+  });
+
+  it("re-evaluates topic write lock expiry after acquiring the lock instead of using stale start time", async () => {
+    const fixture = await createFixture();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "edit-lock-clock-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    const provenance = {
+      evidenceType: "PLATFORM_EVENT" as const,
+      evidenceIds: [runId],
+      shortRationale: "Kilit bekleme sırasında süre dolumu testidir.",
+    };
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Güncel saat testi için başlık açılıyor.",
+            input: {
+              title: "edit own entry güncel saat kontrolü",
+              body: "Başlangıçta yazılan özgün entry gövdesi.",
+            },
+            provenance,
+          },
+        ],
+      }),
+    );
+    const created = await executeRuntimeAction(integrationDatabase, writePrincipal, runId, {
+      workerId,
+      sequence: 1,
+    });
+    const content = await integrationDatabase.agentContentRecord.findUniqueOrThrow({
+      where: { actionId: created.id },
+      include: { entry: true },
+    });
+    const expiresAt = new Date(Date.now() + 60_000);
+    await integrationDatabase.agentTopicWriteLock.create({
+      data: {
+        topicId: content.entry.topicId,
+        reason: "Kilit başlangıçta aktiftir ancak kontrol anında süresi dolmuştur.",
+        createdById: fixture.admin.id,
+        expiresAt,
+      },
+    });
+    const revisedBody = "Kilit kontrol anında süresi dolmuş olduğu için kaydedilen içerik.";
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 2,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "Güncel saat kilit sonrası değerlendirilmelidir.",
+            targetType: "ENTRY",
+            targetId: content.entryId,
+            input: { entryId: content.entryId, body: revisedBody },
+            provenance,
+          },
+        ],
+      }),
+    );
+    await expect(
+      executeRuntimeAction(
+        integrationDatabase,
+        writePrincipal,
+        runId,
+        { workerId, sequence: 2 },
+        { writeLockClock: () => new Date(expiresAt.getTime() + 1) },
+      ),
+    ).resolves.toMatchObject({ actionStatus: "SUCCEEDED", rejectionCode: null });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: content.entryId } }),
+    ).toMatchObject({ body: revisedBody });
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: content.entryId } }),
+    ).toBe(1);
+  });
+
+  it("acquires agent-life before topic lock in EDIT_OWN_ENTRY to avoid deadlocking with two-topic bulk moderation", async () => {
+    const fixture = await createFixture(2);
+    const generated = await createRuntimeAgentEntries(fixture, [
+      "Sabah vapurunda martılar simit kırıntılarını havada yakaladı.",
+      "Kış akşamı fırından çıkan sıcak ekmeğin kokusu sokağı sardı.",
+    ]);
+    const entryA = generated.content[0]!.entryId;
+    const entryB = generated.content[1]!.entryId;
+    const topicB = (
+      await integrationDatabase.entry.findUniqueOrThrow({
+        where: { id: entryB },
+        select: { topicId: true },
+      })
+    ).topicId;
+    // Önceki koşuyu tamamla ki yeni koşu kiralanabilsin (concurrency=1).
+    await integrationDatabase.agentRun.update({
+      where: { id: generated.runId },
+      data: {
+        runStatus: "SUCCEEDED",
+        finishedAt: new Date(),
+        leaseOwner: null,
+        leaseToken: null,
+        leaseExpiresAt: null,
+      },
+    });
+    const profileId = fixture.created.agent.profile.id;
+    const deadlocksBefore = await databaseDeadlockCount();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "edit-lock-deadlock-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    expect(leased.run).not.toBeNull();
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+      [topicB],
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "EDIT_OWN_ENTRY",
+            safeReason: "İki başlıklı toplu moderasyonla deadlock oluşmamalıdır.",
+            targetType: "ENTRY",
+            targetId: entryB,
+            input: {
+              entryId: entryB,
+              body: "Yaşam defteri kilidi başlıktan önce alındığında eşzamanlı toplu gizleme döngüye girmez.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "Toplu moderasyon deadlock regresyon testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    // İlk öğeden sonra agent-life kilidi tutulurken ikinci başlığın (topicB) kilitlenmesi
+    // EDIT_OWN_ENTRY ile AB-BA döngüsüne girmemelidir.
+    let settingsLocked!: () => void;
+    const settingsLockedPromise = new Promise<void>((resolve) => {
+      settingsLocked = resolve;
+    });
+    let editPromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockAgentLifeLedger(transaction, profileId);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          const holderPid = holderRow!.pid;
+          let editSettled = false;
+          editPromise = executeRuntimeAction(
+            integrationDatabase,
+            writePrincipal,
+            runId,
+            { workerId, sequence: 1 },
+            {
+              afterPublicWriteSettingsLocked: async () => {
+                settingsLocked();
+              },
+            },
+          );
+          void editPromise.then(
+            () => {
+              editSettled = true;
+            },
+            () => {
+              editSettled = true;
+            },
+          );
+          await settingsLockedPromise;
+          const deadline = Date.now() + 5000;
+          let waiterObserved = false;
+          while (Date.now() < deadline && !editSettled) {
+            const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
+              SELECT count(*)::int AS count FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND pg_blocking_pids(pid) @> ARRAY[${holderPid}::int]
+            `;
+            if ((row?.count ?? 0) >= 1) {
+              waiterObserved = true;
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          if (!waiterObserved) throw new Error("EDIT_OWN_ENTRY_LIFE_LOCK_WAITER_NOT_OBSERVED");
+          await lockTopicState(transaction, topicB);
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (editPromise) await Promise.allSettled([editPromise]);
+    }
+    await expect(editPromise).resolves.toMatchObject({ actionStatus: "SUCCEEDED" });
+
+    // Gerçek iki başlıklı toplu moderasyon çağrısı da deadlocksız tamamlanır.
+    const bulkResult = await bulkSetAgentContentVisibility(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      true,
+      {
+        entryIds: [entryA, entryB],
+        confirmation: "HIDE_AGENT_CONTENT",
+        reason: "İki başlıklı toplu gizleme deadlock üretmemelidir.",
+        behaviorReasonCode: "REPETITIVE",
+        editorNote: "Tekrarlayan katkı bırakılmamalı.",
+      },
+    );
+    expect(bulkResult.succeeded).toHaveLength(2);
+    expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+  });
+
+  it("keeps human owner editEntry unaffected by an active AgentTopicWriteLock while non-owner admin and moderator remain blocked", async () => {
+    const fixture = await createFixture();
+    const otherAdmin = await createAdmin();
+    const modSuffix = randomUUID().replaceAll("-", "");
+    const moderator = await integrationDatabase.user.create({
+      data: {
+        kind: "HUMAN",
+        role: "MODERATOR",
+        status: "ACTIVE",
+        email: `runtime-mod-${modSuffix}@integration.test`,
+        emailNormalized: `runtime-mod-${modSuffix}@integration.test`,
+        username: `runtime_mod_${modSuffix.slice(0, 14)}`,
+        usernameNormalized: `runtime_mod_${modSuffix.slice(0, 14)}`,
+        displayName: "Runtime moderator",
+        passwordHash: "not-used",
+        termsVersion: "1.0",
+        termsAcceptedAt: new Date(),
+      },
+    });
+    const moderatorActor: ActorContext = {
+      actorId: moderator.id,
+      actorKind: "HUMAN",
+      actorRole: "MODERATOR",
+      origin: "API",
+      requestId: randomUUID(),
+    };
+    const topic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "insan düzenleme ve ajan kilidi ayrımı",
+        entryBody: "İnsan yazarın ilk entry gövdesi.",
+      },
+    );
+    const moderatorEntry = await createEntry(integrationDatabase, moderatorActor, topic.topic.id, {
+      body: "Moderatörün kendi özgün entry gövdesi.",
+    });
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(fixture.admin.id), {
+      topicId: topic.topic.id,
+      durationMinutes: 60,
+      reason: "Kilit yalnız ajan yazımlarını durdurmalıdır.",
+    });
+    await expect(
+      editEntry(
+        integrationDatabase,
+        adminActor(otherAdmin.id),
+        { body: "Sahip olmayan yönetici düzenleyememelidir." },
+        topic.entry.id,
+      ),
+    ).rejects.toMatchObject({ code: "ENTRY_NOT_EDITABLE", status: 403 });
+    await expect(
+      editEntry(
+        integrationDatabase,
+        moderatorActor,
+        { body: "Sahip olmayan moderatör düzenleyememelidir." },
+        topic.entry.id,
+      ),
+    ).rejects.toMatchObject({ code: "ENTRY_NOT_EDITABLE", status: 403 });
+    const updated = await editEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      { body: "İnsan sahip aktif ajan kilidine rağmen güncelleyebilir." },
+      topic.entry.id,
+    );
+    expect(updated.body).toBe("İnsan sahip aktif ajan kilidine rağmen güncelleyebilir.");
+    const updatedModeratorEntry = await editEntry(
+      integrationDatabase,
+      moderatorActor,
+      { body: "Moderatör kendi entry'sini aktif ajan kilidine rağmen güncelleyebilir." },
+      moderatorEntry.id,
+    );
+    expect(updatedModeratorEntry.body).toBe(
+      "Moderatör kendi entry'sini aktif ajan kilidine rağmen güncelleyebilir.",
+    );
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: topic.entry.id } }),
+    ).toBe(1);
+    expect(
+      await integrationDatabase.entryRevision.count({ where: { entryId: moderatorEntry.id } }),
+    ).toBe(1);
   });
 
   it("projects safe runtime events in ordered reconnect pages for the admin live stream", async () => {

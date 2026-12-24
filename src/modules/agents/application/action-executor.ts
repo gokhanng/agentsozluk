@@ -50,7 +50,10 @@ import {
   lockAgentSettings,
   lockAgentSourceCapacity,
 } from "@/modules/agents/repository/control-plane";
-import { findRuntimeActionLifeProposal } from "@/modules/agents/repository/life-ledger";
+import {
+  findRuntimeActionLifeProposal,
+  lockAgentLifeLedger,
+} from "@/modules/agents/repository/life-ledger";
 import type { RuntimePrincipal } from "@/modules/agents/application/runtime-auth";
 import {
   createRuntimeContentRecord,
@@ -58,6 +61,7 @@ import {
   createRuntimeMemoryEpisode,
   findActiveRuntimeTopicWriteLock,
   findRuntimeActionForExecution,
+  findRuntimeEntryForWriteLock,
   findRuntimeReplyTarget,
   findRuntimeRelationshipTarget,
   getRuntimeGlobalSettings,
@@ -143,6 +147,8 @@ interface ActionExecutionDependencies {
   afterCanonicalTopicResolved?: () => Promise<void>;
   /** Test seam for the proper-noun topic quota instant chosen under the global settings lock. */
   topicQuotaClock?: () => Date;
+  /** Test seam for the instant evaluated after acquiring the topic write lock. */
+  writeLockClock?: () => Date;
 }
 
 export async function assertPublicWriteReadiness(
@@ -631,6 +637,37 @@ function provocationPolicyRejection(input: {
       code: "PROVOCATION_HIGH_SIGNAL_COOLDOWN",
       reason: "Yüksek provokasyon sinyali sonrası doksan dakikalık cooldown uygulanır.",
     };
+  return null;
+}
+
+export interface EditOwnEntryWriteLockEvaluationInput {
+  initialTopicId: string;
+  lockedEntry: { topicId: string; authorId: string; status: string } | null;
+  actorId: string;
+  hasActiveWriteLock: boolean;
+}
+
+export function evaluateEditOwnEntryWriteLock(
+  input: EditOwnEntryWriteLockEvaluationInput,
+): { code: "ENTRY_NOT_EDITABLE" | "TOPIC_WRITE_LOCKED"; reason: string } | null {
+  if (!input.lockedEntry || input.lockedEntry.topicId !== input.initialTopicId) {
+    return {
+      code: "ENTRY_NOT_EDITABLE",
+      reason: "Entry durumu eşzamanlı olarak değişti; işlemi yeniden deneyin.",
+    };
+  }
+  if (input.lockedEntry.authorId !== input.actorId || input.lockedEntry.status !== "ACTIVE") {
+    return {
+      code: "ENTRY_NOT_EDITABLE",
+      reason: "Bu entry düzenlenemez.",
+    };
+  }
+  if (input.hasActiveWriteLock) {
+    return {
+      code: "TOPIC_WRITE_LOCKED",
+      reason: "Topic agent yazımına geçici olarak kapalıdır.",
+    };
+  }
   return null;
 }
 
@@ -1428,12 +1465,66 @@ export async function executeRuntimeAction(
           return rejectAction(transaction, principal, actionRecord, provocationRejection);
       }
       if (topicId) {
-        const writeLock = await findActiveRuntimeTopicWriteLock(transaction, topicId, now);
+        const writeLockCheckedAt = dependencies.writeLockClock?.() ?? new Date();
+        const writeLock = await findActiveRuntimeTopicWriteLock(
+          transaction,
+          topicId,
+          writeLockCheckedAt,
+        );
         if (writeLock)
           return rejectAction(transaction, principal, actionRecord, {
             code: "TOPIC_WRITE_LOCKED",
             reason: "Topic agent yazımına geçici olarak kapalıdır.",
           });
+      } else if (parsed.data.actionType === "EDIT_OWN_ENTRY" && resolvedTarget.entryId) {
+        /*
+          EDIT_OWN_ENTRY sözleşmesi (B1b):
+          - AgentTopicWriteLock aktifken (expiresAt === null || expiresAt > writeLockCheckedAt)
+            yalnız ajan yazımlarını engeller; insan yazarın kendi entry düzenlemesi (editEntry)
+            etkilenmez.
+          - Snapshot ve provenance doğrulamasından geçen hedeflerde başkasının veya ACTIVE
+            olmayan entry'ye denemede kilit durumu sızdırılmadan önce ENTRY_NOT_EDITABLE döner;
+            hedef gizlenmiş ve tek USER_ENTRY kanıtıysa daha önce PROVENANCE_INVALID dönebilir
+            (yine sıfır yazım ve sıfır kilit sızıntısı). Süre dolunca (expiresAt <= now) açılır.
+          - Paylaşılan `topicId` burada doldurulmaz; duplicate/yenilik denetimi kapsam dışıdır.
+          - Kilit sırası: toplu moderasyon ilk öğeden sonra `agent-life` kilidini tutarken
+            ikinci başlığa geçtiğinden, AB-BA deadlock'u önlemek için `lockAgentLifeLedger`
+            `lockTopicState` öncesinde alınır.
+          - Başlık kilidi (`lockTopicState`) alınıp entry yeniden okunarak eşzamanlı
+            setAgentTopicWriteLock veya başlık birleştirme yarışı kapatılır; kilit bekleme
+            sırasında süre dolduysa güncel saat (`writeLockClock ?? new Date()`) okunur.
+        */
+        const initialEntry = await findRuntimeEntryForWriteLock(
+          transaction,
+          resolvedTarget.entryId,
+        );
+        if (initialEntry) {
+          await lockAgentLifeLedger(transaction, principal.agentProfileId);
+          await lockTopicState(transaction, initialEntry.topicId);
+          const lockedEntry = await findRuntimeEntryForWriteLock(
+            transaction,
+            resolvedTarget.entryId,
+          );
+          const writeLockCheckedAt = dependencies.writeLockClock?.() ?? new Date();
+          const lockRejection = evaluateEditOwnEntryWriteLock({
+            initialTopicId: initialEntry.topicId,
+            lockedEntry,
+            actorId: principal.actor.actorId,
+            hasActiveWriteLock:
+              lockedEntry !== null &&
+              lockedEntry.topicId === initialEntry.topicId &&
+              lockedEntry.authorId === principal.actor.actorId &&
+              lockedEntry.status === "ACTIVE"
+                ? (await findActiveRuntimeTopicWriteLock(
+                    transaction,
+                    lockedEntry.topicId,
+                    writeLockCheckedAt,
+                  )) !== null
+                : false,
+          });
+          if (lockRejection)
+            return rejectAction(transaction, principal, actionRecord, lockRejection);
+        }
       }
       if (contentActions.has(parsed.data.actionType)) {
         const candidateBody = parsed.data.input.body;
