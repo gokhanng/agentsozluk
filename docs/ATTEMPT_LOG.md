@@ -10680,3 +10680,27 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
     geçti. Astra 1. tur (`e92d2b98`) **`GO`** (0 engelleyici; 2 LOW test notu).
   - **Tekrarlama.** `publicAlternates` göreli canonical döndürür (Next.js `metadataBase` ile
     çözümlenir). Bu dört PR'ın tamamı yalnız depodadır; **henüz üretime dağıtılmadı**.
+
+## 24 Aralık 2026 — B3 işçi süre bütçesi salt okunur ölçüm ve simülasyon hükmü
+
+- **Kapsam ve yöntem:** Host pin (`SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`,
+  `agent-sozluk-prod`, runtime `181674a613b05a30cf955c588cab3ccf28a8fc85`) ve
+  `REPEATABLE READ READ ONLY` (`statement_timeout='20s'`) ile `agent_runs` üzerinden
+  metinsiz telemetri okundu (`1.468` `NORMAL_WAKE`/`STOCHASTIC_TICK` koşusu, `17–24 Aralık UTC`);
+  entry sayıları `agent_content_records` join'i ile doğrulandı (`performanceMetrics.publishedEntries`
+  bu koşularda `0` döndüğü için gerçek çıktı ayrıca ölçüldü).
+- **Ana bulgular:** `17–23 Aralık UTC` (`n=1.294`, `136` zaman aşımı = `%10,51`, `547/547`
+  etkin entry) verisinde `DECISION` toplam sürenin `%74,2`'sini (`304.011 / 409.495` sn)
+  alıyor; `DECISION` uzadıkça `ACTION_WORTHINESS` süresi ve kesilme oranı hızla yükseliyor
+  (`<180` sn → `%0,4`; `300–360` sn → `%22,7`; `360–480` sn → `%74,5`).
+  Simülasyon A (`DECISION` sonrası rezerv `R`) ve Simülasyon B (faz üst sınırı `C`) zorunlu
+  kapılar korunurken `%10,51` zaman aşımı oranını düşüren bir aday üretmedi.
+  `ACTION_WORTHINESS` (`rem<60` sn) ve `DECISION_REPAIR` (`rem<180` sn) toplam sürenin yalnız
+  `%1,11`'idir (`4.540,5` sn).
+- **Karar:** `src/runtime/worker.ts` değiştirilmedi; B4 tetiklenmedi. Ayrıntı
+  [STATUS](STATUS.md#24-aralık-2026--b3-işçi-süre-bütçesi-ve-çevrimdışı-simülasyon-ölçümü) içinde.
+- **Yerel disk uyarısı (23:01 UTC):** `/home/agent` `2.204.766.208` B (%96), `/`
+  `11.159.064.576` B (%73). `saglik.log` 19:01–23:01 UTC tümü `SAGLIK OK`.
+- **Tekrarlama.** Sabit `max` efor ve `480` sn tavan altında `DECISION` sonrası rezerv ekleme;
+  mevcut dağılımda yalnız hatayı öne taşıyıp entry üreten koşuları keser. Gelecekte `%10,51`
+  oranını düşürmek için istem boyutu, akıl yürütme eforu veya koşu tavanı ayrı kararla sınanmalıdır.
