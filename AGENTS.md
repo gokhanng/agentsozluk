@@ -89,6 +89,12 @@ olmadan uzatılamaz. Tur bütçesi ve tek ağır iş kuralı değişmedi.
 - Hakem yürütücüden farklı model olmalıdır. Aynı modelin ayrı oturumu farklı modelden
   peer review sayılmaz.
   - Yürütücü **Astra** olduğunda hakem **Fable veya Opus 5**'tir.
+  - Yürütücü **Gemini** olduğunda hakem **Astra**'dır:
+    `gpt-6.3-astra`, `reasoningEffort="xhigh"`, salt okunur.
+    _(Gökhan kararı, 24 Aralık 2026: "Peer reviewer'ın artık Astra, çünkü sen gemini'sin" /
+    "Olm peer review astra kullan bundan sonra tamam mi sen kimsin? Gemini".
+    Bundan önceki devralınan Codex #549 taslağı Opus 5.5 ile incelenmiştir; yeni Gemini
+    PR'larının tamamı Astra ile incelenir.)_
   - Yürütücü **Claude** olduğunda hakem **Sol 6.1**'dir:
     `codex exec --model gpt-6.1-sol -c model_reasoning_effort="xhigh" --sandbox read-only`.
     _(Gökhan kararı, 19 Ekim 2026: "bundan sonra astra yerine sol 6.1 kullanıyosun".
