@@ -13933,8 +13933,8 @@ describe("internal agent runtime API with PostgreSQL", () => {
   it("acquires agent-life before topic lock in EDIT_OWN_ENTRY to avoid deadlocking with two-topic bulk moderation", async () => {
     const fixture = await createFixture(2);
     const generated = await createRuntimeAgentEntries(fixture, [
-      "Toplu moderasyon ilk başlık entry içeriği.",
-      "Toplu moderasyon ikinci başlık entry içeriği.",
+      "Sabah vapurunda martılar simit kırıntılarını havada yakaladı.",
+      "Kış akşamı fırından çıkan sıcak ekmeğin kokusu sokağı sardı.",
     ]);
     const entryA = generated.content[0]!.entryId;
     const entryB = generated.content[1]!.entryId;
@@ -13988,7 +13988,7 @@ describe("internal agent runtime API with PostgreSQL", () => {
             targetId: entryB,
             input: {
               entryId: entryB,
-              body: "Yaşam kaydı kilidi başlıktan önce alındığında kilit döngüsü oluşmaz.",
+              body: "Yaşam defteri kilidi başlıktan önce alındığında eşzamanlı toplu gizleme döngüye girmez.",
             },
             provenance: {
               evidenceType: "PLATFORM_EVENT",
@@ -14007,27 +14007,57 @@ describe("internal agent runtime API with PostgreSQL", () => {
       settingsLocked = resolve;
     });
     let editPromise: Promise<unknown> | undefined;
-    await integrationDatabase.$transaction(
-      async (transaction) => {
-        await lockAgentLifeLedger(transaction, profileId);
-        editPromise = executeRuntimeAction(
-          integrationDatabase,
-          writePrincipal,
-          runId,
-          { workerId, sequence: 1 },
-          {
-            afterPublicWriteSettingsLocked: async () => {
-              settingsLocked();
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockAgentLifeLedger(transaction, profileId);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          const holderPid = holderRow!.pid;
+          let editSettled = false;
+          editPromise = executeRuntimeAction(
+            integrationDatabase,
+            writePrincipal,
+            runId,
+            { workerId, sequence: 1 },
+            {
+              afterPublicWriteSettingsLocked: async () => {
+                settingsLocked();
+              },
             },
-          },
-        );
-        editPromise.catch(() => undefined);
-        await settingsLockedPromise;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        await lockTopicState(transaction, topicB);
-      },
-      { timeout: 15_000 },
-    );
+          );
+          void editPromise.then(
+            () => {
+              editSettled = true;
+            },
+            () => {
+              editSettled = true;
+            },
+          );
+          await settingsLockedPromise;
+          const deadline = Date.now() + 5000;
+          let waiterObserved = false;
+          while (Date.now() < deadline && !editSettled) {
+            const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
+              SELECT count(*)::int AS count FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND pg_blocking_pids(pid) @> ARRAY[${holderPid}::int]
+            `;
+            if ((row?.count ?? 0) >= 1) {
+              waiterObserved = true;
+              break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          if (!waiterObserved) throw new Error("EDIT_OWN_ENTRY_LIFE_LOCK_WAITER_NOT_OBSERVED");
+          await lockTopicState(transaction, topicB);
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (editPromise) await Promise.allSettled([editPromise]);
+    }
     await expect(editPromise).resolves.toMatchObject({ actionStatus: "SUCCEEDED" });
 
     // Gerçek iki başlıklı toplu moderasyon çağrısı da deadlocksız tamamlanır.
