@@ -62,7 +62,7 @@ verilen crawl talimatıdır; gizli bir URL'yi public olmaktan çıkarmaz.
 
 ## Entry sinyal kohortu (19 Ekim 2026)
 
-Durum: deney açık (`ENTRY_SIGNAL_COHORT_ENABLED`, `src/modules/indexing/domain/entry-signal-cohort.ts`).
+Durum: deney kapalı — 24 Aralık 2026 #449 geriye dönük ölçümü sonrası `ENTRY_SIGNAL_COHORT_ENABLED = false` (`src/modules/indexing/domain/entry-signal-cohort.ts`); başlık ve entry JSON-LD iki grupta da `/entry/N` verir; canonical, sayfalama, RSS/Atom, sitemap ve okur bağlantıları değişmedi.
 Gerekçe: entry sayfası başlık sayfasına canonical veriyor ama site içi makine sinyalleri `/entry/N`'yi
 ayrı kalıcı adres diye tanıtıyordu; Google bazı entry'lerde canonical ipucunu reddediyor.
 Seçenek (c): `noindex` ya da 301 yok, yalnız sinyaller başlıkta toplanır.

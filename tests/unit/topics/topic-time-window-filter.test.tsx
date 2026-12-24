@@ -393,10 +393,10 @@ describe("başlık sayfası zaman penceresi robots davranışı", () => {
 });
 
 /*
-  Entry sinyal kohortu (19 Ekim 2026): fixture başlığın `publicId`'si 42 (çift), yani
-  deney kohortu. JSON-LD entry kimliği başlıktaki asıl yerdir.
+  Entry sinyal kohortu (24 Aralık 2026 #449 ölçümü sonrası kapalı): fixture başlığın
+  `publicId`'si 42 (çift) olsa da JSON-LD entry kimliği `/entry/N` olarak döner.
 */
-describe("başlık sayfası JSON-LD entry kimliği (deney kohortu)", () => {
+describe("başlık sayfası JSON-LD entry kimliği (kohort kapalı)", () => {
   const entryFixture = {
     id: "00000000-0000-4000-8000-000000000501",
     publicId: 501,
@@ -413,11 +413,11 @@ describe("başlık sayfası JSON-LD entry kimliği (deney kohortu)", () => {
     return calls[0]?.[0].entries.map((entry) => entry.url) ?? [];
   }
 
-  it("anonim varsayılan görünümde bu sayfanın numarasını kullanır", async () => {
+  it("anonim varsayılan görünümde çift başlık için de /entry/N döner", async () => {
     getTopicEntries.mockResolvedValue({ entries: [entryFixture], totalItems: 30 });
     await renderTopicPage({ page: "2" });
 
-    expect(jsonLdEntryUrls()).toEqual([`${TOPIC_URL}?page=2#entry-501`]);
+    expect(jsonLdEntryUrls()).toEqual(["/entry/501"]);
   });
 
   it("sıralanmış görünümde sıra kaydığı için /entry/N kalır", async () => {
