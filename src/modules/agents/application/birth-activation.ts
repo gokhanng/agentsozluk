@@ -39,6 +39,7 @@ import * as preparation from "@/modules/agents/repository/birth-preparation";
 import * as records from "@/modules/agents/repository/birth-activation";
 import {
   getGlobalSettingsRecord,
+  getRuntimeModelSelection,
   lockAgentProfile,
   lockAgentSettings,
   lockAgentSourceCapacity,
@@ -277,9 +278,11 @@ export async function activateBirthCandidate(
       }).fresh
     )
       throw blocked("CAPACITY_NOT_READY");
+    const modelSelection = await getRuntimeModelSelection(tx);
     const capacity = calculateRuntimeCapacity({
       capability,
       configuredConcurrency: settings.codexConcurrency === 2 ? 2 : 1,
+      modelProviderSelected: modelSelection !== null,
       degradedMode: settings.degradedMode,
       now,
       ...fingerprint,

@@ -16,7 +16,11 @@ import {
   stochasticTickShouldDispatch,
   type StochasticActiveTimeProfile,
 } from "@/modules/agents/domain/stochastic-scheduler";
-import { appendRuntimeEvent, lockAgentSettings } from "@/modules/agents/repository/control-plane";
+import {
+  appendRuntimeEvent,
+  getRuntimeModelSelection,
+  lockAgentSettings,
+} from "@/modules/agents/repository/control-plane";
 import {
   createStochasticWakeRuns,
   cancelUnleaseableQueuedRuns,
@@ -120,8 +124,10 @@ export function runRuntimeStochasticTick(
         });
     }
 
+    const modelSelection = await getRuntimeModelSelection(transaction);
     const effective = await resolveEffectiveRuntimeConcurrency(transaction, {
       configuredConcurrency: snapshot.settings.codexConcurrency,
+      modelProviderSelected: modelSelection !== null,
       now,
     });
     await recordEffectiveConcurrencyDecision(transaction, effective, {

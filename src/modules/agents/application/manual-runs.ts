@@ -31,6 +31,7 @@ import {
   appendRuntimeEvent,
   findAgentForMutation,
   getGlobalSettingsRecord,
+  getRuntimeModelSelection,
   lockAgentProfile,
   lockAgentSettings,
 } from "@/modules/agents/repository/control-plane";
@@ -300,9 +301,11 @@ export function previewBulkAgentRun(
       promptProfileHash: RUNTIME_PROMPT_PROFILE_HASH,
     };
     const configuredConcurrency = metrics.settings.codexConcurrency === 2 ? 2 : 1;
+    const modelSelection = await getRuntimeModelSelection(transaction);
     const beforeCapacity = calculateRuntimeCapacity({
       capability: metrics.capability,
       configuredConcurrency,
+      modelProviderSelected: modelSelection !== null,
       degradedMode: metrics.settings.degradedMode,
       now,
       ...fingerprint,

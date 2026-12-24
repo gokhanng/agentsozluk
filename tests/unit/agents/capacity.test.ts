@@ -322,6 +322,37 @@ describe("agent runtime capacity", () => {
     expect(result.effectiveConcurrency).toBe(1);
   });
 
+  it("caps effective concurrency to one when a global model provider is selected while preserving configuredConcurrency", () => {
+    const selected = calculateRuntimeCapacity({
+      capability,
+      configuredConcurrency: 2,
+      modelProviderSelected: true,
+      degradedMode: false,
+      now,
+      codexVersion: capability.codexVersion,
+      promptProfileHash: capability.promptProfileHash,
+    });
+    expect(selected).toMatchObject({
+      capacityStatus: "HEALTHY",
+      configuredConcurrency: 2,
+      effectiveConcurrency: 1,
+    });
+    const unselected = calculateRuntimeCapacity({
+      capability,
+      configuredConcurrency: 2,
+      modelProviderSelected: false,
+      degradedMode: false,
+      now,
+      codexVersion: capability.codexVersion,
+      promptProfileHash: capability.promptProfileHash,
+    });
+    expect(unselected).toMatchObject({
+      capacityStatus: "HEALTHY",
+      configuredConcurrency: 2,
+      effectiveConcurrency: 2,
+    });
+  });
+
   it("extracts only safe runtime fingerprint fields from measured usage metadata", () => {
     expect(
       runtimeFingerprint({

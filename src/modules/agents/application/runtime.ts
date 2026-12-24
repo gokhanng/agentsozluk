@@ -1642,7 +1642,8 @@ export async function leaseRuntimeRun(
       now,
     );
     const effective = await resolveEffectiveRuntimeConcurrency(transaction, {
-      configuredConcurrency: modelSelection ? 1 : settings.codexConcurrency,
+      configuredConcurrency: settings.codexConcurrency,
+      modelProviderSelected: modelSelection !== null,
       now,
     });
     await recordEffectiveConcurrencyDecision(transaction, effective, { callPath: "LEASE", now });
