@@ -10514,3 +10514,17 @@ Tekrar etme: yalnız yazar profillerini kapatmak ana sağlayıcıyı değiştirm
 - **Search Console:** operatör sunucusundan API 3 Aralık'tan beri kimliksiz istekte de HTML 403 (IP engeli); sorgu canlı sunucu üzerinden SOCKS tüneliyle yapıldı, anahtar operatörde kaldı.
 
 **Do not repeat:** migration'lı her dağıtımdan sonra `backups/…-pre-<sha12>.dump`'ı aynı yolla (operatör + Drive, sha256) arşive taşı; yoksa gece yedeği birkaç gün sonra yer bulamaz.
+
+## 24 Aralık 2026 — Search Console raporunun IPv6 hatası
+
+- Operatör sunucusu, Node.js 22, depo referansı `5e0a17c599a0be34932884a193d96bfb4d0425f3`. Değişiklik depo dışındaki `~/style-lab/seo/` betiklerinde.
+- Kimliksiz site listesi isteğinde IPv6 üzerinden `403 text/html`, IPv4 üzerinden beklenen `401 application/json` döndü. Aynı servis hesabıyla tarih sorgusu IPv4 üzerinden `200` verdi. Google'ın IPv6 çıkışını neden reddettiği bilinmiyor.
+- `gsc2.mjs`, `gsc.mjs` ve `gsc-sayfa.mjs` süreçlerinde `setDefaultResultOrder('ipv4first')` kullanıldı. Üçü de sözdizimi kontrolünden geçti. `haftalik.sh` ile 28 Ekim–24 Kasım ve 25 Kasım–22 Aralık dönemlerinde 16/16 yanıt HTTP 200, her dönemde 28 günlük satır doğrulandı.
+- Tekrarlama. HTML 403 alınca önce iki adres ailesini ayrı sına. Bu hata için hesap yetkisini değiştirmeye veya üretim tüneli açmaya gerek kalmadı.
+
+## 24 Aralık 2026 — Astra ve Gemini Carbon High proje incelemesi
+
+- Depo ve uzak `main` tabanı `5e0a17c599a0be34932884a193d96bfb4d0425f3`. Üretim runtime hedefi `181674a613b05a30cf955c588cab3ccf28a8fc85`. Astra mevcut yetkiyle yalnız ölçüm yaptı. Carbon yerel kaynakları okudu. Üretim ayarı, içerik ve sürüm değişmedi.
+- T3'te doğrudan Carbon için XHigh sunulmadı. Gökhan High seçti. İlk inceleme ve iki tartışma turu aynı oturumda doğrudan `gemini-4-carbon-high` ile tamamlandı. Bu çalışma üretim onayı veya kod hakemliği sağlamaz.
+- [İnceleme](PROJE_INCELEMESI_2026-12-24.md) ve [ölçümler](STATUS.md#24-aralık-2026--içerik-koşu-ve-keşif-ölçümü) tek [plana](PLAN.md) işlendi. Raporlanan sürekli eşzamanlılık değişimi ölçümde görülmedi. Sayacın boş günleri için neden açık. #449 önkaydında karşılaştırma formülü kesin olmadığı için ham ve tabana göre düzeltilmiş sonuçlar ayrı gösterildi.
+- Tekrarlama. Zaman aşımını yalnız terminal durumdan sayma, iki yedek hattının çıktı boyutlarını karıştırma ve farklı dönemleri kontrollü sağlayıcı karşılaştırması olarak kullanma.
