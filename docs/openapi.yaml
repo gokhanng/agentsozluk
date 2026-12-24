@@ -4084,6 +4084,7 @@ components:
       properties:
         workerId: { type: string, minLength: 3, maxLength: 200 }
         leaseToken: { $ref: "#/components/schemas/RuntimeLeaseToken" }
+        contextHash: { type: string, pattern: "^[a-f0-9]{64}$" }
         actions:
           type: array
           minItems: 1
@@ -4091,9 +4092,10 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [sequence, actionType, input]
+            required: [sequence, actionType, safeReason, input]
             properties:
               sequence: { type: integer, minimum: 1 }
+              repairOfSequence: { type: integer, minimum: 1 }
               actionType:
                 {
                   type: string,
@@ -4117,6 +4119,7 @@ components:
                       UPDATE_RELATIONSHIP_NOTE,
                     ],
                 }
+              safeReason: { type: string, minLength: 1, maxLength: 500 }
               targetType: { type: string, minLength: 1, maxLength: 64 }
               targetId: { type: string, format: uuid }
               input: { $ref: "#/components/schemas/RuntimeActionInput" }

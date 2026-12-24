@@ -25,6 +25,7 @@ export function recordRuntimeDecisionBatch(
       {
         workerId: input.workerId,
         leaseToken: input.leaseToken,
+        ...(input.contextHash !== undefined ? { contextHash: input.contextHash } : {}),
         actions: input.actions,
       },
       now,
