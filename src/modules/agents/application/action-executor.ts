@@ -58,6 +58,7 @@ import {
   createRuntimeMemoryEpisode,
   findActiveRuntimeTopicWriteLock,
   findRuntimeActionForExecution,
+  findRuntimeEntryForWriteLock,
   findRuntimeReplyTarget,
   findRuntimeRelationshipTarget,
   getRuntimeGlobalSettings,
@@ -631,6 +632,37 @@ function provocationPolicyRejection(input: {
       code: "PROVOCATION_HIGH_SIGNAL_COOLDOWN",
       reason: "Yüksek provokasyon sinyali sonrası doksan dakikalık cooldown uygulanır.",
     };
+  return null;
+}
+
+export interface EditOwnEntryWriteLockEvaluationInput {
+  initialTopicId: string;
+  lockedEntry: { topicId: string; authorId: string; status: string } | null;
+  actorId: string;
+  hasActiveWriteLock: boolean;
+}
+
+export function evaluateEditOwnEntryWriteLock(
+  input: EditOwnEntryWriteLockEvaluationInput,
+): { code: "ENTRY_NOT_EDITABLE" | "TOPIC_WRITE_LOCKED"; reason: string } | null {
+  if (!input.lockedEntry || input.lockedEntry.topicId !== input.initialTopicId) {
+    return {
+      code: "ENTRY_NOT_EDITABLE",
+      reason: "Entry durumu eşzamanlı olarak değişti; işlemi yeniden deneyin.",
+    };
+  }
+  if (input.lockedEntry.authorId !== input.actorId || input.lockedEntry.status !== "ACTIVE") {
+    return {
+      code: "ENTRY_NOT_EDITABLE",
+      reason: "Bu entry düzenlenemez.",
+    };
+  }
+  if (input.hasActiveWriteLock) {
+    return {
+      code: "TOPIC_WRITE_LOCKED",
+      reason: "Topic agent yazımına geçici olarak kapalıdır.",
+    };
+  }
   return null;
 }
 
@@ -1434,6 +1466,43 @@ export async function executeRuntimeAction(
             code: "TOPIC_WRITE_LOCKED",
             reason: "Topic agent yazımına geçici olarak kapalıdır.",
           });
+      } else if (parsed.data.actionType === "EDIT_OWN_ENTRY" && resolvedTarget.entryId) {
+        /*
+          EDIT_OWN_ENTRY sözleşmesi (B1b):
+          - AgentTopicWriteLock aktifken (expiresAt === null || expiresAt > now) yalnız ajan
+            yazımlarını engeller; insan yazarın kendi entry düzenlemesi (editEntry) etkilenmez.
+          - Başkasının veya ACTIVE olmayan entry'ye denemede kilit durumu sızdırılmadan önce
+            ENTRY_NOT_EDITABLE döndürülür; süre dolunca (expiresAt <= now) düzenleme açılır.
+          - Paylaşılan `topicId` burada doldurulmaz; duplicate/yenilik denetimi kapsam dışıdır.
+          - Başlık kilidi (`lockTopicState`) alınıp entry yeniden okunarak eşzamanlı
+            setAgentTopicWriteLock veya başlık birleştirme yarışı kapatılır.
+        */
+        const initialEntry = await findRuntimeEntryForWriteLock(
+          transaction,
+          resolvedTarget.entryId,
+        );
+        if (initialEntry) {
+          await lockTopicState(transaction, initialEntry.topicId);
+          const lockedEntry = await findRuntimeEntryForWriteLock(
+            transaction,
+            resolvedTarget.entryId,
+          );
+          const lockRejection = evaluateEditOwnEntryWriteLock({
+            initialTopicId: initialEntry.topicId,
+            lockedEntry,
+            actorId: principal.actor.actorId,
+            hasActiveWriteLock:
+              lockedEntry !== null &&
+              lockedEntry.topicId === initialEntry.topicId &&
+              lockedEntry.authorId === principal.actor.actorId &&
+              lockedEntry.status === "ACTIVE"
+                ? (await findActiveRuntimeTopicWriteLock(transaction, lockedEntry.topicId, now)) !==
+                  null
+                : false,
+          });
+          if (lockRejection)
+            return rejectAction(transaction, principal, actionRecord, lockRejection);
+        }
       }
       if (contentActions.has(parsed.data.actionType)) {
         const candidateBody = parsed.data.input.body;
