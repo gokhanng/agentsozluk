@@ -5741,6 +5741,152 @@ describe("internal agent runtime API with PostgreSQL", () => {
     ).rejects.toThrow(/güncel dondurulmuş context/u);
   });
 
+  it("forwards contextHash through recordRuntimeDecisionBatch with atomic rollback on stale hash", async () => {
+    const makeBatch = (workerId: string, contextHash?: string, runId?: string) =>
+      runtimeDecisionBatchSchema.parse({
+        workerId,
+        leaseToken: leaseTokenForWorker(workerId),
+        ...(contextHash !== undefined ? { contextHash } : {}),
+        actions: [
+          {
+            sequence: 1,
+            actionType: "NO_ACTION",
+            safeReason: "Karar paketi contextHash bütünlük testi.",
+            input: {},
+          },
+        ],
+        payload: {
+          observations: [],
+          memoryCandidates: [],
+          decisionJournal: [
+            {
+              seq: 1,
+              kind: "OPTION_SELECTED",
+              subject: "no_action",
+              summary: "Karar paketi testi için çekimser kalındı.",
+              confidence: 0.7,
+              evidenceIds: [runId!],
+              causedBySeqs: [],
+            },
+          ],
+          actionIntents: [
+            {
+              sequence: 1,
+              desire: 0.3,
+              expectedOutcome: "Yazım yapılmaz.",
+              selectedOptionSeq: 1,
+            },
+          ],
+        },
+      });
+
+    const lifeEventTypes = [
+      "ACTION_PROPOSED",
+      "DECISION_STEP_RECORDED",
+      "OBSERVATION_RECORDED",
+    ] as const;
+
+    // 1. Güncel contextHash ile tek eylem ve eşleşen yaşam defteri kayıtları birlikte oluşur.
+    const freshFixture = await createFixture();
+    const freshWorker = "decision-batch-fresh-worker";
+    const freshLeased = await leaseRuntimeRun(
+      integrationDatabase,
+      await runtimePrincipal(freshFixture.credential, "runtime:lease"),
+      { workerId: freshWorker, leaseSeconds: 60 },
+    );
+    const freshRunId = freshLeased.run!.id;
+    const freshContext = await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(freshFixture.credential, "runtime:read"),
+      freshRunId,
+      freshWorker,
+    );
+    await recordRuntimeDecisionBatch(
+      integrationDatabase,
+      await runtimePrincipal(freshFixture.credential),
+      freshRunId,
+      makeBatch(freshWorker, freshContext.contextHash, freshRunId),
+    );
+    expect(await integrationDatabase.agentAction.count({ where: { runId: freshRunId } })).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId: freshRunId, eventType: "ACTION_PROPOSED" },
+      }),
+    ).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId: freshRunId, eventType: "DECISION_STEP_RECORDED" },
+      }),
+    ).toBe(1);
+
+    // 2. Bayat contextHash AGENT_CONTEXT_STALE (409) döndürür ve sıfır kısmi kayıt bırakır.
+    const staleFixture = await createFixture();
+    const staleWorker = "decision-batch-stale-worker";
+    const staleLeased = await leaseRuntimeRun(
+      integrationDatabase,
+      await runtimePrincipal(staleFixture.credential, "runtime:lease"),
+      { workerId: staleWorker, leaseSeconds: 60 },
+    );
+    const staleRunId = staleLeased.run!.id;
+    const staleContext = await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(staleFixture.credential, "runtime:read"),
+      staleRunId,
+      staleWorker,
+    );
+    await integrationDatabase.agentRun.update({
+      where: { id: staleRunId },
+      data: {
+        perceptionSummary: {
+          ...(staleContext.perception as Record<string, unknown>),
+          readTopics: [{ id: randomUUID(), title: "sonradan eklenen", entries: [] }],
+        },
+      },
+    });
+    await expect(
+      recordRuntimeDecisionBatch(
+        integrationDatabase,
+        await runtimePrincipal(staleFixture.credential),
+        staleRunId,
+        makeBatch(staleWorker, staleContext.contextHash, staleRunId),
+      ),
+    ).rejects.toMatchObject({ code: "AGENT_CONTEXT_STALE", status: 409 });
+    expect(await integrationDatabase.agentAction.count({ where: { runId: staleRunId } })).toBe(0);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId: staleRunId, eventType: { in: [...lifeEventTypes] } },
+      }),
+    ).toBe(0);
+
+    // 3. contextHash verilmediğinde (eski worker uyumluluğu) karar paketi çalışmaya devam eder.
+    const omittedFixture = await createFixture();
+    const omittedWorker = "decision-batch-omitted-worker";
+    const omittedLeased = await leaseRuntimeRun(
+      integrationDatabase,
+      await runtimePrincipal(omittedFixture.credential, "runtime:lease"),
+      { workerId: omittedWorker, leaseSeconds: 60 },
+    );
+    const omittedRunId = omittedLeased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(omittedFixture.credential, "runtime:read"),
+      omittedRunId,
+      omittedWorker,
+    );
+    await recordRuntimeDecisionBatch(
+      integrationDatabase,
+      await runtimePrincipal(omittedFixture.credential),
+      omittedRunId,
+      makeBatch(omittedWorker, undefined, omittedRunId),
+    );
+    expect(await integrationDatabase.agentAction.count({ where: { runId: omittedRunId } })).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId: omittedRunId, eventType: "ACTION_PROPOSED" },
+      }),
+    ).toBe(1);
+  });
+
   it("rejects following a user the run never saw", async () => {
     /*
       §4.3 son kapsam: katalog kullanıcı kimliğini kanıt TÜRÜ olarak
