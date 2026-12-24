@@ -25,7 +25,9 @@ export async function lockTopicState(
   transaction: Prisma.TransactionClient,
   topicIds: string | string[],
 ): Promise<void> {
-  const orderedTopicIds = [...new Set(Array.isArray(topicIds) ? topicIds : [topicIds])].sort();
+  const orderedTopicIds = [
+    ...new Set((Array.isArray(topicIds) ? topicIds : [topicIds]).map((id) => id.toLowerCase())),
+  ].sort();
   for (const topicId of orderedTopicIds) {
     await transaction.$executeRaw`
       SELECT pg_advisory_xact_lock(hashtextextended(${`topic-state:${topicId}`}, 0))
