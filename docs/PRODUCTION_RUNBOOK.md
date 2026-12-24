@@ -2865,14 +2865,28 @@ Parçalar (`deploy/backup/`):
 - `gecelik-yedek.sh` — operatör sunucusunda. İşaretler, ≥40 tablo satırı ve
   `pg_restore --list` ve 600 saniye sınırlı tam veri bloğu decode geçmeden dosyayı kalıcı
   adına taşımaz; tek-çalışma kilidi, çalışma başına
-  benzersiz geçici dosya, var olan kopyanın üzerine yazmama, her hata ve TERM için tek
-  yakalayıcı (bildirim ve yalnız bu çalışmanın geçici dosyalarının temizliği).
-  Önce [iki gece için alanı](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
-  ayrı hesapla. `DISK_LOW` durumunda önceki kopyaları koru.
-  Decode SQL'i DB'ye uygulamaz; constraint/index/veri eşitliğini kanıtlamaz. Tam restore
-  provası (24 Eylül yöntemi) ayda bir elle yapılır. İlk native zstd tam restore kabulüne
-  kadar checksum/blok kontrolü geçmiş son gzip kopyası retention kalıbı dışında
-  sabitlenir; bu pin bağımsız ikinci depolama kopyası sayılmaz.
+  benzersiz geçici dosya, var olan kopyanın üzerine yazmama (`.dump`, `.dump.sha256`, `.meta`),
+  her hata ve TERM için tek yakalayıcı (bildirim ve yalnız bu çalışmanın geçici dosyalarının
+  temizliği).
+  - **Boyut geçmişi ve akış sınırları (#549, 24 Aralık 2026):** `.dump-bytes` dosyası yerel
+    kabulden geçmiş en büyük döküm boyutunu saklar (yalnız artan `max(bytes, expected)`).
+    İlk kurulum tabanı `1.611.991.972` bayttır; %12,5 büyüme payı, `1 GiB` rezerv ve `16 MiB`
+    yan dosya payıyla bugünkü başlama eşiği `2.904.010.009` bayttır (`MIN_FREE_BYTES` daha
+    büyükse o bağlayıcı olur). İndirme sırasında döküm akışı `head -c "$limit"` ile, yan stderr
+    akışı alt süreçte `ulimit -f "$meta_kib"` (`1 MiB`) ile sınırlanır; sınıra eşit veya büyük
+    akış reddedilir (`DUMP_LIMIT`, `META_LIMIT`). Bozuk veya symlink `.dump-bytes` indirmeyi
+    `SIZE_HISTORY_INVALID` ile durdurur.
+  - **Ara durum ve kurtarma:** yerel üçlü yayımlandıktan sonra `.dump-bytes` güncellenemezse
+    betik `SIZE_HISTORY_WRITE` ve çıkış `1` ile durur; Drive'a gidilmez, önceki `.dump-bytes`
+    değişmez ve yeni doğrulanmış yerel üçlü diskte kalır. Kalıcı `DUMP_LIMIT` veya
+    `SIZE_HISTORY_INVALID` durumunda önceki yedeklere dokunmadan kök nedeni incele; `.dump-bytes`
+    yalnız doğrulanmış gerçek döküm boyutuyla yeniden yazılır.
+    Önce [iki gece için alanı](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
+    ayrı hesapla. `DISK_LOW` durumunda önceki kopyaları koru.
+    Decode SQL'i DB'ye uygulamaz; constraint/index/veri eşitliğini kanıtlamaz. Tam restore
+    provası (24 Eylül yöntemi) ayda bir elle yapılır. İlk native zstd tam restore kabulüne
+    kadar checksum/blok kontrolü geçmiş son gzip kopyası eski yerel kopyalara dokunulmadan
+    sabitlenir; bu pin bağımsız ikinci depolama kopyası sayılmaz.
 - `agentsozluk-yedek.service` / `.timer` — kullanıcı systemd birimleri (linger açık).
 
 **6 Ekim onaylı v2 — Drive ikincil kopyası:** yerel yedek kabulünden sonra
@@ -2886,7 +2900,8 @@ adın tekilliği için `lsf` çağrıları en çok 120'şer saniye sürer. Kulla
   sonra yerel temizlik başarısızsa `YEDEK_TEMIZLIK_FAIL` ve çıkış 3 görülür.
 - `YEDEK_OK_YEREL … drive=UPLOAD_FAILED|CHECK_FAILED|SETUP_FAILED` çıkış 3 verir.
   Yerel üçlü korunur. İkinci geceye kalan boşluğu yeniden ölç.
-- `YEDEK_FAIL` çıkış 1 verir. Bildirim gönderilemezse `YEDEK_NOTIFY_FAIL exit=<n>`
+- `YEDEK_FAIL` çıkış `1` verir (`SIZE_HISTORY_WRITE` istisnası dışında diskte yeni yerel
+  üçlü yayımlanmamıştır). Bildirim gönderilemezse `YEDEK_NOTIFY_FAIL exit=<n>`
   journal'a düşer ve çıkış kodu değişmez.
 
 6 Ekim'deki ilk 14.54 çalışmasında yükleme `403 RATE_LIMIT_EXCEEDED` ile durdu.

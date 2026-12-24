@@ -10605,3 +10605,31 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
 - **Tekrarlama.** Sağlayıcı erişim hatasını kod bulgusu ya da onay sayma.
   Hakem ve CI kapıları geçmeden adayı birleştirme veya kurma. Dönüş yalnız
   operatör betiğiyle sınırlı. Önceki sürümde yazım tavanı yok.
+
+## 24 Aralık 2026 — #549 Opus 5.5 GO, birleşim, kurulum ve `/home/agent` disk uyarısı
+
+- **İnceleme:** `f951784d838e17f7200c517246df6b213094002b` (önceki Codex turunun yazdığı
+  commit) Claude Opus 5.5 (High, salt okunur, mutasyon düzeneği) tarafından **GO** aldı
+  (0 BLOCKER, 0 HIGH; 1 MEDIUM + 4 LOW test açığı, sözleşme/doküman ve bilgi notu).
+  Betik (`deploy/backup/gecelik-yedek.sh`) bayt bazında değiştirilmeden bırakıldı;
+  5 mutasyon test açığı `60ecc876506f5f2c9fddfdbc7cc4dc8797864273` ile kapatıldı
+  (`nightly-backup.test.ts` 72/72 PASS).
+- **Birleşim ve kurulum:** PR #549 CI `51647985636` (7/7 `SUCCESS`, `validate` dahil)
+  sonrası `43d844a83643e7e48a3bd6a14595a9cdf25aa672` olarak birleşti.
+  İlk kurulum denemesi öncesi `/home/agent` boş alanı `3.249.971.200` → `2.255.097.856`
+  bayta (%96) düştüğü için plan gereği durup yeniden planlandı. Yeni betik daha sıkı
+  alt sınır (`2.904.010.009` B) ve akış tavanı uyguladığı için kurulumun daha güvenli
+  olduğu kararlaştırıldı ve 19:30 UTC'de atomik olarak kuruldu (`install -m 0755 ... .new && mv -fT`).
+  Kurulu hash: `de9b6eab…` → `35f5dacb7d4baa481a3d7f326f69c0c767087f2d63ce1bf414900bc89b389bb5`;
+  `bash -n` temiz, timer `active` (`2026-12-25 01:35:29 UTC`).
+- **Disk teşhisi (salt okunur):** `du -xB1 -d 2 "$HOME"` / `find -mmin -60 -size +10M`
+  sonucunda `~/cttr-mvp/Builds/Godot/{Cup,Next}` (son 1 saatte yüzlerce MB aktif yazım),
+  `~/.t3/userdata/statev2.sqlite` (`2,77 GB` + `-wal` `96 MB`) ve
+  `~/.codex/thread_history_1.sqlite` (`1,54 GB`) büyümesi görüldü. Hiçbir dosya
+  silinmedi/taşınmadı. Kurulum öncesi/sonrası `/home/agent` `2.314.072.064` → `2.314.067.968` B (%96).
+- **Kural güncellemesi:** Gökhan, yürütücü Gemini olduğunda bağımsız hakemin **Astra**
+  (`gpt-6.3-astra`, `xhigh`, salt okunur) olacağını kesinleştirdi. Sonraki tüm Gemini
+  PR'larında yalnız Astra kullanılacak; `AGENTS.md` bu PR'da güncellendi.
+- **Tekrarlama.** Diğer projelerin build dizinlerine veya SQLite dosyalarına dokunma.
+  `/home/agent` düşükken eski sınırsız betiği bırakmak yerine yeni alt sınırlı betiği kur;
+  ilk gece `DISK_LOW` görülmesi beklenen güvenli duruştur.

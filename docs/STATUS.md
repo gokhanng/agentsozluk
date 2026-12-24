@@ -8522,3 +8522,31 @@ gönderen süreçlerde dosya 6.144 baytta kaldı ve `DUMP_LIMIT` döndü. Sahte 
 kontrolü hatasında yerel üçlü korundu. Sonraki gece düşük alanda SSH başlamadı.
 `bash -n`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck` ve
 `pnpm requirements:check` geçti. Operatördeki betik değiştirilmedi.
+
+## 24 Aralık 2026 — #549 birleşmesi, kurulum ve disk uyarısı
+
+- **Hakem ve birleşim:** Önceki Codex oturumunun hazırladığı
+  [#549](https://github.com/gokhanng/agentsozluk/pull/549) (`f951784d838e17f7200c517246df6b213094002b`)
+  Claude Opus 5.5 (High, salt okunur) incelemesinden **GO** aldı (0 BLOCKER, 0 HIGH).
+  Betik bayt bazında korunarak 5 test açığı (`ulimit -f` `1048576` / `1048575`,
+  `.dump.sha256` çakışması, geçerli ve boşta `.dump-bytes` symlink'leri, bağlayıcı
+  `MIN_FREE_BYTES`) `60ecc876506f5f2c9fddfdbc7cc4dc8797864273` ile kapatıldı.
+  72/72 test, format/lint/typecheck/requirements ve CI `7/7` (`validate` dahil,
+  koşu `51647985636`) geçti; PR `43d844a83643e7e48a3bd6a14595a9cdf25aa672`
+  olarak birleşti.
+- **Operatör kurulumu (19:30 UTC):**
+  - Eski betik SHA-256: `de9b6eab8c06111c9d291237233106ce90c17bb995e56dc50089355ed52829fe` (`0755`, `11.184` B).
+  - Yeni kurulu betik SHA-256: `35f5dacb7d4baa481a3d7f326f69c0c767087f2d63ce1bf414900bc89b389bb5` (`0755`, `13.496` B), `bash -n` temiz.
+  - `agentsozluk-yedek.timer` aktif, sonraki çalışma `2026-12-25 01:35:29 UTC`.
+  - Elle yedek çalıştırılmadı; `~/agentsozluk-backups` içindeki hiçbir dosya silinmedi veya taşınmadı.
+- **Disk uyarısı (`/home/agent`):** 18:38 UTC'de `3.249.971.200` B (%94) olan boş alan
+  19:13 UTC'de `2.255.097.856` B, kurulum sırasında (19:30 UTC) `2.314.067.968` B (%96)
+  ölçüldü. Kök dosya sistemi `/` boş `15.660.978.176` B (%62).
+  Yeni alt sınır `2.904.010.009` B olduğu için alan açılmazsa `25 Aralık 01:35 UTC`
+  koşusu SSH açmadan `DISK_LOW` ile duracaktır. Salt okunur `du`/`find` ölçümünde
+  büyük dizinler: `.local/pg16` (`8,68 GB`), `.codex` (`8,07 GB`), `.local/share`
+  (`7,58 GB`), `.t3/userdata` (`5,59 GB`; `statev2.sqlite` `2,77 GB`), `cttr-mvp`
+  (`5,75 GB`; `Builds/Godot` son 1 saatte aktif yazıyor) ve `agentsozluk-backups`
+  (`4,17 GB`). Hiçbir harici dosyaya dokunulmadı.
+- **Hakem kuralı:** Gökhan'ın 24 Aralık 2026 talimatıyla yürütücü Gemini iken sonraki
+  tüm PR incelemeleri yalnız **Astra** (`gpt-6.3-astra`, `xhigh`, salt okunur) ile yapılır.
