@@ -8550,3 +8550,47 @@ kontrolü hatasında yerel üçlü korundu. Sonraki gece düşük alanda SSH ba�
   (`4,17 GB`). Hiçbir harici dosyaya dokunulmadı.
 - **Hakem kuralı:** Gökhan'ın 24 Aralık 2026 talimatıyla yürütücü Gemini iken sonraki
   tüm PR incelemeleri yalnız **Astra** (`gpt-6.3-astra`, `xhigh`, salt okunur) ile yapılır.
+
+## 24 Aralık 2026 — B1a, B1b, B2 ve C1 repo teslimleri (#554–#557)
+
+Aşağıdaki dört PR `main`'e birleşti; **hiçbiri henüz üretime dağıtılmadı** (canlı sürüm
+`181674a613b05a30cf955c588cab3ccf28a8fc85`). Tüm incelemeler salt okunur **Astra**
+(`gpt-6.3-astra`, `xhigh`) ile yürütüldü.
+
+| Paket | PR                                                       | Head SHA   | Birleşim SHA | Astra sonucu                                                                     | CI koşusu (`7/7`) |
+| ----- | -------------------------------------------------------- | ---------- | ------------ | -------------------------------------------------------------------------------- | ----------------- |
+| B1a   | [#554](https://github.com/gokhanng/agentsozluk/pull/554) | `8d864eac` | `1f69d2ad`   | 1. tur `64d0d3f3` `NO-GO` (6 bulgu) → 2. tur `8b738dcf` **`GO`**                 | `51662391770`     |
+| B1b   | [#555](https://github.com/gokhanng/agentsozluk/pull/555) | `f43c169d` | `8d3922c8`   | 1. tur `58de6f07` `NO-GO` (4) → 2. tur `7a65f12f` `NO-GO` (2 test) → 3. **`GO`** | `51670210012`     |
+| B2    | [#556](https://github.com/gokhanng/agentsozluk/pull/556) | `03321341` | `57cc3cee`   | 1. tur `fad76b7d` `NO-GO` (3 test) → 2. tur `03321341` **`GO`**                  | `51675150518`     |
+| C1    | [#557](https://github.com/gokhanng/agentsozluk/pull/557) | `e92d2b98` | `9595e07d`   | 1. tur `e92d2b98` **`GO`** (0 engelleyici; 2 LOW test notu)                      | `51678904286`     |
+
+- **B1a (`#554`, `1f69d2ad0e257a2ebb2d332d27422b5023a5ab33`):** `decision-batch.ts` ve
+  `worker.ts` içerik onarımında opsiyonel `contextHash` aktarımı; `docs/openapi.yaml`
+  `RuntimeActionsInput` şeması (`contextHash`, `safeReason`, `repairOfSequence`) ve
+  `tests/simulation/runtime-harness.ts` güncellendi. `decision-batch.test.ts` (5/5) ve
+  3 bağımsız HTTP/PG16 entegrasyon testi eklendi.
+- **B1b (`#555`, `8d3922c8be0dc8d94f1052d89ed2f3e7eeeecc60`):** `EDIT_OWN_ENTRY` için
+  `AgentTopicWriteLock` kontrolü (`evaluateEditOwnEntryWriteLock`, `writeLockClock`,
+  `findRuntimeEntryForWriteLock`); iki başlıklı toplu moderasyonla AB-BA deadlock'u önlemek
+  için `lockAgentLifeLedger` başlık kilidinden önce alınır; `lockTopicState` UUID
+  kimliklerini küçük harfe indirgeyerek tekilleştirir. Yerel: 15/15 birim testi, `format`,
+  `lint`, `typecheck`, `requirements:check`, `scanSecretText` (0) ve CI PG16 `database` geçti.
+- **B2 (`#556`, `57cc3ceebee63f9eedc1db363a4c325fd367598f`):** Canlı eşzamanlılık `1`
+  korunurken `LEASE`, `STOCHASTIC_SCHEDULER`, `getRuntimeCapacity`, `manual-runs` ve
+  `birth-activation` yolları `modelProviderSelected` ve `MODEL_SELECTION_SINGLE` ile
+  hizalandı (`configuredConcurrency` operatör ayarını korur; istemciye sağlayıcı sıfırlama
+  yetkisi eklenmedi). Yerel: 34/34 birim testi, 24 saat olasılık `1` doğrulaması, şema
+  pozitif/negatif kontrolleri, `format`, `lint`, `typecheck`, `requirements:check`,
+  `scanSecretText` (0) ve CI PG16 `database` geçti. Açık düşük öncelikli notlar:
+  `capacity.ts`/`manual-runs.ts` ayrı sorgu okuması (`READ COMMITTED`) ve
+  `agentlar/page.tsx:177` boş hat hesabı.
+- **C1 (`#557`, `9595e07d63d90c36ec8cf40fb1436749deb2ed7f`):** #449 geriye dönük ölçümü
+  sonrası `ENTRY_SIGNAL_COHORT_ENABLED = false` yapıldı; `docs/SEO_GEO_CRAWLER_POLICY.md`
+  kapalı olarak güncellendi. Açık kol birim testleri `enabled: true` ile korundu; çift
+  (`42`) ve tek (`41`) başlıkta `EntryPage` ve başlık JSON-LD çıktısının `/entry/N`,
+  okur bağlantısının `/baslik/<slug>--<id>#entry-N` ve `alternates.canonical` değerinin
+  `/baslik/<slug>--<id>?page=2` kaldığı doğrulandı (`tests/unit/indexing/entry-page-jsonld.test.tsx`).
+  Yerel: 17 test dosyası **123/123**, `format`, `lint`, `typecheck`, `requirements:check`,
+  `scanSecretText` (0) ve CI `browser`/E2E dahil `7/7` geçti. Açık düşük öncelikli test
+  notları: `getEntryTopicPage` argüman doğrulaması ve `buildTopicJsonLd` mock'u yerine
+  gerçek üretici.

@@ -21,6 +21,11 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   Ancak diğer işler nedeniyle `/home/agent` boş alanı `2,31 GB` (%96) düzeyine düştü;
   bu geceki (`25 Aralık 01:35 UTC`) dış yedek `DISK_LOW` ile güvenle duracak. Alan
   açma ve ilk gece gözlemi açık.
+- **B1a/B1b/B2/C1 repo hazırlığı.** [#554](https://github.com/gokhanng/agentsozluk/pull/554) (`1f69d2ad`),
+  [#555](https://github.com/gokhanng/agentsozluk/pull/555) (`8d3922c8`),
+  [#556](https://github.com/gokhanng/agentsozluk/pull/556) (`57cc3cee`) ve
+  [#557](https://github.com/gokhanng/agentsozluk/pull/557) (`9595e07d`) Astra `GO` ve
+  7/7 CI ile `main`'e birleşti; **henüz üretime dağıtılmadı** (`181674a6` canlıda).
 - **Gökhan'dan beklenen** üç konu var. Kura dönemi kör okuması sürüyor (yeni ChatGPT
   tabanı sayılmaz). Tam PG16 provası için tek diskte ~29,49 GiB boş alan gerekiyor.
   Operatör `/home/agent` diski %96 dolu; diğer iş yükleri (`~/cttr-mvp/Builds`,
@@ -54,15 +59,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### B · Karar bütünlüğü ve süre bütçesi — ilk hafta
 
-- Önce [karar paketi](../src/modules/agents/application/decision-batch.ts) ve
-  [uygulama](../src/modules/agents/application/runtime.ts) arasındaki sürüm aktarımını
-  yerel entegrasyon testinde doğrula. Güncel kararda her etki için tek kayıt, uyuşmazlıkta
-  `AGENT_CONTEXT_STALE` ve sıfır kısmi kayıt beklenir. Başlık kilidi için
-  `EDIT_OWN_ENTRY` kapsamını ayrı test et. Kilitliyken ve süre dolduğunda beklenen
-  davranış, rol ve sahiplik koşulları yazılmadan değişiklik yapma. Her düzeltme ayrı PR.
-- Eşzamanlılık ayarı bir kalır. İki hat gündeme gelmeden önce zamanlayıcı, kiralama
-  ve kapasite görünümünü seçili/seçimsiz sağlayıcıyla aynı tabloda test et.
-  Sabit kararda mükerrer geçiş olmamalı. İstemciye yeni sağlayıcı sıfırlama yetkisi ekleme.
+- B1a (`#554`), B1b (`#555`) ve B2 (`#556`) repo düzeltmeleri ve testleri `main`'e
+  birleşti; **henüz üretime dağıtılmadı**. Canlı eşzamanlılık ayarı `1` kalır;
+  istemciye yeni sağlayıcı sıfırlama yetkisi eklenmedi.
 - [İşçi](../src/runtime/worker.ts) için kesilen ve tamamlanan çağrıları aynı faz,
   önceki onarım sayısı ve kalan süre dilimiyle karşılaştır. Maliyet için çağrı,
   süre ve mevcutsa token sayısını, eksikleri ayrı raporla. Önce kayıtlarla simülasyon.
@@ -75,13 +74,11 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
-- [#449 ölçümü](STATUS.md#449-entry-sinyal-deneyi-için-geriye-dönük-ölçüm) nedeniyle
-  yalnız `ENTRY_SIGNAL_COHORT_ENABLED` anahtarını kapatacak dar PR hazırla. Açık kol
-  testlerini açık parametreyle koru, varsayılan kapalı davranışı ayrıca doğrula.
-  Başlık ve entry JSON-LD'sinde iki grupta da entry kimliği `/entry/N` olmalı.
-  Canonical, sayfalama, RSS/Atom, sitemap ve okur bağlantıları değişmemeli.
-  Sözleşme bozulursa geri al. Dört tam hafta sonunda toplam tıkları ve adres
-  değişimini raporla. Trafik artışı garantisi yok.
+- C1 ([#557](https://github.com/gokhanng/agentsozluk/pull/557), `9595e07d`) ile
+  [#449 ölçümü](STATUS.md#449-entry-sinyal-deneyi-için-geriye-dönük-ölçüm) sonrası
+  `ENTRY_SIGNAL_COHORT_ENABLED` kapatıldı ve `main`'e birleşti; **henüz üretime dağıtılmadı**.
+  Dağıtım sonrası dört tam hafta sonunda toplam tıkları ve adres değişimini raporla.
+  Trafik artışı garantisi yok.
 - Kapatma sonrası başlık/açıklama denemesini ayrı değerlendir. On başlık ve kontrol grubunu yeniden ölç, genişletme.
   İkinci sayfaların görünürlüğü, `/entry/N` girişlerini başlığa eşleme ve
   G4 kapsamı için önce salt okunur tablo. Adreslerin birleşme geçmişini ve cihaz
@@ -176,6 +173,11 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 ## Kapanan işler ve kanıt
 
+- 24 Aralık [B1a, B1b, B2 ve C1 repo teslimleri](STATUS.md#24-aralık-2026--b1a-b1b-b2-ve-c1-repo-teslimleri-554557)
+  ve [Astra/CI makbuzları](ATTEMPT_LOG.md#24-aralık-2026--b1a-b1b-b2-ve-c1-astra-hakemliği-ve-ci-makbuzları):
+  `#554` (`1f69d2ad`), `#555` (`8d3922c8`), `#556` (`57cc3cee`) ve `#557` (`9595e07d`)
+  her biri Astra (`gpt-6.3-astra`, `xhigh`, salt okunur) `GO` ve 7/7 CI ile `main`'e
+  birleşti; **henüz üretime dağıtılmadı**.
 - 24 Aralık [#549 dış yedek koruması](STATUS.md#24-aralık-2026--549-birleşmesi-kurulum-ve-disk-uyarısı)
   Opus 5.5 (High, `f951784d`, `GO`) incelemesi ve 5 mutasyon regresyon testi (`60ecc876`,
   72/72) sonrası `43d844a8` olarak birleşti ve operatöre kuruldu. İlk başarılı gece

@@ -10633,3 +10633,50 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
 - **Tekrarlama.** Diğer projelerin build dizinlerine veya SQLite dosyalarına dokunma.
   `/home/agent` düşükken eski sınırsız betiği bırakmak yerine yeni alt sınırlı betiği kur;
   ilk gece `DISK_LOW` görülmesi beklenen güvenli duruştur.
+
+## 24 Aralık 2026 — B1a, B1b, B2 ve C1 (Astra hakemliği ve CI makbuzları)
+
+- **B1a (`#554`, `8d864eac` → `1f69d2ad`, CI `51662391770` 7/7):**
+  - Astra 1. tur (`64d0d3f3`) `NO-GO`: aynı `it` içinde 3× `createFixture()` (`USERNAME_TAKEN` /
+    `CAPACITY_FULL`), `worker.ts:3160` onarım çağrısında eksik `context.contextHash`, eksik HTTP
+    `POST`/idempotency/audit testi, `openapi.yaml` eksik alanları, birim testi mock dönüşleri ve
+    `runtime-harness.ts` eksik argümanı. Hepsi `8b738dcf`'de kapatıldı; 2. tur **`GO`**.
+  - **Kapatılan PR'lar (`#552`, `#553`):** `tests/unit/agents/decision-batch.test.ts` içindeki
+    sahte `leaseToken` sabiti CI `quality` işinde `security:scan-secrets` `CREDENTIAL_ASSIGNMENT`
+    kuralına takıldı. `#553` yeniden denemesinde uzak dalda kalan eski birleştirilmemiş commit
+    CI'ın `fetch-depth: 0` + `git rev-list --all` taramasına girdi. İki geçici dal silinip
+    `"l".repeat(43)` yer tutucusuyla temiz `fix/decision-batch-context-hash-clean` açıldı (`#554`).
+  - **Tekrarlama.** Token/secret/key alanlı test verisinde her zaman `"l".repeat(43)` veya izinli
+    yer tutucu kullan; commit öncesi ve sonrası `scanSecretText` ile `HEAD` blob'larını tara.
+    Gizli veri kuralına takılan geçici uzak dalı kapatmak yetmez; birleştirilmemiş geçici dalı
+    silerek CI taramasından çıkar.
+- **B1b (`#555`, `f43c169d` → `8d3922c8`, CI `51670210012` 7/7):**
+  - Astra 1. tur (`58de6f07`) `NO-GO`: iki başlıklı toplu moderasyonla AB-BA deadlock (`lockTopicState`
+    öncesi `lockAgentLifeLedger` gerekiyordu), `lockTopicState` içinde büyük/küçük harf UUID
+    hash ayrışması, kilit bekleme öncesi okunan bayat `now`, gizlenmiş entry `PROVENANCE_INVALID`
+    önceliği ve eksik `MODERATOR` testi. Tümü `7a65f12f`'de kapatıldı.
+  - Astra 2. tur (`7a65f12f`) `NO-GO`: yalnız 2 test bulgusu — aynı kapanışı paylaşan iki fixture
+    cümlesinin `repeatedEntryFraming` (`DUPLICATE_FRAMING`) tetiklemesi ve sabit `setTimeout(100)`.
+    Üç benzersiz Türkçe cümle (`repeatedEntryFraming` → `null`) ve `uktes.test.ts` kalıbında
+    `pg_stat_activity` + `pg_blocking_pids` bariyeriyle `f43c169d`'de kapatıldı. 3. tur **`GO`**
+    (önceden mevcut düşük not: callback öncesi erken redde `settingsLockedPromise` zaman sınırı).
+  - **Tekrarlama.** `createRuntimeAgentEntries` test metinlerini `repeatedEntryFraming` ile yerel
+    doğrula; PG16 kilit sırası regresyon testinde sabit bekleme yerine `pg_blocking_pids` kullan.
+- **B2 (`#556`, `03321341` → `57cc3cee`, CI `51675150518` 7/7):**
+  - Astra 1. tur (`fad76b7d`) `NO-GO`: üretim kodu temiz (`canlilik-alarmi.sh:714-717`
+    `2/1/2/MODEL_SELECTION_SINGLE` uyumu ve `birth-activation.ts` `CAPACITY_NOT_READY` doğrulandı).
+    3 test bulgusu: etkin=1 dalında kuyruktaki manuel koşu nedeniyle ikinci tick `CAPACITY_FULL`
+    yerine `QUEUE_NOT_EMPTY` döner; `2/null` hücresinde ilk tick'in `createdRuns: 1` ürettiği
+    sınanmıyordu; şema sıfırlama testinde zorunlu `expectedSettingsVersion`/`changeReason` eksikti.
+  - `3/24, 4/24, 5/24, 8/24` bölümü IEEE-754 yuvarlamasıyla saat 0'da `0.9999999999999999`
+    üretti; JSON gidiş-dönüşünden sonra 24 saatin tamamında tam `1` veren
+    `0.12495 / 0.1666 / 0.20825 / 0.1666 / 0.3332` değerleri (`sum = 0.9996`) kullanıldı.
+    Astra 2. tur (`03321341`) **`GO`** (24 saat ve 1.536 seçim doğrulandı).
+  - **Tekrarlama.** Deterministik olasılık testinde kesir sabitlerini `JSON.parse(JSON.stringify(...))`
+    sonrası tüm saat dilimleri için doğrula; şema negatif testine zorunlu alanlı pozitif kontrol ekle.
+- **C1 (`#557`, `e92d2b98` → `9595e07d`, CI `51678904286` 7/7):**
+  - Yeni `entry-page-jsonld.test.tsx` ilk denemede `publicAlternates` dönüşünü tam URL beklediği
+    için kırıldı; göreli yol (`/baslik/<slug>--<id>?page=2`) ile güncellendi ve 17/17 dosya (123/123)
+    geçti. Astra 1. tur (`e92d2b98`) **`GO`** (0 engelleyici; 2 LOW test notu).
+  - **Tekrarlama.** `publicAlternates` göreli canonical döndürür (Next.js `metadataBase` ile
+    çözümlenir). Bu dört PR'ın tamamı yalnız depodadır; **henüz üretime dağıtılmadı**.
