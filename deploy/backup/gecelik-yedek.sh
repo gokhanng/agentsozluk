@@ -17,12 +17,12 @@
 # kopyası yüklenip `rclone check` ile doğrulanınca bu çalışmanın yerel dosyaları silinir ve
 # döndürme çalışmaz. Drive doğrulanamazsa yerel kopya kalır, döndürme yapılmaz ve
 # çıkış 3 olur. Eski yerel kopyalar bu betikçe silinmez (silmek ayrı onay + 24 saat kuralı).
-# Gerekli boş alan yalnız tek dump + decode payıdır: varsayılan eşik 2,5 GiB (dump ~0,9–1,4 GB).
+# Başlama eşiği en az 2,5 GiB (varsayılan) ve doğrulanmış boyut + büyüme + rezervdir.
+# Drive doğrulansa da boyut kaydı kalır. Yeni dökümün ve yan akışın yazımı ayrıca sınırlıdır.
 #
 # DAYANIKLILIK (Astra, PR #204): tek çalışma kilidi; her çalışmanın kendi benzersiz geçici
 # dosyaları; var olan kalıcı yedeğin üzerine yazılmaz; her hata ve TERM/INT tek yakalayıcıdan
-# geçer (bildirim denenir, yalnız bu çalışmanın geçici dosyaları silinir); döndürme yalnız
-# tam adlandırma biçimine uyan dosyaları seçer ve bu çalışmanın yedeğini asla silmez.
+# geçer (bildirim denenir, yalnız bu çalışmanın geçici dosyaları silinir).
 # `set -E` BİLEREK yok: ERR yakalayıcısı alt kabuklara (komut/süreç ikamesi) geçerse orada
 # `fail` çalışıp ana betik devam ediyor, hem YEDEK_FAIL hem YEDEK_OK basıp 0 ile çıkıyordu
 # (Astra, PR #204 2. tur P2). Alt kabuk hataları ana kabukta açıkça ele alınır.
@@ -41,10 +41,16 @@ NOTIFY="${AGENTSOZLUK_BACKUP_NOTIFY:-1}"
 # ortamdaki AGENTSOZLUK_BACKUP_HOST, yoksa operatörün izlenmeyen ayar dosyasının ilk satırı.
 HOST_FILE="${AGENTSOZLUK_BACKUP_HOST_FILE:-$HOME/.config/agentsozluk-yedek/hedef}"
 HOST="${AGENTSOZLUK_BACKUP_HOST:-}"
-NAME_PATTERN='^agent-sozluk-[0-9]{8}T[0-9]{6}Z\.dump$'
+# İlk kurulum tabanı 24 Aralık 2026 dış yedek makbuzundan. İç yedek farklı sıkıştırma kullanır.
+size_floor=1611991972
+size_file="$DIR/.dump-bytes"
+reserve_bytes=1073741824  # Diğer işler için 1 GiB
+side_bytes=16777216       # Metadata, sağlama, manifest ve blok yuvarlamaları için 16 MiB
+meta_kib=1024
 
 tmp_dump=""
 tmp_meta=""
+tmp_size=""
 manifest=""
 final=""
 stage="baslangic"
@@ -66,7 +72,7 @@ notify() {
 fail() {
   trap - ERR INT TERM
   echo "YEDEK_FAIL code=$1" >&2
-  rm -f -- "$tmp_dump" "$tmp_meta" "$manifest" 2>/dev/null || true
+  rm -f -- "$tmp_dump" "$tmp_meta" "$tmp_size" "$manifest" 2>/dev/null || true
   # Yayımlama yarıda kaldıysa bu çalışmanın yetim yan dosyaları da gider; başka yedeğe dokunmaz.
   if [[ -n "${final:-}" && ! -e "$final" ]]; then
     rm -f -- "$final.sha256" "${final%.dump}.meta" 2>/dev/null || true
@@ -81,7 +87,7 @@ trap 'fail SIGNAL' INT TERM
 stage="ayarlar"
 [[ "$NOTIFY" =~ ^[01]$ ]] || { NOTIFY=1; fail NOTIFY_INVALID; }
 [[ "$KEEP" =~ ^[1-9][0-9]?$ ]] || fail KEEP_INVALID
-[[ "$MIN_FREE_BYTES" =~ ^[0-9]+$ ]] || fail MIN_FREE_INVALID
+[[ "$MIN_FREE_BYTES" =~ ^(0|[1-9][0-9]{0,15})$ ]] || fail MIN_FREE_INVALID
 [[ "$UPLOAD_TIMEOUT" =~ ^[1-9][0-9]{0,3}$ ]] &&
   ((UPLOAD_TIMEOUT >= 1 && UPLOAD_TIMEOUT <= 3600)) || fail UPLOAD_TIMEOUT_INVALID
 [[ "$DRIVE_CHUNK_SIZE" =~ ^(8|16|32|64|128)M$ ]] || fail DRIVE_CHUNK_SIZE_INVALID
@@ -97,18 +103,51 @@ exec 9>"$DIR/.lock"
 flock -n 9 || fail BUSY
 
 stage="disk"
-free=$(df -Pk "$DIR" | awk 'NR == 2 { printf "%.0f", $4 * 1024 }') || fail DISK_UNREADABLE
-[[ "$free" =~ ^[0-9]+$ ]] && ((free >= MIN_FREE_BYTES)) || fail DISK_LOW
+# Yalnız yerel kabulden geçmiş arşivlerin en büyük boyutu. Eski dosyaların kapladığı alan
+# zaten df'den düşülür. Hatalı bir makbuzla sessizce ilk kurulum tabanına dönme.
+expected=$size_floor
+if [[ -e "$size_file" || -L "$size_file" ]]; then
+  [[ -f "$size_file" && ! -L "$size_file" ]] || fail SIZE_HISTORY_INVALID
+  size_length=$(stat -c %s "$size_file") || fail SIZE_HISTORY_INVALID
+  [[ "$size_length" =~ ^([2-9]|1[0-7])$ ]] || fail SIZE_HISTORY_INVALID
+  IFS= read -r stored <"$size_file" || fail SIZE_HISTORY_INVALID
+  [[ "$stored" =~ ^[1-9][0-9]{0,15}$ ]] && ((size_length == ${#stored} + 1)) || fail SIZE_HISTORY_INVALID
+  if ((stored > expected)); then expected=$stored; fi
+fi
+free_kib=$(df -Pk "$DIR" | awk 'NR == 2 {print $4}') || fail DISK_UNREADABLE
+[[ "$free_kib" =~ ^(0|[1-9][0-9]{0,14})$ ]] || fail DISK_UNREADABLE
+free=$((free_kib * 1024))
+budget=$((free - reserve_bytes - side_bytes))
+# Bir sonraki döküm için en az %12,5 büyüme payı. Çok boş diskte de sınırsız akış yok.
+((free >= MIN_FREE_BYTES && budget >= expected + (expected + 7) / 8)) || fail DISK_LOW
+limit=$((budget < 2 * expected ? budget : 2 * expected))
 
 stage="indirme"
 ts=$(date -u +%Y%m%dT%H%M%SZ)
-final="$DIR/agent-sozluk-$ts.dump"
-test ! -e "$final" || fail FINAL_EXISTS
+candidate="$DIR/agent-sozluk-$ts.dump"
+for file in "$candidate" "$candidate.sha256" "${candidate%.dump}.meta"; do
+  [[ ! -e "$file" && ! -L "$file" ]] || fail FINAL_EXISTS
+done
+final=$candidate
 tmp_dump=$(mktemp "$DIR/.agent-sozluk-$ts.dump.XXXXXX")
 tmp_meta=$(mktemp "$DIR/.agent-sozluk-$ts.meta.XXXXXX")
-timeout 3600 ssh -i "$KEY" -o IdentitiesOnly=yes -o IdentityAgent=none \
-  -o "UserKnownHostsFile=$KNOWN_HOSTS" -o StrictHostKeyChecking=yes -o BatchMode=yes \
-  "$HOST" yedek </dev/null >"$tmp_dump" 2>"$tmp_meta" || fail SSH_OR_DUMP
+# SSH stdout boruya gider. Yalnız stderr dosyası için alt süreçte RLIMIT_FSIZE uygula.
+# pipefail SSH hatasını korur. head'in son okumasına sığan fazlalıkta SSH sıfırla bile
+# çıkabilir. Bu yüzden iki sınırda da eşitliği kabul etme.
+transfer_status=0
+(
+  ulimit -c 0 && ulimit -f "$meta_kib" &&
+    exec timeout 3600 ssh -i "$KEY" -o IdentitiesOnly=yes -o IdentityAgent=none \
+      -o "UserKnownHostsFile=$KNOWN_HOSTS" -o StrictHostKeyChecking=yes -o BatchMode=yes \
+      "$HOST" yedek
+) </dev/null 2>"$tmp_meta" | head -c "$limit" >"$tmp_dump" || transfer_status=$?
+bytes=$(stat -c %s "$tmp_dump") || fail DUMP_SIZE_UNREADABLE
+[[ "$bytes" =~ ^(0|[1-9][0-9]{0,15})$ ]] || fail DUMP_SIZE_INVALID
+((bytes < limit)) || fail DUMP_LIMIT
+meta_bytes=$(stat -c %s "$tmp_meta") || fail META_SIZE_UNREADABLE
+[[ "$meta_bytes" =~ ^(0|[1-9][0-9]{0,15})$ ]] || fail META_SIZE_INVALID
+((meta_bytes < meta_kib * 1024)) || fail META_LIMIT
+((transfer_status == 0)) || fail SSH_OR_DUMP
 
 stage="dogrulama"
 for marker in SNAPSHOT_OK DUMP_DONE META_DONE; do
@@ -116,7 +155,7 @@ for marker in SNAPSHOT_OK DUMP_DONE META_DONE; do
 done
 tables=$(grep -c '^table|' "$tmp_meta" || true)
 ((tables >= 40)) || fail TABLES_TOO_FEW
-test -s "$tmp_dump" || fail DUMP_EMPTY
+test -s "$tmp_dump" && ((bytes > 0)) || fail DUMP_EMPTY
 test -x "$PG_RESTORE" || fail PG_RESTORE_MISSING
 "$PG_RESTORE" --list "$tmp_dump" >/dev/null 2>&1 || fail ARCHIVE_UNREADABLE
 # TOC tek başına codec desteğini/veri bloklarını sınamaz. Aynı restore ikilisiyle
@@ -124,11 +163,6 @@ test -x "$PG_RESTORE" || fail PG_RESTORE_MISSING
 # retention başlamaz, önceki kopyalar korunur. Büyük/bozuk arşivde sınırsız bekleme yok.
 timeout --kill-after=30 600 "$PG_RESTORE" --exit-on-error --file=/dev/null "$tmp_dump" \
   >/dev/null 2>&1 || fail ARCHIVE_DATA_UNREADABLE
-
-# Boyut okuması başarı makbuzunun bir parçası; echo içindeki command substitution
-# hata kodunu yutmasın. Yayımlamadan önce doğrula, önceki kopyaları koru.
-bytes=$(stat -c %s "$tmp_dump") || fail DUMP_SIZE_UNREADABLE
-[[ "$bytes" =~ ^[0-9]+$ ]] && ((bytes > 0)) || fail DUMP_SIZE_INVALID
 
 stage="yayimlama"
 # Önce yan dosyalar, en son yedeğin kendisi: yedek görünür olduğunda sağlaması ve özeti hazır.
@@ -141,6 +175,14 @@ mv -n -- "$tmp_dump" "$final"
 test ! -e "$tmp_dump" || fail DUMP_PUBLISH
 tmp_dump=""
 tmp_meta=""
+
+# Tam yerel kopya yayımlandı. Drive sonucundan bağımsız olarak bir sonraki geceye
+# boyutunu aktar. Kayıt yazılamazsa üçlü yerelde kalır, önceki makbuz korunur.
+stage="boyut"
+tmp_size=$(mktemp "$DIR/.dump-bytes.XXXXXX") || fail SIZE_HISTORY_WRITE
+printf '%s\n' "$((bytes > expected ? bytes : expected))" >"$tmp_size" || fail SIZE_HISTORY_WRITE
+mv -fT -- "$tmp_size" "$size_file" || fail SIZE_HISTORY_WRITE
+tmp_size=""
 
 # Google Drive ikincil kopyadır. Başarısızlık yerel kabulü geri almaz.
 # Ortak Google client_id 2026 kapanışı nedeniyle kişisel client_id gerekebilir.
