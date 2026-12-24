@@ -1972,6 +1972,7 @@ describe("long-lived agent runtime worker", () => {
           ],
         }),
         expect.any(Object),
+        FIXTURE_CONTEXT_HASH,
       );
       expect(vi.mocked(plane.recordActions).mock.invocationCallOrder[1]).toBeLessThan(
         vi.mocked(plane.executeActions).mock.invocationCallOrder[1]!,

@@ -3165,6 +3165,7 @@ export class AgentRuntimeWorker {
                     [actionForControlPlane(finalReadRepair ?? repairCandidate)],
                     repairLifePayload(decision, finalReadRepair ?? repairCandidate),
                     deadline.requestOptions(),
+                    context.contextHash,
                   );
                   currentFailure = runtimeWorkerFailures.contentRepairControlPlane;
                   await enterPhase("EXECUTING");
