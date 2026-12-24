@@ -106,12 +106,20 @@ export class InProcessRuntimeControlPlane implements RuntimeControlPlane {
     leaseToken: string,
     actions: unknown[],
     payload: RuntimeLifeEventsBatch,
+    _options?: unknown,
+    contextHash?: string,
   ): Promise<void> {
     await recordRuntimeDecisionBatch(
       this.#database,
       await principal(this.#database, credential, "runtime:write"),
       runId,
-      runtimeDecisionBatchSchema.parse({ workerId, leaseToken, actions, payload }),
+      runtimeDecisionBatchSchema.parse({
+        workerId,
+        leaseToken,
+        actions,
+        payload,
+        ...(contextHash !== undefined ? { contextHash } : {}),
+      }),
     );
   }
 

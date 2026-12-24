@@ -86,11 +86,11 @@ describe("recordRuntimeDecisionBatch", () => {
       async (_client: unknown, callback: (tx: unknown) => Promise<unknown>) =>
         callback(transactionSentinel),
     );
-    mocks.recordRuntimeActions.mockResolvedValue([{ id: "action-1" }]);
+    mocks.recordRuntimeActions.mockResolvedValue({ count: 1 });
     mocks.recordRuntimeLifeEventBatch.mockResolvedValue({ batchId: "batch-1" });
   });
 
-  it("contextHash verildiğinde recordRuntimeActions çağrısına aktarır", async () => {
+  it("contextHash verildiğinde recordRuntimeActions çağrısına aktarır ve aynı transaction/zamanı yaşam defterine iletir", async () => {
     const input = makeInput(validHash);
     const result = await recordRuntimeDecisionBatch({} as never, principal, runId, input);
 
@@ -107,9 +107,21 @@ describe("recordRuntimeDecisionBatch", () => {
       },
       expect.any(Date),
     );
+    const actionNow = mocks.recordRuntimeActions.mock.calls[0]?.[4] as Date;
     expect(mocks.recordRuntimeLifeEventBatch).toHaveBeenCalledTimes(1);
+    expect(mocks.recordRuntimeLifeEventBatch).toHaveBeenCalledWith(
+      transactionSentinel,
+      principal,
+      runId,
+      {
+        workerId: input.workerId,
+        leaseToken: input.leaseToken,
+        payload: input.payload,
+      },
+      actionNow,
+    );
     expect(result).toEqual({
-      actions: [{ id: "action-1" }],
+      actions: { count: 1 },
       life: { batchId: "batch-1" },
     });
   });
@@ -159,5 +171,25 @@ describe("recordRuntimeDecisionBatch", () => {
 
     expect(result).toBe(blocked);
     expect(mocks.recordRuntimeLifeEventBatch).not.toHaveBeenCalled();
+  });
+
+  it("yaşam defteri rollout engeli döndürürse engeli doğrudan geri verir", async () => {
+    const blocked = {
+      rolloutExpired: true,
+      errorCode: "ROLLOUT_LOCAL_DATE_EXPIRED",
+      attemptId: null,
+    };
+    mocks.recordRuntimeLifeEventBatch.mockResolvedValueOnce(blocked);
+
+    const result = await recordRuntimeDecisionBatch(
+      {} as never,
+      principal,
+      runId,
+      makeInput(validHash),
+    );
+
+    expect(result).toBe(blocked);
+    expect(mocks.recordRuntimeActions).toHaveBeenCalledTimes(1);
+    expect(mocks.recordRuntimeLifeEventBatch).toHaveBeenCalledTimes(1);
   });
 });

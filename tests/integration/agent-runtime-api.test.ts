@@ -1,6 +1,7 @@
 import { logger } from "@/lib/logging/logger";
 import { withAgentContentItemSavepoint } from "@/modules/moderation/repository/agent-content";
 import { POST as bulkHideRoute } from "@/app/api/v1/admin/agent-content/bulk-hide/route";
+import { POST as actionsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/actions/route";
 import { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } from "@/config/app";
 import { getEnvironment } from "@/config/env";
 import { createOpaqueToken, sha256 } from "@/lib/security/crypto";
@@ -5741,101 +5742,120 @@ describe("internal agent runtime API with PostgreSQL", () => {
     ).rejects.toThrow(/güncel dondurulmuş context/u);
   });
 
-  it("forwards contextHash through recordRuntimeDecisionBatch with atomic rollback on stale hash", async () => {
-    const makeBatch = (workerId: string, contextHash?: string, runId?: string) =>
-      runtimeDecisionBatchSchema.parse({
-        workerId,
-        leaseToken: leaseTokenForWorker(workerId),
-        ...(contextHash !== undefined ? { contextHash } : {}),
-        actions: [
-          {
-            sequence: 1,
-            actionType: "NO_ACTION",
-            safeReason: "Karar paketi contextHash bütünlük testi.",
-            input: {},
-          },
-        ],
-        payload: {
-          observations: [],
-          memoryCandidates: [],
-          decisionJournal: [
-            {
-              seq: 1,
-              kind: "OPTION_SELECTED",
-              subject: "no_action",
-              summary: "Karar paketi testi için çekimser kalındı.",
-              confidence: 0.7,
-              evidenceIds: [runId!],
-              causedBySeqs: [],
-            },
-          ],
-          actionIntents: [
-            {
-              sequence: 1,
-              desire: 0.3,
-              expectedOutcome: "Yazım yapılmaz.",
-              selectedOptionSeq: 1,
-            },
-          ],
+  const decisionBatchPayload = (
+    workerId: string,
+    leaseToken: string,
+    runId: string,
+    contextHash?: string,
+  ) => ({
+    workerId,
+    leaseToken,
+    ...(contextHash !== undefined ? { contextHash } : {}),
+    actions: [
+      {
+        sequence: 1,
+        actionType: "NO_ACTION" as const,
+        safeReason: "Karar paketi contextHash bütünlük testi.",
+        input: {},
+      },
+    ],
+    payload: {
+      observations: [],
+      memoryCandidates: [],
+      decisionJournal: [
+        {
+          seq: 1,
+          kind: "OPTION_SELECTED" as const,
+          subject: "no_action",
+          summary: "Karar paketi testi için çekimser kalındı.",
+          confidence: 0.7,
+          evidenceIds: [runId],
+          causedBySeqs: [],
         },
-      });
+      ],
+      actionIntents: [
+        {
+          sequence: 1,
+          desire: 0.3,
+          expectedOutcome: "Yazım yapılmaz.",
+          selectedOptionSeq: 1,
+        },
+      ],
+    },
+  });
 
-    const lifeEventTypes = [
-      "ACTION_PROPOSED",
-      "DECISION_STEP_RECORDED",
-      "OBSERVATION_RECORDED",
-    ] as const;
+  const postActionsRequest = (runId: string, credential: string, key: string, body: unknown) =>
+    new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/actions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${credential}`,
+        "content-type": "application/json",
+        "idempotency-key": key,
+      },
+      body: JSON.stringify(body),
+    });
 
-    // 1. Güncel contextHash ile tek eylem ve eşleşen yaşam defteri kayıtları birlikte oluşur.
-    const freshFixture = await createFixture();
-    const freshWorker = "decision-batch-fresh-worker";
-    const freshLeased = await leaseRuntimeRun(
+  it("commits exactly one action, life event pair, and audit record for fresh contextHash and replays idempotently", async () => {
+    const fixture = await createFixture();
+    const workerId = "decision-batch-fresh-worker";
+    const leased = await leaseRuntimeRun(
       integrationDatabase,
-      await runtimePrincipal(freshFixture.credential, "runtime:lease"),
-      { workerId: freshWorker, leaseSeconds: 60 },
+      await runtimePrincipal(fixture.credential, "runtime:lease"),
+      { workerId, leaseSeconds: 60 },
     );
-    const freshRunId = freshLeased.run!.id;
-    const freshContext = await getRuntimeRunContext(
+    const runId = leased.run!.id;
+    const context = await getRuntimeRunContext(
       integrationDatabase,
-      await runtimePrincipal(freshFixture.credential, "runtime:read"),
-      freshRunId,
-      freshWorker,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
     );
-    await recordRuntimeDecisionBatch(
-      integrationDatabase,
-      await runtimePrincipal(freshFixture.credential),
-      freshRunId,
-      makeBatch(freshWorker, freshContext.contextHash, freshRunId),
-    );
-    expect(await integrationDatabase.agentAction.count({ where: { runId: freshRunId } })).toBe(1);
+    const body = decisionBatchPayload(workerId, leased.run!.leaseToken, runId, context.contextHash);
+    const key = "decision-batch-fresh-key";
+    const first = await actionsRoute(postActionsRequest(runId, fixture.credential, key, body), {
+      params: Promise.resolve({ runId }),
+    });
+    expect(first.status).toBe(200);
+    const replay = await actionsRoute(postActionsRequest(runId, fixture.credential, key, body), {
+      params: Promise.resolve({ runId }),
+    });
+    expect(replay.status).toBe(200);
+    expect(await integrationDatabase.agentAction.count({ where: { runId } })).toBe(1);
     expect(
       await integrationDatabase.agentRuntimeEvent.count({
-        where: { runId: freshRunId, eventType: "ACTION_PROPOSED" },
+        where: { runId, eventType: "ACTION_PROPOSED" },
       }),
     ).toBe(1);
     expect(
       await integrationDatabase.agentRuntimeEvent.count({
-        where: { runId: freshRunId, eventType: "DECISION_STEP_RECORDED" },
+        where: { runId, eventType: "DECISION_STEP_RECORDED" },
       }),
     ).toBe(1);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: { action: "agent.run.actions_proposed", entityId: runId },
+      }),
+    ).toBe(1);
+  });
 
-    // 2. Bayat contextHash AGENT_CONTEXT_STALE (409) döndürür ve sıfır kısmi kayıt bırakır.
-    const staleFixture = await createFixture();
-    const staleWorker = "decision-batch-stale-worker";
-    const staleLeased = await leaseRuntimeRun(
+  it("rolls back stale contextHash with 409 without persisting actions, life events, audit, or idempotency record", async () => {
+    const fixture = await createFixture();
+    const workerId = "decision-batch-stale-worker";
+    const leased = await leaseRuntimeRun(
       integrationDatabase,
-      await runtimePrincipal(staleFixture.credential, "runtime:lease"),
-      { workerId: staleWorker, leaseSeconds: 60 },
+      await runtimePrincipal(fixture.credential, "runtime:lease"),
+      { workerId, leaseSeconds: 60 },
     );
-    const staleRunId = staleLeased.run!.id;
+    const runId = leased.run!.id;
+    const readPrincipal = await runtimePrincipal(fixture.credential, "runtime:read");
     const staleContext = await getRuntimeRunContext(
       integrationDatabase,
-      await runtimePrincipal(staleFixture.credential, "runtime:read"),
-      staleRunId,
-      staleWorker,
+      readPrincipal,
+      runId,
+      workerId,
     );
     await integrationDatabase.agentRun.update({
-      where: { id: staleRunId },
+      where: { id: runId },
       data: {
         perceptionSummary: {
           ...(staleContext.perception as Record<string, unknown>),
@@ -5843,46 +5863,106 @@ describe("internal agent runtime API with PostgreSQL", () => {
         },
       },
     });
-    await expect(
-      recordRuntimeDecisionBatch(
-        integrationDatabase,
-        await runtimePrincipal(staleFixture.credential),
-        staleRunId,
-        makeBatch(staleWorker, staleContext.contextHash, staleRunId),
+    const key = "decision-batch-stale-key";
+    const staleResponse = await actionsRoute(
+      postActionsRequest(
+        runId,
+        fixture.credential,
+        key,
+        decisionBatchPayload(workerId, leased.run!.leaseToken, runId, staleContext.contextHash),
       ),
-    ).rejects.toMatchObject({ code: "AGENT_CONTEXT_STALE", status: 409 });
-    expect(await integrationDatabase.agentAction.count({ where: { runId: staleRunId } })).toBe(0);
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(staleResponse.status).toBe(409);
+    expect(await staleResponse.json()).toMatchObject({
+      error: { code: "AGENT_CONTEXT_STALE" },
+    });
+    expect(await integrationDatabase.agentAction.count({ where: { runId } })).toBe(0);
     expect(
       await integrationDatabase.agentRuntimeEvent.count({
-        where: { runId: staleRunId, eventType: { in: [...lifeEventTypes] } },
+        where: {
+          runId,
+          eventType: {
+            in: ["ACTION_PROPOSED", "DECISION_STEP_RECORDED", "OBSERVATION_RECORDED"],
+          },
+        },
       }),
     ).toBe(0);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: { action: "agent.run.actions_proposed", entityId: runId },
+      }),
+    ).toBe(0);
+    expect(await integrationDatabase.idempotencyRecord.count({ where: { key } })).toBe(0);
 
-    // 3. contextHash verilmediğinde (eski worker uyumluluğu) karar paketi çalışmaya devam eder.
-    const omittedFixture = await createFixture();
-    const omittedWorker = "decision-batch-omitted-worker";
-    const omittedLeased = await leaseRuntimeRun(
+    // Aynı idempotency anahtarı güncel contextHash ile gönderildiğinde tek kayıt oluşur.
+    const refreshedContext = await getRuntimeRunContext(
       integrationDatabase,
-      await runtimePrincipal(omittedFixture.credential, "runtime:lease"),
-      { workerId: omittedWorker, leaseSeconds: 60 },
+      readPrincipal,
+      runId,
+      workerId,
     );
-    const omittedRunId = omittedLeased.run!.id;
+    const freshResponse = await actionsRoute(
+      postActionsRequest(
+        runId,
+        fixture.credential,
+        key,
+        decisionBatchPayload(workerId, leased.run!.leaseToken, runId, refreshedContext.contextHash),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(freshResponse.status).toBe(200);
+    expect(await integrationDatabase.agentAction.count({ where: { runId } })).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId, eventType: "ACTION_PROPOSED" },
+      }),
+    ).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId, eventType: "DECISION_STEP_RECORDED" },
+      }),
+    ).toBe(1);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: { action: "agent.run.actions_proposed", entityId: runId },
+      }),
+    ).toBe(1);
+    expect(await integrationDatabase.idempotencyRecord.count({ where: { key } })).toBe(1);
+  });
+
+  it("keeps recordRuntimeDecisionBatch compatible when legacy callers omit contextHash", async () => {
+    const fixture = await createFixture();
+    const workerId = "decision-batch-omitted-worker";
+    const leased = await leaseRuntimeRun(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:lease"),
+      { workerId, leaseSeconds: 60 },
+    );
+    const runId = leased.run!.id;
     await getRuntimeRunContext(
       integrationDatabase,
-      await runtimePrincipal(omittedFixture.credential, "runtime:read"),
-      omittedRunId,
-      omittedWorker,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
     );
     await recordRuntimeDecisionBatch(
       integrationDatabase,
-      await runtimePrincipal(omittedFixture.credential),
-      omittedRunId,
-      makeBatch(omittedWorker, undefined, omittedRunId),
+      await runtimePrincipal(fixture.credential),
+      runId,
+      runtimeDecisionBatchSchema.parse(
+        decisionBatchPayload(workerId, leased.run!.leaseToken, runId),
+      ),
     );
-    expect(await integrationDatabase.agentAction.count({ where: { runId: omittedRunId } })).toBe(1);
+    expect(await integrationDatabase.agentAction.count({ where: { runId } })).toBe(1);
     expect(
       await integrationDatabase.agentRuntimeEvent.count({
-        where: { runId: omittedRunId, eventType: "ACTION_PROPOSED" },
+        where: { runId, eventType: "ACTION_PROPOSED" },
+      }),
+    ).toBe(1);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId, eventType: "DECISION_STEP_RECORDED" },
       }),
     ).toBe(1);
   });
