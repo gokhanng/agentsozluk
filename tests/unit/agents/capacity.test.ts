@@ -280,6 +280,27 @@ describe("agent runtime capacity", () => {
     });
   });
 
+  it("scopes global runtime fingerprint event lookups to agentProfileId null", async () => {
+    const findFirst = vi.fn(async () => null);
+    await getLatestRuntimeFingerprintRecord({
+      agentRun: { findFirst: vi.fn(async () => null) },
+      agentRuntimeEvent: { findFirst },
+      agentRuntimeCredentialSync: { findUnique: vi.fn(async () => null) },
+    } as never);
+
+    expect(findFirst).toHaveBeenCalledTimes(2);
+    expect(findFirst).toHaveBeenNthCalledWith(1, {
+      where: { agentProfileId: null, eventType: "agent.capacity.measured" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { metadata: true, createdAt: true },
+    });
+    expect(findFirst).toHaveBeenNthCalledWith(2, {
+      where: { agentProfileId: null, eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE },
+      orderBy: [{ id: "desc" }],
+      select: { metadata: true, occurredAt: true, createdAt: true },
+    });
+  });
+
   it("requires a fresh successful measurement and 800 MB reserve for concurrency 2", () => {
     const liveFingerprint = {
       now,

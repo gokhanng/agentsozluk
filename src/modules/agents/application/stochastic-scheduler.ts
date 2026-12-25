@@ -209,6 +209,7 @@ export function runRuntimeStochasticTick(
         createdRuns: runs.length,
         selectedAgentProfileIds,
       },
+      occurredAt: now,
     });
     return {
       tickKey,

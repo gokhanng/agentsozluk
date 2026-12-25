@@ -771,15 +771,17 @@ export const RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE = "runtime.concurrency.deci
  * satırı kilidi altında yazıldığı için uygulama sırasını temsil eder.
  *
  * `[eventType, occurredAt, id]` indeksi `eventType` filtresinde kullanılabilir ama
- * `id DESC` sıralamasını doğrudan karşılamıyor. Bu tür yalnız karar DEĞİŞİNCE
- * büyüyor; ancak parmak izinde `measurementId` ve `staleAt` da olduğu için sınır
- * hiç değişmese bile her yeni ölçüm bir kayıt üretebilir — yani "küçük kalır"
- * bir güvence değil, beklenti. Birikim ölçülür hâle gelirse `[eventType, id]`
- * indeksi eklenmeli (Astra, 14 Eylül).
+ * `id DESC` sıralamasını doğrudan karşılamıyor. Bu olay her zaman globaldir
+ * (`agentProfileId: null`); koşulu açıkça vermek PostgreSQL'i tam tablo geriye
+ * dönük `pkey` taraması yerine `agent_runtime_events_feedback_presented_idx`
+ * indeksine yönlendirir ve `id DESC` sırasını aynen korur.
  */
 export function getLatestRuntimeConcurrencyDecisionEvent(transaction: Prisma.TransactionClient) {
   return transaction.agentRuntimeEvent.findFirst({
-    where: { eventType: RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE },
+    where: {
+      agentProfileId: null,
+      eventType: RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE,
+    },
     orderBy: { id: "desc" },
     select: { id: true, occurredAt: true, safeMessage: true, metadata: true },
   });
