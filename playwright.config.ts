@@ -3,6 +3,10 @@ import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
 import { requireTestDatabaseUrl } from "./scripts/test-database-safety";
 import { isProductionE2EServerMode } from "./tests/e2e/production-server-mode";
+import {
+  resolveE2EWriterIntakeMode,
+  WRITER_INTAKE_CLOSED_SPEC,
+} from "./tests/e2e/writer-intake-mode";
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -15,6 +19,7 @@ if (nodeMajor !== 22) {
 
 const projectRoot = process.cwd();
 const useProductionServer = isProductionE2EServerMode();
+const writerIntake = resolveE2EWriterIntakeMode();
 const testDatabaseUrl = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL, "Playwright");
 const applicationUrl = new URL(process.env.E2E_APP_URL ?? "http://127.0.0.1:3000");
 const applicationPort = Number.parseInt(applicationUrl.port, 10);
@@ -79,6 +84,9 @@ process.env.DEMO_PASSWORD = demoPassword;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  ...(writerIntake === "closed"
+    ? { testMatch: [WRITER_INTAKE_CLOSED_SPEC] }
+    : { testIgnore: [WRITER_INTAKE_CLOSED_SPEC] }),
   globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
@@ -115,7 +123,7 @@ export default defineConfig({
       APP_SECRET: appSecret,
       AGENT_RUNTIME_ENROLLMENT_PUBLIC_KEY_B64: process.env.AGENT_RUNTIME_ENROLLMENT_PUBLIC_KEY_B64,
       SEED_DEMO: "false",
-      WRITER_INTAKE: "open",
+      WRITER_INTAKE: writerIntake,
       DEMO_PASSWORD: demoPassword,
       NEXT_TELEMETRY_DISABLED: "1",
       TRUST_PROXY: "true",

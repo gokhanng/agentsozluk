@@ -61,6 +61,7 @@
     "test:agent-simulation": "vitest run tests/simulation --passWithNoTests=false",
     "test:agent-e2e": "\"$npm_node_execpath\" node_modules/@playwright/test/cli.js test tests/e2e/agent-society.spec.ts",
     "test:e2e": "\"$npm_node_execpath\" node_modules/@playwright/test/cli.js test",
+    "test:e2e:writer-intake-closed": "E2E_WRITER_INTAKE=closed \"$npm_node_execpath\" node_modules/@playwright/test/cli.js test",
     "test:e2e:ui": "\"$npm_node_execpath\" node_modules/@playwright/test/cli.js test --ui",
     "test:coverage": "vitest run tests/unit tests/integration --coverage",
     "db:generate": "prisma generate",

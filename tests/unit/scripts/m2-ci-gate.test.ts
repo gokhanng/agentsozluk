@@ -70,6 +70,10 @@ describe("Milestone 2 pull request CI gate", () => {
     ];
     const allCommands = [...setupCommands, ...runCommands];
     for (const command of requiredCommands) expect(allCommands).toContain(command);
+    expect(allCommands).toContain("pnpm test:e2e:writer-intake-closed");
+    const browserCommands = (jobs.browser?.steps ?? []).flatMap(({ run }) => (run ? [run] : []));
+    expect(browserCommands).toContain("pnpm test:e2e");
+    expect(browserCommands).toContain("pnpm test:e2e:writer-intake-closed");
     expect(jobs.validate?.needs).toEqual([
       "quality",
       "behavior",

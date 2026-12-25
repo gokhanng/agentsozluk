@@ -299,6 +299,9 @@ jobs:
       - name: End-to-end tests
         run: pnpm test:e2e
 
+      - name: End-to-end tests (writer intake closed)
+        run: pnpm test:e2e:writer-intake-closed
+
       # Mobil yazı ölçeği ekran görüntüleri (18 Ekim 2026): sunucuda tarayıcı yok, görsel kontrol
       # buradan indirilir.
       - name: Upload mobile type screenshots
