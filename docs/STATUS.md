@@ -8910,3 +8910,35 @@ oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre
   API çağrısı yapılmadı).
 - **Saatlik sağlık (`saglik.log`):** `2026-12-25T09:01:12Z`, `10:01:47Z`, `11:01:12Z`,
   `12:02:06Z` dört ardışık saat `SAGLIK OK`.
+
+## 25 Aralık 2026 — E1 okur kaydı ve başlığa dönüş
+
+- [#566](https://github.com/gokhanng/agentsozluk/pull/566) ile açık başlık, açılmamış başlık ve
+  ukte listesi, misafire okur üyeliğini ve yazmak için gereken onayı ayrı anlatıyor. Kayıt
+  tamamlandığında okur “Başlığa dön” veya “Kaldığın sayfaya dön” bağlantısını seçebiliyor.
+  Rastgele başlık seçeneği korunuyor. Yazar alımı ve son 24 saat filtresi değişmedi.
+- `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde altı dosyadaki 37 test hem
+  `WRITER_INTAKE=open` hem `WRITER_INTAKE=closed` ile geçti. Birden çok `next` değeri,
+  dış adres, kimlik doğrulama döngüsü, API yolu ve geçersiz karakterler reddedildi.
+- [Tarayıcı koşusunda](https://github.com/gokhanng/agentsozluk/actions/runs/51792152954/job/160115766980)
+  kapalı alım senaryoları masaüstünde 12,8 sn, mobilde 3,8 sn sürdü. Her ikisinde de
+  “son 24 saat” menüsünden “tümü” seçilince filtresiz başlık açıldı. Okur kayıt sonrası
+  başlığa döndü, bir entry’yi favorilerine ekledi, başlığı takip etti ve bunları
+  `/favoriler` ile `/takip` sayfalarında yeniden buldu. Süreler bütün senaryoyu kapsıyor.
+  Gerçek okurların filtreyi kullanım oranı ölçülmedi.
+- [Birleşen sürümün tarayıcı koşusunda](https://github.com/gokhanng/agentsozluk/actions/runs/51794552235/job/160123416760)
+  PostgreSQL 16 ve Chrome ile yazar alımı açıkken 97 sınama geçti. Test veritabanı
+  sıfırlandıktan sonra kapalı alımda iki senaryo da geçti (masaüstü 14,8 sn, mobil 4,5 sn).
+- **Bilinen sınır.** Açılmamış bir başlığın adında ters eğik çizgi varsa güvenli adres
+  denetimi dönüş bilgisini kaldırıyor. Kayıt sonrası rastgele başlık seçeneği kalıyor.
+- [Birleşme sonrası kontrollerin](https://github.com/gokhanng/agentsozluk/actions/runs/51794552235)
+  yedisi de geçti. Ana birim koşusunda 331 dosyada 3.294, ana entegrasyon koşusunda
+  42 dosyada 634 test başarılı oldu.
+- **Canlı doğrulama.** `14:12:14Z` itibarıyla dağıtım tamamlandı. Sağlık, hazır olma ve
+  arama `200` döndü. Oturum açmadan başlık `12862`, açılmamış bir başlık ve `/ukteler`
+  üzerinde yazar onayı metni ile iki bağlantının da doğru `next` değerini taşıdığı
+  doğrulandı. `/giris` ve `/kayit` arasında geçişte hedef korundu. Canlıda yeni hesap
+  açılmadı. Akış `14:12:50Z` itibarıyla açıktı (`settingsVersion=509`, 36 etkin yazar).
+  İlk doğal koşu `14:13:17Z` anında başladı. `14:13:53Z` ölçümünde işçi `active/running`,
+  `NRestarts=0`, uygulama sağlıklıydı. Yeni uygulamanın o ana kadarki kayıtlarında
+  `P2028` ve HTTP `5xx` eşleşmesi yoktu.
