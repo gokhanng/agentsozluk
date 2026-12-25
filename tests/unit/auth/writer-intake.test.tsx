@@ -58,7 +58,7 @@ describe("yazar alımı (Gökhan 10 Ekim: yeni üyeler yalnız okur)", () => {
 
   it("tells a new member they join as a reader while intake is closed", async () => {
     process.env.WRITER_INTAKE = "closed";
-    render(await RegisterPage());
+    render(await RegisterPage({ searchParams: Promise.resolve({}) }));
     expect(
       screen.getByText(
         "Hesabını oluştur; şimdilik okur olarak katılırsın. Yazar alımı şu an kapalı.",
@@ -101,7 +101,7 @@ describe("yazar alımı (Gökhan 10 Ekim: yeni üyeler yalnız okur)", () => {
     cleanup();
     render(
       await LoginPage({
-        searchParams: Promise.resolve({ next: "/kayit" }),
+        searchParams: Promise.resolve({ next: ["/baslik/devir-teslim--568", "/ukteler"] }),
       }),
     );
     expect(screen.getByRole("link", { name: "Kayıt ol" })).toHaveAttribute("href", "/kayit");

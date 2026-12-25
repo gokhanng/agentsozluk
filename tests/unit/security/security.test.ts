@@ -42,6 +42,8 @@ describe("security primitives", () => {
     expect(safeAuthReturnPath("/baslik/ornek--42?page=2#entry-9")).toBe(
       "/baslik/ornek--42?page=2#entry-9",
     );
+    const turkishUnopened = `/baslik/${encodeURIComponent("açılmamış başlık")}`;
+    expect(safeAuthReturnPath(turkishUnopened)).toBe(turkishUnopened);
     expect(safeAuthReturnPath("/ukteler")).toBe("/ukteler");
     expect(safeAuthReturnPath("/baslik/ac")).toBe("/baslik/ac");
 
@@ -62,16 +64,30 @@ describe("security primitives", () => {
       "/giris",
       "/giris?next=%2Fukteler",
       "/giris/ek",
+      "/%67iris",
+      "/GIRIS",
       "/kayit",
       "/kayit?next=%2Fukteler",
       "/kayit/ek",
+      "/KAYIT/",
+      "/API/",
+      "/%2e%2e/giris",
+      "/baslik/%2e%2e/giris",
+      "/%2f/evil.com",
+      "/%5cevil.com",
+      "/%E0%A4%A",
       "/x/../giris",
       "/api",
       "/api/v1/auth/logout",
       `/${"a".repeat(2048)}`,
+      `/${"ş".repeat(361)}`,
     ]) {
-      expect(safeAuthReturnPath(unsafe)).toBeNull();
+      expect(safeAuthReturnPath(unsafe), String(unsafe)).toBeNull();
     }
+
+    const accepted = safeAuthReturnPath("/baslik/açılmamış başlık");
+    expect(accepted).not.toBeNull();
+    expect(safeAuthReturnPath(accepted)).toBe(accepted);
   });
 
   it("builds auth links with encoded safe next paths and identifies topic returns", () => {

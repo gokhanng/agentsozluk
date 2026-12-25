@@ -213,6 +213,7 @@ describe("başlık sayfası ilgili başlıklar bloğu", () => {
   ];
 
   it("yükleyici bağlantı döndürünce yazma alanından önce gösterir", async () => {
+    process.env.WRITER_INTAKE = "open";
     getRelatedTopicLinks.mockResolvedValueOnce(links);
     const markup = await renderTopicPage("ACTIVE", guest);
     expect(getRelatedTopicLinks).toHaveBeenLastCalledWith(

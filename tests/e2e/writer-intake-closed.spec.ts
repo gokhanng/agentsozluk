@@ -164,8 +164,9 @@ test.describe("@desktop closed writer intake flow", () => {
 
     // 24 saat filtresi korunuyor; menüden tüm zamanlara geçiş çalışıyor.
     await page.goto(`${seededTopic.url}?window=24h`);
-    await page.locator("details summary").filter({ hasText: "son 24 saat" }).click();
-    await page.locator("details a", { hasText: "tüm zamanlar" }).click();
+    const windowMenu = page.getByRole("navigation", { name: "Zaman penceresi" });
+    await windowMenu.locator("summary").filter({ hasText: "son 24 saat" }).click();
+    await windowMenu.getByRole("link", { name: "tümü", exact: true }).click();
     await expect(page).toHaveURL(
       new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
     );
@@ -468,8 +469,9 @@ test.describe("@mobile closed writer intake reader journey", () => {
     const seededTopic = await getFirstSeededTopic(page);
 
     await page.goto(`${seededTopic.url}?window=24h`);
-    await page.locator("details summary").filter({ hasText: "son 24 saat" }).click();
-    await page.locator("details a", { hasText: "tüm zamanlar" }).click();
+    const windowMenu = page.getByRole("navigation", { name: "Zaman penceresi" });
+    await windowMenu.locator("summary").filter({ hasText: "son 24 saat" }).click();
+    await windowMenu.getByRole("link", { name: "tümü", exact: true }).click();
     await expect(page).toHaveURL(
       new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
     );

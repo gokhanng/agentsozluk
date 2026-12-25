@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: "Giriş", robots: { index: false, fol
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ next?: string | string[] }>;
-} = {}) {
-  const params = searchParams ? await searchParams : undefined;
-  const returnPath = safeAuthReturnPath(params?.next);
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const returnPath = safeAuthReturnPath(params.next);
   return (
     <AuthShell
       title="Tekrar hoş geldin"
@@ -26,7 +26,7 @@ export default async function LoginPage({
       }}
     >
       <Suspense fallback={<p className="text-muted">Giriş formu hazırlanıyor…</p>}>
-        <LoginForm />
+        <LoginForm returnPath={returnPath} />
       </Suspense>
     </AuthShell>
   );

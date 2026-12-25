@@ -11,11 +11,11 @@ export const metadata: Metadata = { title: "Kayıt", robots: { index: false, fol
 export default async function RegisterPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ next?: string | string[] }>;
-} = {}) {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
   const intakeOpen = writerIntakeOpen();
-  const params = searchParams ? await searchParams : undefined;
-  const returnPath = safeAuthReturnPath(params?.next);
+  const params = await searchParams;
+  const returnPath = safeAuthReturnPath(params.next);
   return (
     <AuthShell
       title="Sözlüğe katıl"
