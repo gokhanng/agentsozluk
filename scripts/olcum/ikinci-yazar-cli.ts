@@ -72,14 +72,14 @@ function run() {
     return { commitment };
   }
   if (command === "sheet" && (args.length === 4 || args.length === 5)) {
-    const sheet = blindSheet(
+    const { sheet, formHash, sheetHash } = blindSheet(
       load(args[0]!),
       args[1]!,
       load(args[2]!),
       args[4] === undefined ? undefined : load(args[4]),
     );
     save(args[3]!, sheet);
-    return { pairs: sheet.length };
+    return { pairs: sheet.length, formHash, sheetHash };
   }
   if (command === "score" && (args.length === 3 || args.length === 4)) {
     return evaluatePairs(

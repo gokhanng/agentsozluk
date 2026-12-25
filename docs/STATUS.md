@@ -9094,3 +9094,41 @@ koşu yerleştirildi. `3aaa77bf47437fa9d4dce6815d03c967f8f4e85c` ile aynı
 bir çıktı. Yalnız açıkça boş diziyi sınırdan önce eleyen yerel adayda seri beş.
 Sıfırlama, eksik iz, eşit bitiş saati ve sonraki başarılı çağrı sınandı.
 17–23 Aralık örneğinde boş dizi olmadığı için o haftadaki sayılara etkisi yok.
+
+### 25 Aralık 2026 · UTC sınırı ve ikinci saatlik sayaç karşılaştırması
+
+- Yerel `2b7e920a631bb2b0183b73437491b09237bdaa32` üzerinde 10 dosyada 181/181,
+  biçim, lint, tip, M1 gereksinimleri ve M2 geliştirme kontrolleri geçti. 16.34 UTC'de
+  [ölçüm](../scripts/olcum/ikinci-yazar.sql) `end_utc=2026-12-24` ile canlı
+  `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde yeniden çalıştırıldı.
+  Salt okunur işlemde toplu sorgu 2.800,869 ms sürdü. Önceki çıktıyla bütün alanlar
+  eşit. 443 başlık, 58 ikinci yazar katkısı, bir taşıma, sıfır belirsiz adres,
+  1.294 koşu, 64 eşleşen yayın ve 138 kart gösterimi.
+- 16.35 UTC'de eldeki Caddy kayıtlarının başlangıçları 10.20.32, 12.00.33, 13.20.27,
+  14.39.03 ve 15.52.39 idi. Konteyner kimliği aynı. Önceki imleç 15.36.21,476,
+  ilk istek 15.36.26,549, yeni imleç 16.36.26,385. İki imleç arasındaki
+  2.229 zaman damgasından 2.219'u istek koşuluna uydu. En büyük aralık 11,386 saniye.
+  Servis 16.36.29 UTC'de `Result=success`, `ExecMainStatus=0` ile tamamlandı.
+  89.509'dan 91.728'e çıkan toplamın farkı da 2.219. 25 Aralık'ta o ana kadar
+  `bosluk=0`, 23 ve 24 Aralık'ta `bosluk=1`. Bu ikinci aralıkta bir dosya dönüşü
+  görüldü. İki saatlik ölçümden yedi günlük kabul veya geçmiş boşluğun nedeni çıkarılmadı.
+  Ham istek saklanmadı.
+
+### 25 Aralık 2026 · Kart sonrası aynı hatanın tekrarı
+
+Üretim `19360984016ad27bf59672459ac631e3b06a5f55`, 16.46–16.47 UTC. Salt okunur
+[ölçüm](IKINCI_YAZAR_OLCUMU.md) 17–23 Aralık örnekleminde, henüz üç gerekçe
+eklenmeden önceki durumu gösteriyor. Gösterimden sonraki yazım kararları sayıldı.
+
+| Ret nedeni      | Kartı gören yazar | Sonra yazmayı deneyen | Aynı retle karşılaşan | Yazım girişimi | Aynı ret |
+| --------------- | ----------------: | --------------------: | --------------------: | -------------: | -------: |
+| Kesin sayı      |                13 |                    13 |                     6 |            191 |       26 |
+| Doğrudan alıntı |                 2 |                     2 |                     1 |             35 |        4 |
+| Ciddi iddia     |                 3 |                     3 |                     1 |             45 |        1 |
+
+Kodlar arasında yazar ve girişim kümeleri kesişiyor. 138 gösterimin tamamı aynı
+haftanın örnekleminden. 443 başlığın tamamında açılış yazısı görünür ve yerinde.
+Başka bir yazının taşındığı doğrulandı. Kaynaklı yazıların görünen yayınlar içindeki
+payı başlık açmada 291/296 (%98,3), mevcut başlığa eklemede 13/251 (%5,2).
+Ölçümde gösterimden sonra kalan süre yazar ve koda göre değişiyor.
+Karşılaştırma yalnız betimleyici, neden sonuç kanıtı sağlamıyor.

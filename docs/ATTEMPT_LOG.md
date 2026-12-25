@@ -11119,3 +11119,31 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   eleyen yerel adayda aynı test geçti. Geriye dönük
   [1.838 bitişteki kontrol](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
   gerçek kiralama sayısını vermiyor. Pencere çakışmalarını bağımsız duruş sayma.
+
+### 25 Aralık 2026 · Opus 5.5, kör form eşlemesi ve kart sonrasında ölçüm
+
+- **İnceleme.** `claude-opus-5-5-high` yerel `2b7e920a631bb2b0183b73437491b09237bdaa32`
+  için `GO` verdi. Hakem yazmadı, üretim bağlantısı veya çalıştırma yapmadı.
+  Üç düşük öncelikli bulguyu PG16.15 ve Node 22.23.1'de yeniden sınadık.
+- **İlk deneme.** `VALUES lists must all be the same length` test verisindeki fazla
+  durum sütunundan, `unrecognized_keys` henüz üretilmeyen özetlerin JavaScript'te
+  `undefined` olarak eklenmesinden kaynaklandı. Gizlemeyi ayrı güncellemeye aldık.
+  Gerçek JSON aktarımında olmayan anahtarlar kaldırıldı. Bu kez formda atlanan çift
+  için `expected [Function] to throw an error` görüldü. Kaynağı farklı tetikleyici
+  olan kart ile taşınan ve gizlenen açılışları ayıran sayaçlar da eksikti.
+  İlk hataları ürün hatası sayma.
+- **Düzeltme.** `formHash` okura giden dosyanın baytlarıyla, `sheetHash` çekiliş,
+  iki kolun sonuçları, sıra ve güvenlikle eşleşiyor. Değişen makbuz hem puanlamayı
+  hem saklı formu kesiyor. Doğrulanmış ihlal özet beklemeden duruyor. PG16'da
+  `openingEntry` dört durumu ve `otherOutsideSample` aynı haftanın örneklem dışı
+  kartını ayırdı. 21 SQL testi geçti. [Sayaç ve tekrar](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
+  tabanının tamamı canlı sürümde salt okunur alındı.
+- **Maliyet.** 17–23 Aralık'ta ilk aday 5.913,759 ms sürdü. `EXPLAIN ANALYZE`
+  kart kökeni için 138 kez taranan büyük algı kümesinde 265.899, toplamda 293.257
+  geçici blok okuması gösterdi. Kimlikler ayrı küçük bir kümede tutulduğunda toplam
+  11.965'e düştü. Plan ölçümleri 5.495,884 ve 3.302,974 ms. Son ölçüm 3.156,767 ms,
+  iki adayın toplu JSON'u eşit. Oturumda süre sınırı 8 saniye, işlem salt okunur.
+  Yeni sayaçlar eski alanları değiştirmedi. Kart başına algı dizilerini yeniden tarama.
+- **Tip doğrulaması.** Yeni makbuz sınamasında `TS2345`, `noUncheckedIndexedAccess`
+  nedeniyle ilk test çiftinin isteğe bağlı görünmesinden kaynaklandı. Altı elemanlı
+  test dizisinin ilk elemanı açıkça belirtildi. Üretim şeması ve derleyici ayarı korunuyor.

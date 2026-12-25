@@ -87,6 +87,100 @@ function measure(fixtures: string) {
 }
 
 describe("D · ikinci yazarın katkısı için salt okunur gözlem", () => {
+  it("ilk yazısı taşınan, gizlenen ve açılış kanıtı olmayan başlıkları ayrı sayar", () => {
+    const data = measure(`
+      INSERT INTO topics (id,"createdAt") VALUES
+        ('@u','2024-12-10'),('@v','2024-12-10'),('@z','2024-12-10'),('@a','2024-12-10'),
+        ('@destination','2024-11-01');
+      INSERT INTO entries VALUES
+        ('@first','@destination','@x','2024-12-10',1,'WEB'),
+        ('@second','@u','@y','2024-12-11',2,'WEB'),
+        ('@unknown','@v','@x','2024-12-10',3,'WEB'),
+        ('@hidden','@z','@x','2024-12-10',4,'WEB'),
+        ('@kept','@z','@y','2024-12-11',5,'WEB'),
+        ('@active','@a','@y','2024-12-10',6,'WEB');
+      UPDATE entries SET status='HIDDEN' WHERE id='@hidden';
+      INSERT INTO audit_logs VALUES
+        ('topic.created','@u','{"entryId":"@first"}','2024-12-10'),
+        ('topic.created','@z','{"entryId":"@hidden"}','2024-12-10'),
+        ('topic.created','@v','{"entryId":"invalid"}','2024-12-10'),
+        ('topic.created','@a','{"entryId":"@active"}','2024-12-10');
+      INSERT INTO audit_logs SELECT 'entry.created',id,jsonb_build_object('topicId',"topicId"),"createdAt"
+        FROM entries WHERE "publicId" IN (2,3,5);
+    `);
+    expect(data.previousWeek168h).toMatchObject({
+      topics: 4,
+      withSecondWriter: 0,
+      movedEntries: 0,
+      openingEntry: { present: 1, movedAway: 1, excluded: 1, unknown: 1 },
+    });
+  });
+
+  it("aynı hafta örneklem dışındaki normal koşunun gösterilen ret kartını ayırır", () => {
+    const data = measure(`
+      INSERT INTO agent_runs(id,"agentProfileId","createdAt","finishedAt","perceptionSummary") VALUES
+        ('@ret','@w','2024-12-17 01:00Z','2024-12-17 01:01Z',null),
+        ('@goster','@w','2024-12-17 02:00Z','2024-12-17 02:01Z','{
+          "actionFeedback":[{"actionId":"@a","executionStatus":"REJECTED","reason":null}]}');
+      UPDATE agent_runs SET trigger='ADMIN_BULK' WHERE id='@ret';
+      INSERT INTO agent_run_model_selection SELECT id,'CHATGPT' FROM agent_runs;
+      INSERT INTO agent_actions VALUES
+        ('@a','CREATE_ENTRY',null,'@ret','@w','REJECTED','SOURCE_DIRECT_QUOTE_UNSUPPORTED',
+        '2024-12-17 01:00:10Z','2024-12-17 01:00:15Z');
+    `);
+    expect(data.sourceFeedback).toEqual({});
+    expect(data.presentedCards.SOURCE_DIRECT_QUOTE_UNSUPPORTED).toMatchObject({
+      shown: 1,
+      cards: 1,
+      priorWeek: 0,
+      otherOutsideSample: 1,
+    });
+  });
+
+  it("tekrarı ilk karttan sonra aynı yazar ve kodla ölçer, tekrar gösterimi ve çekimserliği ayırır", () => {
+    const data = measure(`
+      INSERT INTO agent_runs(id,"agentProfileId","createdAt","finishedAt","perceptionSummary") VALUES
+        ('@ret','@w','2024-12-17 01:00Z','2024-12-17 01:01Z',null),
+        ('@az','@x','2024-12-17 01:00Z','2024-12-17 01:01Z',null),
+        ('@once','@w','2024-12-17 02:00Z','2024-12-17 02:05Z','{
+          "actionFeedback":[{"actionId":"@a","executionStatus":"REJECTED","reason":null}]}'),
+        ('@twice','@w','2024-12-17 03:00Z','2024-12-17 03:05Z','{
+          "actionFeedback":[{"actionId":"@a","executionStatus":"REJECTED","reason":null}]}'),
+        ('@silent','@x','2024-12-17 03:00Z','2024-12-17 03:05Z','{
+          "actionFeedback":[{"actionId":"@b","executionStatus":"REJECTED","reason":null}]}');
+      INSERT INTO agent_run_model_selection SELECT id,'CHATGPT' FROM agent_runs;
+      INSERT INTO agent_actions VALUES
+        ('@a','CREATE_ENTRY',null,'@ret','@w','REJECTED','SOURCE_DIRECT_QUOTE_UNSUPPORTED',
+          '2024-12-17 01:00:10Z','2024-12-17 01:00:15Z'),
+        ('@b','CREATE_ENTRY',null,'@az','@x','REJECTED','SOURCE_DIRECT_QUOTE_UNSUPPORTED',
+          '2024-12-17 01:00:10Z','2024-12-17 01:00:15Z'),
+        ('@tie','CREATE_ENTRY',null,'@once','@w','REJECTED','SOURCE_DIRECT_QUOTE_UNSUPPORTED',
+          '2024-12-17 02:00:00Z','2024-12-17 02:00:01Z'),
+        ('@again','CREATE_ENTRY',null,'@once','@w','REJECTED','SOURCE_DIRECT_QUOTE_UNSUPPORTED',
+          '2024-12-17 02:01:00Z','2024-12-17 02:01:01Z'),
+        ('@different','CREATE_TOPIC_WITH_ENTRY',null,'@twice','@w','REJECTED','SOURCE_EXACT_NUMBER_UNSUPPORTED',
+          '2024-12-17 03:01:00Z','2024-12-17 03:01:01Z'),
+        ('@success','EDIT_OWN_ENTRY',null,'@twice','@w','SUCCEEDED',null,
+          '2024-12-17 03:02:00Z','2024-12-17 03:02:01Z'),
+        ('@none','NO_ACTION',null,'@silent','@x','SUCCEEDED',null,
+          '2024-12-17 03:02:00Z','2024-12-17 03:02:01Z');
+    `);
+    expect(data.presentedCards.SOURCE_DIRECT_QUOTE_UNSUPPORTED).toMatchObject({
+      cards: 3,
+      priorWeek: 0,
+      otherOutsideSample: 0,
+    });
+    expect(data.afterCard).toEqual({
+      SOURCE_DIRECT_QUOTE_UNSUPPORTED: {
+        writersShown: 2,
+        writersWithAttempt: 1,
+        writersRejectedAgain: 1,
+        attempts: 3,
+        repeated: 1,
+      },
+    });
+  });
+
   it("önceki gün başlayan işlemde ilk başlığı bulur, açılış penceresini genişletmez", () => {
     const data = measure(`
       INSERT INTO topics (id,"createdAt") VALUES
@@ -144,6 +238,7 @@ describe("D · ikinci yazarın katkısı için salt okunur gözlem", () => {
       visibleWithSecondWriter: 1,
       movedEntries: 0,
       unverifiedEntries: 0,
+      openingEntry: { present: 0, movedAway: 0, excluded: 0, unknown: 2 },
     });
   });
 
@@ -341,6 +436,7 @@ describe("D · ikinci yazarın katkısı için salt okunur gözlem", () => {
         shown: 2,
         cards: 2,
         priorWeek: 2,
+        otherOutsideSample: 0,
         blank: 1,
         expected: 1,
         unexpected: 0,

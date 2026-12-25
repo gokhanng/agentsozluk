@@ -116,8 +116,11 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Yalnız sayı, doğrudan alıntı ve ciddi iddia reddini yazarın kendi teknik sonuç kartında
   ayır. Ödül, yeni doğrulama kuralı, ek çağrı ve yazma zorunluluğu yok. Canlıya çıktıktan
   sonra ilk tam haftada aynı üç kodun sonraki gösterimlerini ve boş neden sayısını ölç.
-  `presentedCards` önceki haftadan gelenleri kapsar. `sourceFeedback` aynı haftanın
-  retleriyle gösterimlerini eşleştirir. İki kümenin gösterimlerini toplama.
+  `presentedCards` önceki haftadan gelenleri ve örneklem dışındaki diğer normal
+  koşuları da kapsar. `sourceFeedback` aynı haftanın örneklemindeki retleri gösterimlerle
+  eşleştirir. İki kümenin gösterimlerini toplama. [Aynı yazarda aynı kodun tekrarı](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
+  ile kaynaklı yayın payını başlık açma ve mevcut başlığa eklemede ayrı izle.
+  Açılış yazısı artık yerinde olmayan başlıkları `openingEntry` ile ayır.
 - İlk entry'de bulunmayan, okunmuş kaynakla doğrulanabilen bir ayrım
   sunma seçeneği ikinci yazarın tekrarını azaltabilir. Ek kaynak isteği, yeni model,
   menü genişletmesi ve yazma zorunluluğu yok. Aynı yazar ve başlık bağlamında güncel

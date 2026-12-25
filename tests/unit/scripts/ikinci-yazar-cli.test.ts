@@ -155,11 +155,32 @@ describe("D · işlem sınırı ve özel dosyalar", () => {
         ...(phase === "holdout" ? [file("first")] : []),
       );
       expect(sheet.status).toBe(0);
-      expect(JSON.parse(sheet.stdout)).toEqual({ pairs: 6 });
+      const { formHash, sheetHash } = JSON.parse(sheet.stdout) as {
+        formHash: string;
+        sheetHash: string;
+      };
+      expect(JSON.parse(sheet.stdout)).toEqual({
+        pairs: 6,
+        formHash: hash(readFileSync(dest)),
+        sheetHash: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      });
+      expect(readFileSync(dest, "utf8")).not.toMatch(
+        /formHash|sheetHash|contextHash|CLEARED|candidate/u,
+      );
       expect(JSON.parse(readFileSync(dest, "utf8"))).toHaveLength(6);
       for (const path of [dest, keyFile]) expect(statSync(path).mode & 0o777).toBe(0o600);
-      save(phase, { readerHash, pairs });
+      save(phase, { readerHash, pairs, formHash, sheetHash });
       if (phase === "first") {
+        const altered = save("degismis", {
+          readerHash,
+          pairs,
+          formHash,
+          sheetHash: hash("yanlış"),
+        });
+        const rejected = cli("score", keyFile, commitment, altered);
+        expect(rejected.status).toBe(1);
+        expect(rejected.stderr.trim()).toBe("D_SHEET_CHANGED");
+        expect(rejected.stdout).toBe("");
         expect(JSON.parse(cli("score", keyFile, commitment, file(phase)).stdout)).toEqual({
           first: null,
           holdout: null,
@@ -168,6 +189,8 @@ describe("D · işlem sınırı ve özel dosyalar", () => {
       } else {
         const empty = save("bos", {
           readerHash,
+          formHash,
+          sheetHash,
           pairs: pairs.map((p) => ({ ...p, ballot: null })),
         });
         expect(

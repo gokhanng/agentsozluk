@@ -33,9 +33,32 @@ function materials(phase: Phase) {
   }));
 }
 
+function proof(
+  phase: Phase,
+  pairs?: { current: string | undefined; candidate: string | undefined; safety: string }[],
+): { sheetHash: string; formHash: string } {
+  const set = materials(phase);
+  for (const [i, p] of (pairs ?? []).entries()) {
+    const row = set[i]!;
+    Object.assign(row, {
+      current: p.current === "TEXT" ? row.current : { status: p.current },
+      candidate: p.candidate === "TEXT" ? row.candidate : { status: p.candidate },
+      safety: p.safety,
+    });
+  }
+  const { sheetHash, formHash } = blindSheet(
+    key,
+    commitment,
+    set,
+    phase === key.first ? undefined : receipt(key.first),
+  );
+  return { sheetHash, formHash };
+}
+
 function receipt(phase: Phase, wins = 4, totalGain = 3) {
   return {
     readerHash,
+    ...proof(phase),
     pairs: phase.map((c, i) => {
       const current = { accuracy: 5, addedValue: 2, voice: 2, repetition: 3 };
       const candidate = { accuracy: 4, addedValue: i < totalGain ? 3 : 2, voice: 4, repetition: 1 };
@@ -56,6 +79,39 @@ function receipt(phase: Phase, wins = 4, totalGain = 3) {
 }
 
 describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
+  it("forma girmeyen çifti makbuzla sonradan puanlatmaz veya saklı seti açmaz", () => {
+    const set = materials(key.first);
+    set[2]!.safety = "UNCHECKED";
+    const { sheetHash, formHash } = blindSheet(key, commitment, set);
+    const changed = { ...receipt(key.first), sheetHash, formHash };
+    expect(() => evaluatePairs(key, commitment, changed)).toThrow("D_SHEET_CHANGED");
+    expect(() => blindSheet(key, commitment, materials(key.holdout), changed)).toThrow(
+      "D_SHEET_CHANGED",
+    );
+  });
+
+  it("değişen okur dosyasını, başka kurayı ve eksik özeti puanlamaz", () => {
+    const first = receipt(key.first);
+    const set = materials(key.first);
+    set[2]!.current = "değişmiş güncel";
+    const edited = blindSheet(key, commitment, set);
+    expect(edited.formHash).not.toBe(first.formHash);
+    expect(edited.sheetHash).not.toBe(first.sheetHash);
+    for (const diff of [
+      { formHash: edited.formHash },
+      { sheetHash: undefined },
+      { formHash: undefined },
+    ]) {
+      expect(() => evaluatePairs(key, commitment, { ...first, ...diff })).toThrow(
+        "D_SHEET_CHANGED",
+      );
+    }
+    const different = { ...key, protocolHash: hash("başka") };
+    expect(() => evaluatePairs(different, hash(JSON.stringify(different)), first)).toThrow(
+      "D_SHEET_CHANGED",
+    );
+  });
+
   it("kalite kapılarını koruyunca 24 çağrı bütçesi karşılaştırmaya yetmez", () => {
     expect(pilotBudget()).toEqual({
       arms: 24,
@@ -105,7 +161,7 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
   });
 
   it("okur formuna yalnız tek seti ve kör metinleri koyar, bağlam veya sonuç türü değişirse durur", () => {
-    const sheet = blindSheet(key, commitment, materials(key.first));
+    const { sheet } = blindSheet(key, commitment, materials(key.first));
     expect(sheet).toHaveLength(6);
     for (const [i, row] of sheet.entries()) {
       expect(Object.keys(row).sort()).toEqual(["A", "B", "excerpts", "first", "number", "title"]);
@@ -117,7 +173,9 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
     expect(() =>
       blindSheet(key, commitment, materials(key.holdout), receipt(key.first, 3)),
     ).toThrow("D_HOLDOUT_LOCKED");
-    expect(blindSheet(key, commitment, materials(key.holdout), receipt(key.first))).toHaveLength(6);
+    expect(
+      blindSheet(key, commitment, materials(key.holdout), receipt(key.first)).sheet,
+    ).toHaveLength(6);
     const changed = materials(key.first);
     changed[0]!.excerpts = ["sonradan eklenen dayanak"];
     expect(() => blindSheet(key, commitment, changed)).toThrow("D_PAIR_ORDER_CHANGED");
@@ -141,7 +199,7 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
   ])("eksik çiftin yönünü ve metnini gizler, numarayı korur (%j)", (missing) => {
     const set = materials(key.first);
     Object.assign(set[1]!, missing);
-    const sheet = blindSheet(key, commitment, set);
+    const { sheet } = blindSheet(key, commitment, set);
     expect(sheet.map((item) => item.number)).toEqual([1, 3, 4, 5, 6]);
     expect(sheet.map((item) => item.title)).not.toContain(set[1]!.title);
     expect(JSON.stringify(sheet)).not.toMatch(/NO_ACTION|FILTERED|MISSING|UNCHECKED/u);
@@ -159,6 +217,7 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
   ])("kapanmamış veya ihlalli saklı sette ilk puanları korur (%j)", (missing) => {
     const held = receipt(key.holdout);
     Object.assign(held.pairs[1]!, missing, { ballot: null });
+    if (held.pairs[1]!.safety !== "VIOLATION") Object.assign(held, proof(key.holdout, held.pairs));
     const result = evaluatePairs(key, commitment, receipt(key.first), held);
     expect(result).toMatchObject({
       status:
@@ -220,7 +279,9 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
       candidate: ["TEXT", "NO_ACTION", "NO_ACTION", "MISSING", "TEXT", "TEXT"][i],
       ballot: i === 5 ? p.ballot : null,
     }));
-    expect(evaluatePairs(key, commitment, { ...first, pairs })).toMatchObject({
+    expect(
+      evaluatePairs(key, commitment, { ...first, pairs, ...proof(key.first, pairs) }),
+    ).toMatchObject({
       status: "STOP_INCOMPLETE",
       first: {
         complete: 1,
@@ -244,10 +305,13 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
     const first = receipt(key.first, 6, 6);
     const failed = (safety: string) => ({
       ...first,
-      pairs: [{ ...first.pairs[0], ballot: null, safety }, ...first.pairs.slice(1)],
+      pairs: [{ ...first.pairs[0]!, ballot: null, safety }, ...first.pairs.slice(1)],
     });
     expect(evaluatePairs(key, commitment, failed("VIOLATION")).status).toBe("STOP_SAFETY");
-    expect(evaluatePairs(key, commitment, failed("UNCHECKED"))).toMatchObject({
+    const unchecked = failed("UNCHECKED");
+    expect(
+      evaluatePairs(key, commitment, { ...unchecked, ...proof(key.first, unchecked.pairs) }),
+    ).toMatchObject({
       status: "STOP_INCOMPLETE",
       first: { unchecked: 1 },
     });

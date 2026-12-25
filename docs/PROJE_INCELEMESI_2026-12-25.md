@@ -206,3 +206,26 @@ sinyali üretti. Bu bulgu, eksiksiz sağlayıcı çağrısı serisinin hesaplanm
 hataya da bakmayı gerektirdi. [Sorgu](../src/modules/agents/repository/capacity.ts#L519)
 son kayıtları seçtikten sonra çağrısız denemeleri atlıyor. Araya bu tür denemeler
 girdiğinde daha önceki gerçek hatalar görülemiyor. Mevcut hata tanımı ve eşikler korundu.
+
+## Bağımsız çalışma zamanı hakemliği
+
+`claude-fable-5-2` abonelik erişimi yüzünden incelemeye başlayamadı. [Hakem kuralında](../AGENTS.md)
+Astra için tanımlı Opus 5 ailesinden, daha önce #549'da da kullanılan Opus 5.5 ile
+bağımsız inceleme alındı. `claude-opus-5-5-high`, `bdbb861a56a30097ae4cb8d765f84eefd7056914`
+ile `2b7e920a631bb2b0183b73437491b09237bdaa32` farkına `GO` verdi.
+Üç sabit nedenin yazara ve ret durumuna sınırlandığını, haftalık birleşimi, ilk yayın
+adresi seçimini, UTC düzeltmesini ve 48 çağrılık alt sınırı doğruladı.
+Bu incelemeden sonra çalışmadaki ajan davranışına dokunulmadı.
+
+- Formda yer almayan bir çift, özel makbuzdaki alanlar değiştirilerek puanlanabiliyordu.
+  Formun bayt özeti ve bütün çiftlerin sonuçlarını içeren ayrı özet makbuza eklendi.
+  İnsan kimliği ve teslim edilen dosyanın dışarıda kaydedilen özetle eşleştirilmesi
+  operatör sorumluluğunda.
+- Aynı haftada başka tetikleyici veya sağlayıcıdan gelen kartlar gösterim toplamına
+  girebilir. Önceki hafta ve diğer örneklem dışı kökenler için iki ayrı sayaç var.
+- Açılış yazısı başka başlığa gitmişse ilk görünür yazarı açan kişi kabul etmek
+  tarihsel katkıyı eksik sayabilir. Geçerli görünür katkı tanımı korundu. Açılışın
+  yerinde, taşınmış, sayım dışı veya belirsiz olduğu durumlar ayrıca ölçüldü.
+- [Tekrar ve kaynak payı](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
+  kartların doluluk oranına ek olarak kaydedildi. Daha az kaynak kullanılmasıyla
+  retlerin de azalması mümkündür.

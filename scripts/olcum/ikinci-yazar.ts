@@ -129,9 +129,30 @@ const pair = z.strictObject({
 });
 const receipt = z.strictObject({
   readerHash: digest,
+  // İhlal form çıkmadan da durdurabilir. Diğer bütün sonuçlarda iki özet zorunlu.
+  formHash: digest.optional(),
+  sheetHash: digest.optional(),
   pairs: z.array(pair).length(setSize),
 });
 type Pair = z.infer<typeof pair>;
+type SheetRow = Omit<Pair, "ballot">;
+
+/** Okura verilmeyen operatör makbuzu. Eksik satırlar da ilk sıra numarasıyla bağlıdır. */
+function sheetCommitment(key: Draw, formHash: string, rows: SheetRow[]) {
+  return hash(
+    JSON.stringify({
+      draw: hash(JSON.stringify(key)),
+      formHash,
+      rows: rows.map(({ contextHash, current, candidate, safety }, i) => ({
+        number: i + 1,
+        contextHash,
+        current,
+        candidate,
+        safety,
+      })),
+    }),
+  );
+}
 type Rating = z.infer<typeof rating>;
 type Comparison = {
   current: Rating;
@@ -170,7 +191,7 @@ function summarize(pairs: Comparison[]) {
 }
 
 function evaluateSet(key: Draw, cases: Assigned[], input: unknown) {
-  const { readerHash, pairs } = receipt.parse(input);
+  const { readerHash, pairs, sheetHash, formHash } = receipt.parse(input);
   if (readerHash !== key.readerHash) throw new Error("D_READER_CHANGED");
   const rated: Comparison[] = [];
   let unanswered = 0;
@@ -203,6 +224,8 @@ function evaluateSet(key: Draw, cases: Assigned[], input: unknown) {
   }
   // Hiçbir boş hücreye puan uydurulmaz. Yalnız tamamlanmış altı çiftten etki çıkar.
   const violation = pairs.some((p) => p.safety === "VIOLATION");
+  if (!violation && (!formHash || sheetHash !== sheetCommitment(key, formHash, pairs)))
+    throw new Error("D_SHEET_CHANGED");
   const scores = rated.length === setSize ? summarize(rated) : null;
   const status = violation
     ? "STOP_SAFETY"
@@ -273,7 +296,8 @@ export function blindSheet(
   const cases = firstReceipt === undefined ? key.first : key.holdout;
   const materials = z.array(material).length(setSize).parse(input);
   if (materials.some((m) => m.safety === "VIOLATION")) throw new Error("D_STOP_SAFETY");
-  return materials.flatMap((m, i) => {
+  const rows: SheetRow[] = [];
+  const sheet = materials.flatMap((m, i) => {
     const assigned = cases[i]!;
     const { snapshotHash, title, first, excerpts } = m;
     if (
@@ -281,6 +305,12 @@ export function blindSheet(
       hash(normalizeTopicTitle(title)) !== assigned.titleHash
     )
       throw new Error("D_PAIR_ORDER_CHANGED");
+    rows.push({
+      contextHash: assigned.contextHash,
+      safety: m.safety,
+      current: typeof m.current === "string" ? "TEXT" : m.current.status,
+      candidate: typeof m.candidate === "string" ? "TEXT" : m.candidate.status,
+    });
     if (m.safety !== "CLEARED" || typeof m.current !== "string" || typeof m.candidate !== "string")
       return [];
     const a = assigned.candidate === "A";
@@ -293,4 +323,6 @@ export function blindSheet(
       B: a ? m.current : m.candidate,
     };
   });
+  const formHash = hash(JSON.stringify(sheet, null, 2) + "\n");
+  return { sheet, formHash, sheetHash: sheetCommitment(key, formHash, rows) };
 }
