@@ -53,8 +53,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
 - **İç yedek.** [Veri doğrulaması](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
   için yalnız doğrulanmış betiği kur. Önce kurulu betiğin özetini ve `db` içinde
-  `timeout -s KILL` desteğini doğrula. Etkin yedek varken kurma. İlk zamanlanmış
-  koşunun süresini, kalıcı dosyayı ve SHA-256'yı kontrol et. Saklama, sıkıştırma,
+  BusyBox `nice` ve `timeout -s KILL` desteğini doğrula. Etkin yedek varken kurma.
+  İlk zamanlanmış koşuda iki aşamanın sürelerini, kalıcı dosyayı ve SHA-256'yı
+  kontrol et. Saklama, sıkıştırma,
   zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan

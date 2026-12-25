@@ -651,7 +651,20 @@ sudo install -d -o deploy -g deploy -m 0750 /var/log/agent-sozluk
 `StandardOutput=append:/var/log/agent-sozluk/backup.log` dizini eksikse birim `209/STDOUT` ile
 düşer; `-` öneki bunu kapsamaz.
 
-**2. Betikler ve birimler.** Depo kökünden, exact sürümün checkout'unda. Dağıtım bu dosyaları
+**2. Betikler ve birimler.** Önce sunucuda GNU `timeout` sürümünü doğrulayın.
+Mevcut `db` konteynerinde şu komut başarılı olmalı. Veritabanı imajı
+değiştiğinde denetimi tekrarlayın.
+
+```sh
+/bin/busybox nice -n 10 /bin/busybox timeout -s KILL 5 pg_restore --version
+```
+
+Komut başarısızsa kurulumu durdurun. PostgreSQL'in PID 1 olduğu konteynerde
+iç süreyi GNU `timeout` ile değiştirmeyin. `-s KILL` seçeneğinin süreç
+grubuna etkisi farklıdır. Doğrulama konteynerde düşük işlemci önceliğiyle
+çalışır. Veritabanına bağlanmaz.
+
+Depo kökünden, doğrulanan sürümün checkout'unda çalışın. Dağıtım bu dosyaları
 kurmaz; yalnız farkı `RELEASE_HOST_DRIFT` ile raporlar:
 
 ```sh
@@ -666,20 +679,25 @@ sudo systemctl enable --now agent-sozluk-backup.timer
 ```
 
 **Yedeği yayınlama koşulu.** Gönderilen ve alınan bayt sayısı aynı olmalıdır.
-Kurulumdan önce sunucuda GNU `timeout` ve mevcut `db` konteynerinde
-`timeout -s KILL 5 pg_restore --version` komutunu doğrulayın. Docker istemcisinin
-kapanması konteynerdeki işlemi sonlandırmayabilir. Katalog için 60, veri için
+Docker istemcisinin kapanması konteynerdeki işlemi sonlandırmayabilir. Katalog için 60, veri için
 600 saniye sınırı konteyner içinde uygulanır. İstemcinin kendi sınırları 90 ve
 630 saniye, sonlandırma payı 30 saniyedir. Birimin toplam süresi 1.800 saniyedir.
 
-- `pg_restore list failed (exit=…)` katalog, `pg_restore decode failed (exit=…)`
+- Başarıda `pg_restore list ok seconds=N` ve `pg_restore decode ok seconds=N`
+  satırlarını kontrol edin. Süreler Docker bağlantısı dahil tam saniyedir.
+  `pg_restore list failed (exit=…)` katalog, `pg_restore decode failed (exit=…)`
   veri kontrolünde başarısızlık bildirir. `124` dış süre aşımına, `137` zorla
   durdurmaya işaret edebilir. `137` tek başına nedeni kanıtlamaz. Bellek ve birim
   durumunu kontrol edin. `1` kodu okuma hatası dahil başka nedenlerle de dönebilir.
   Kalıcı ad, SHA-256 ve önceki dökümlerin temizliği bu iki kontrolden sonradır.
-  Döküm içeriğini veya bağlantı değişkenlerini günlüğe yazmayın. `HUP`, `INT`
-  veya `TERM` alındığında betik geçici dosyaları temizleyerek çıkar. `KILL` ve güç
-  kaybı bu temizliği engelleyebilir. Böyle bir durumda boş alanı yeniden ölçün.
+  Döküm içeriğini veya bağlantı değişkenlerini günlüğe yazmayın.
+- Betiği doğrudan başlatmayın. Yetkili bir elle çalıştırma gerekirse
+  `systemctl start agent-sozluk-backup.service` kullanın. Bash, `HUP`, `INT`
+  veya `TERM` sonrasında ön plandaki komutun bitmesini bekleyebilir. Betik
+  önce özeti, en son dökümü kalıcı ada taşır. Bu iki adım arasında kesinti
+  sinyali gelirse çifti tamamlar ve eski kopyaları temizlemeden çıkar.
+  `KILL` ve güç kaybı geçici dosya veya tek başına özet bırakabilir. Bu durumda
+  boş alanı ve dosya çiftlerini yeniden kontrol edin.
 - `--exit-on-error --file=/dev/null` özel biçimli arşivin okunabildiğini ve
   sıkıştırılmış veri bloklarının açılabildiğini sınar. Üretilen SQL uygulanmaz.
   Katalogdaki SQL metni, `COPY` satırlarının tip ve kodlama kuralları ile

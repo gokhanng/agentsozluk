@@ -192,6 +192,10 @@ type Failure =
   | "decode"
   | "client-list"
   | "client-decode"
+  | "publish-checksum"
+  | "publish-dump"
+  | "publish-term"
+  | "no-busybox"
   | "transfer"
   | "missing"
   | "HUP"
@@ -236,25 +240,30 @@ function exerciseBackup(bytes: Buffer, healthy: Buffer, failure: Failure = "none
     expect(script).toContain(host);
     expect(script).toContain(guard);
     // setsid, Docker istemcisinin süreç grubundan ayrı bir doğrulayıcı çalıştırır.
-    // GNU timeout iç sınırı gerçek bir bekleyen sürece uygular. pg_restore sadece boru okur.
+    // BusyBox yoksa yalnız bu testte GNU --foreground ile eşdeğer tek süreci süreyle sınırla.
     write(
       "validate.sh",
       String.raw`
 set -euo pipefail
 [[ -p /dev/stdin ]] || exit 95
+[[ "$1 $2 $3 $4 $5" == '/bin/busybox nice -n 10 /bin/busybox' ]] || exit 97
+shift 5
+if [[ "$FAILURE" == no-busybox ]]; then exit 127; fi
 case "$*" in
   'timeout -s KILL 60 pg_restore --list') stage=list ;;
   'timeout -s KILL 600 pg_restore --exit-on-error --file=/dev/null') stage=decode ;;
   *) exit 96 ;;
 esac
+shift
 if [[ "$FAILURE" == "$stage" ]]; then
-  exec "$1" "$2" "$3" 0.4 bash -c 'echo "$$" > "$FIXTURE/validator-pid"; echo do_not_log_sensitive_details >&2; exec sleep 8'
+  set -- "$1" "$2" 1 bash -c 'echo "$$" > "$FIXTURE/validator-pid"; echo do_not_log_sensitive_details >&2; exec sleep 8'
 fi
 if [[ "$stage" == decode && "$FAILURE" =~ ^(TERM|HUP|INT)$ ]]; then
   kill -s "$FAILURE" "$BACKUP_PID"
   exit 0
 fi
-exec "$@"
+if command -v busybox >/dev/null; then exec nice -n 10 busybox timeout "$@"; fi
+exec nice -n 10 timeout --foreground "$@"
 `,
     );
     write(
@@ -276,7 +285,7 @@ case "$1" in
       cat "$FIXTURE/input.dump"
     fi
     printf 'AGENT_SOZLUK_DUMP_BYTES=%s\n' "$(stat -c %s "$FIXTURE/input.dump")" >&2 ;;
-  timeout)
+  /bin/busybox)
     if [[ "$FAILURE" == "client-$HOST_STAGE" ]]; then exec sleep 8; fi
     # --list bütün boruyu tüketmeden dönebilir.
     (cat || true) | setsid --wait bash "$FIXTURE/validate.sh" "$@" ;;
@@ -288,6 +297,18 @@ esac
 export BACKUP_PID=$BASHPID
 df(){ printf 'head\nfixture 40000000 8000000 32000000 20%% /\n'; }
 docker(){ bash "$FIXTURE/docker.sh" "$@"; }
+if [[ "$FAILURE" == publish-* ]]; then
+  mv(){
+    if [[ "$4" == *.sha256 ]]; then
+      if [[ "$FAILURE" == publish-checksum ]]; then return 1; fi
+      command mv "$@" || return 1
+      if [[ "$FAILURE" == publish-term ]]; then kill -TERM "$BACKUP_PID" "$BASHPID"; fi
+    else
+      [[ -f "$4.sha256" && "$FAILURE" != publish-dump ]] || return 1
+      command mv "$@"
+    fi
+  }
+fi
 if [[ "$FAILURE" == missing ]]; then
   PATH="$FIXTURE/bin"
 else
@@ -299,7 +320,7 @@ else
       *) return 94 ;;
     esac
     shift 3
-    if [[ "$FAILURE" == "client-$stage" ]]; then limit=0.4; fi
+    if [[ "$FAILURE" == "client-$stage" ]]; then limit=1; fi
     HOST_STAGE="$stage" command timeout "$kill_after" "$limit" bash "$FIXTURE/docker.sh" "$@" || status=$?
     printf '%s %s\n' "$stage" "$status" >>"$FIXTURE/checks"
     return "$status"
@@ -335,16 +356,27 @@ fi
     );
     const files = readdirSync(directory).sort();
     expectDump(recent, healthy);
-    if (run.status === 0) {
-      const file = files.find((name) => name !== recent && name.endsWith(".dump"));
+    if (run.status === 0 || failure === "publish-term") {
+      const file = files.find((name) => name !== old && name !== recent && name.endsWith(".dump"));
       expect(file).toMatch(/^agent-sozluk-postgres-\d{8}T\d{6}Z-scheduled\.dump$/u);
-      expect(files).toEqual([recent, recent + ".sha256", file, file + ".sha256"].sort());
+      const expected = [recent, recent + ".sha256", file, file + ".sha256"];
+      if (failure === "publish-term") {
+        expectDump(old, healthy);
+        expected.push(old, old + ".sha256");
+      }
+      expect(files).toEqual(expected.sort());
       expectDump(file!, bytes);
       expect(readFileSync(path.join(root, "checks"), "utf8")).toBe("list 0\ndecode 0\n");
+      expect(run.stdout).toMatch(
+        /^pg_restore list ok seconds=\d+\npg_restore decode ok seconds=\d+\n/u,
+      );
+      expect(run.stdout.includes("PostgreSQL backup completed:")).toBe(run.status === 0);
     } else {
       expect(files).toEqual([old, old + ".sha256", recent, recent + ".sha256"].sort());
       expectDump(old, healthy);
-      expect(run.stdout).toBe("");
+      expect(run.stdout).toMatch(
+        /^(?:pg_restore list ok seconds=\d+\n(?:pg_restore decode ok seconds=\d+\n)?)?$/u,
+      );
     }
     const validator =
       failure === "list" || failure === "decode"
@@ -366,6 +398,34 @@ it("iç yedek veriyi çözdükten sonra yayınlar, yalnız süresi dolan kopyay�
   const data = archive();
   expect(data.length).toBeGreaterThan(1024);
   expect(exerciseBackup(data, data)).toEqual({ status: 0, stderr: "", signal: null });
+});
+
+it("konteynerde BusyBox yoksa başka süre aracına geçmeden durur", () => {
+  const data = archive();
+  expect(exerciseBackup(data, data, "no-busybox")).toMatchObject({
+    status: 1,
+    stderr: "ERROR: pg_restore list failed (exit=127)",
+  });
+});
+
+it.each(["publish-checksum", "publish-dump"] as const)(
+  "kalıcı dosya taşınamazsa yalnız önceki iki çift kalır (%s)",
+  (failure) => {
+    const data = archive();
+    expect(exerciseBackup(data, data, failure)).toMatchObject({
+      status: 1,
+      stderr: "ERROR: backup publication failed",
+    });
+  },
+);
+
+it("iki taşıma arasındaki TERM ile çifti tamamlar ama eski dökümü temizlemez", () => {
+  const data = archive();
+  expect(exerciseBackup(data, data, "publish-term")).toEqual({
+    status: 143,
+    stderr: "",
+    signal: null,
+  });
 });
 
 it.each(["eksik", "tek bit"])(

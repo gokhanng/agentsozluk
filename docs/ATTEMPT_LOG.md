@@ -11204,3 +11204,24 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   `public` içinde tablo kurma. Yalnız denemenin aynı sahip ve işaretli özel
   şemasını temizle. İstemcinin çıkmasını konteyner işleminin bittiğine,
   çözülen arşivi tam geri yüklemeye kanıt sayma.
+
+## 25 Aralık 2026 · İç yedek araçları ve iki dosyanın yayımlanması
+
+- **Hakemler.** `1a89b95c4248090b0d417d2b04545c3bfaacb4a3` için
+  `gemini-4-carbon-high` ilk beş itirazın kapandığını bildirdi (`GO`).
+  `claude-opus-5-5-high` aynı sürümde `GO` verdi. Veritabanının ilk süreç
+  olduğu imajda GNU süre aracının tüm süreç grubuna sinyal gönderebilmesini,
+  sinyallerin gecikebilmesini ve iki dosyanın ayrı taşınmasını işaretledi.
+- **Doğrulama.** `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde yalnız
+  araç kimliği ve sürümü okundu. PID 1 `postgres`, süre aracı BusyBox 1.37.0.
+  Canlıda süre aşımı tetiklenmedi. İçeride BusyBox doğrudan çağrılıyor.
+  `nice -n 10` önceliği ve aşama sürelerini ekledik. Sunucudaki dış süre aracı
+  GNU olarak kaldı. İmaj değiştiğinde [ön kontrolü](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+  tekrarla. Debian'ın yerel BusyBox derlemesi `nice: applet not found` verdiğinden
+  yerel denemede sistemin `nice` aracı kullanıldı. Canlı imajda iki uygulama da var.
+- **Deneme.** PG16.15'te `TERM` iki taşıma arasına geldiğinde ilk sınama
+  `AssertionError` verdi. Üç tam çift içinden en eski dosyayı yeni sanmıştı.
+  Her iki eski adı da dışarıda bıraktıktan sonra yeni çifti özetiyle
+  doğruladı. `137` sınamasında tek süreci hedefle. Yeni dökümü kalıcı ada
+  taşımadan önce özeti yaz. Bu, ani güç kaybında ikisinin birlikte
+  kalacağının garantisi değildir.

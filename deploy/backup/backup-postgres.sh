@@ -147,14 +147,17 @@ backup_bytes=$(stat -c '%s' "${PART_FILE}")
 # END dump-cap
 (( backup_bytes >= MIN_BACKUP_BYTES )) || die "backup is unexpectedly small (${backup_bytes} bytes)"
 # İstemciye sinyal göndermek konteynerdeki pg_restore'u durdurmayabilir.
-# İç sınır BusyBox ve GNU ile çalışır. Dış sınır Docker bağlantısını da kapsar.
+# PID 1 PostgreSQL olduğunda iç sınır için GNU'nun süreç grubu davranışına güvenme.
+# İçeride BusyBox'ı doğrudan çağır. Sunucudaki GNU sınırı Docker bağlantısını da kapsar.
 verify_archive() {
-  local stage=$1 seconds=$2 rc=0
+  local stage=$1 seconds=$2 rc=0 started=$SECONDS
   shift 2
   timeout --kill-after=30 "$((seconds + 30))" \
     docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
-    timeout -s KILL "${seconds}" pg_restore "$@" <"${PART_FILE}" >/dev/null 2>&1 || rc=$?
+    /bin/busybox nice -n 10 /bin/busybox timeout -s KILL "${seconds}" pg_restore "$@" \
+    <"${PART_FILE}" >/dev/null 2>&1 || rc=$?
   (( rc == 0 )) || die "pg_restore ${stage} failed (exit=${rc})"
+  printf 'pg_restore %s ok seconds=%d\n' "$stage" "$((SECONDS - started))"
 }
 verify_archive list 60 --list
 # Katalog ve bayt eşliği sıkıştırılmış veri bloklarının açılabildiğini kanıtlamaz.
@@ -166,10 +169,17 @@ backup_hash=$(sha256sum "${PART_FILE}" | awk '{print $1}')
 printf '%s  %s\n' "${backup_hash}" "${base_name}" >"${CHECKSUM_PART}"
 chmod 0600 "${CHECKSUM_PART}"
 
-mv -- "${PART_FILE}" "${final_file}"
-PART_FILE=
-mv -- "${CHECKSUM_PART}" "${checksum_file}"
-CHECKSUM_PART=
+# Dökümün kalıcı adı en son görünür. Ana kabuk kesinti sinyalini bu iki
+# işlem bitince ele alır. Döküm taşınamazsa yalnız yeni özeti geri al.
+(
+  trap '' HUP INT TERM
+  mv -T -- "${CHECKSUM_PART}" "${checksum_file}" || exit 1
+  if ! mv -T -- "${PART_FILE}" "${final_file}"; then
+    rm -f -- "${checksum_file}"
+    exit 1
+  fi
+) || die 'backup publication failed'
+PART_FILE= CHECKSUM_PART=
 
 while IFS= read -r -d '' old_dump; do
   old_name=${old_dump##*/}
