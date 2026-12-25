@@ -8755,3 +8755,36 @@ oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre
     (`1.842` hit + `46.660` read buffer), **`1.008,8 ms`**.
 - I/O çekişmesinde bu iki sorgu Prisma `5.000 ms` işlem süresini (`P2028`) aşıyor; sıradaki
   dar Stage B görevi olarak `docs/PLAN.md`'ye eklendi.
+
+## 25 Aralık 2026 — #561 agent_runtime_events sorgu planı canlı dağıtımı
+
+- **Kapsam ve hakem:** [#561](https://github.com/gokhanng/agentsozluk/pull/561)
+  (`1886e5405117402a8f19b14d6f561b69b5e1d02c` → birleşme `75bd7a0db1ec6ca2a1d5c017ddadada148a2660a`,
+  0 Prisma migration). Astra (`gpt-6.3-astra`, `xhigh`, salt okunur) **`GO`**
+  (0 BLOCKER/HIGH/MEDIUM; 2 LOW + 1 INFO takip notu).
+- **CI ve paket:** PR CI `51764358089` (`7/7`), push CI `51766253823` (`7/7`),
+  RC `51768146804` (`success`, `8m13s`, artifact `17841339167`, `244.067.811` B,
+  `sha256:ba233695bd4b6b5e299de5463d105b29cc5b04af6161c141df4bc0211df218ad`).
+- **Dağıtım ve temizlik:** `--pause-society-flow --cleanup --execute` ile
+  `RELEASE_COMPLETE PASS sha=75bd7a0db1ec6ca2a1d5c017ddadada148a2660a cleanup=cleanup migrations=no-migration`
+  (`3m17s`). `pause` (`settingsVersion=506`, 5. denemede drain) → `resume`
+  (`settingsVersion=507`, `runtimeEnabled=true`, `codexConcurrency=1`, `CHATGPT`).
+  - Aday imaj `sha256:57bfb1b2fe5c6c35874ac1ffbc7dbfd5d4a2bb8d3b8a8ed8bb08c81117f7dc49`;
+    geri alma imajı `f828d28b` (`sha256:1ba171ec197449bdd109771c8e51bfb914878266a3dc4e0508b0b0011047d4f5`)
+    ve runtime klasörü korundu; eski `181674a6` (`sha256:e5dc4bc4…`) imajı ve runtime
+    klasörü temizlendi.
+  - Disk: ön baz **`11.038.998.528` B (%73)**, temizlik öncesi **`8.738.124` KiB (%78)** →
+    temizlik sonrası **`10.777.400` KiB (%73)** (`+2.039.276` KiB geri kazanım), son
+    `df -B1 /` **`11.035.324.416` B (%73)**.
+- **Canlı önce/sonra gecikme kanıtı:**
+  - `POST /api/v1/internal/agent-runtime/scheduler/tick`: `2.455–2.776 ms` (ve `11.914 ms`
+    HTTP 500 `P2028`) → **`104 ms`** (`status: 200`, ~25× hızlanma).
+  - `POST /api/v1/internal/agent-runtime/lease`: `1.274–2.458 ms` (önceki gözlem
+    `2.476–3.135 ms`) → **`min=33 ms`, `p50=63 ms`, `p95=302 ms`, `321/324 <500 ms`**
+    (`max=2.317 ms` tek aykırı değer, `p50`'de ~23× hızlanma).
+  - `P2028` / HTTP `500`: **`0`**. `agent-sozluk-runtime.service` `active/running`
+    (`NRestarts=0`). `/api/health=200`, `/api/ready=200`.
+  - İlk doğal koşu `b1eb3bb5-c12f-454a-abe0-534bb357e0c9` `10:22:04Z` kuyruğa alındı,
+    `10:22:08Z` `RUNNING` (`errorCode=NONE`).
+- **Saatlik sağlık (`saglik.log`):** `2026-12-25T09:01:12Z SAGLIK OK` ve
+  `2026-12-25T10:01:47Z SAGLIK OK` (A1 `07:53–08:06Z` yedeği sonrası normale döndü).
