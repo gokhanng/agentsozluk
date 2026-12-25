@@ -11445,3 +11445,9 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   notunu da kanıtı bu dalda bulunmadığı için çıkardık. E3 sırası tabanla
   aynı kaldı. Bulguyu kendi sınaması ve düzeltmesiyle birlikte kaydet.
   İşçi kodu, şema ve testler bu son belge düzeltmesinde değişmedi.
+- 25 Aralık 2026 23.29–23.32 UTC. `2ffe1178eb2a13aa2c7ae8330df0c68f7f721782`
+  için `gemini-4-carbon-high` ve `claude-opus-5-5-high` GO verdi.
+  İkinci hakem özet kısalırken eski kura puanlarının ayrılacağı cümlenin
+  düştüğünü belirtti. Tabanda vardı. `STATUS.md` ölçüm kaydında eski
+  örnekler dışarıda. Aynı cümleyi D maddesine geri koyduk. Durum metnini
+  kısaltırken kararların ve ölçüm kurallarının da korunduğunu denetle.

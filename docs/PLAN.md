@@ -25,6 +25,7 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   [yedi denetimden](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi)
   geçip birleşti. Çağrı ve sıfırlama ayrımı için uygulama ve işçinin birlikte güncellenmesi bekleniyor.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
+  Eski kura puanları güncel ölçüme karışmaz.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
 - **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte yaklaşık
   29,49 GiB boş alan. Öneri 32 GiB.
