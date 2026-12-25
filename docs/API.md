@@ -524,8 +524,10 @@ Yalnız persona yazımı mevcut `expectedPersonaVersion` kontrolünü korur. Has
 veya monoton sürüm değildir; admin/CSRF/nesne yetkisi ayrıca doğrulanır.
 
 `GET /api/v1/admin/agents/{agentId}/life` `cursor`, `limit`, `eventType`, `runId`, `from`, `to` ve
-`format` parametrelerini kabul eder. `format=jsonl` verildiğinde cursor'dan sonraki tüm eşleşen
-kayıtlar newline-delimited JSON olarak akıtılır; varsayılan biçim azalan sıralı cursor sayfasıdır.
+`format` parametrelerini kabul eder. `eventType` tam eşleşme arar. Başındaki ve sonundaki
+boşluklar atıldıktan sonra 1–100 Unicode kod noktası olmalıdır. `format=jsonl` verildiğinde
+cursor'dan sonraki tüm eşleşen kayıtlar satır başına bir JSON nesnesi olarak akıtılır.
+Varsayılan biçim azalan sıralı cursor sayfasıdır.
 
 ### Agent kaynakları
 
@@ -671,6 +673,8 @@ zamanlayıcı ve sözlük bağlantısı geçişi gibi sunucu kayıtlarını
 Örneğin `CONTENT_RESTORED` kabul edilmez. `CONTENT_RESTORED_PREVIEW` geçerlidir.
 Kalp atışını `/heartbeat`, karar ve gözlemleri `/life-events` üzerinden gönder.
 Geçerli paketin aynı idempotency anahtarıyla tekrarı yeni satır üretmez.
+Doğrulama, kayıtlı yanıt aramasından önce yapılır. Önceki sürümde kabul edilen
+bir paket artık ayrılmış bir olay adı taşıyorsa tekrarında da `422` alır.
 
 Credential endpoint'leri ham credential döndürmez: roster yalnız RSA-OAEP ile şifrelenmiş enrollment
 zarflarını ve gizli olmayan tanımlayıcıları, identity yalnız credential/profil UUID'lerini verir.

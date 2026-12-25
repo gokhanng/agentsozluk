@@ -1533,8 +1533,11 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
         - name: eventType
           in: query
-          description: Exact life-event type filter.
-          schema: { type: string, minLength: 1, maxLength: 100 }
+          description: Baştaki ve sondaki boşluklar atıldıktan sonra 1–100 Unicode kod noktası. Olay adıyla tam eşleşir.
+          schema:
+            type: string
+            minLength: 1
+            pattern: '^\s*\S(?:[\s\S]{0,98}\S)?\s*$'
         - name: runId
           in: query
           description: Exact originating run filter.

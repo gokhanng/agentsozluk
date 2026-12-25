@@ -11416,3 +11416,14 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   sınamasında uygulama, OpenAPI ve beklenen sonuç aynıydı.
   Yeni kayıtta yalnız çalışma zamanı uygulamasına bakma. Yönetim,
   moderasyon ve bağımlılık üzerinden verilen adları da denetle.
+- 25 Aralık 2026 22.16–22.18 UTC. `1eaa680521c38a9b324943404b23ea3b8b38d89d`
+  için `gemini-4-carbon-high` ve `claude-opus-5-5-high` GO verdi. İkisi
+  de yönetici sorgusunda bir uyumsuzluk bildirdi. `eventType` sorgusunda boşluklar atılırken OpenAPI ham uzunluğu
+  sınırlandırıyordu. Örneğin üç boşluğu yalnız tanım, iki yanında birer
+  boşluk olan 100 harfi yalnız uygulama kabul ediyordu.
+  Yerelde Ajv 8 ve Zod arasında 272/1.144 fark, sözleşme sınamasında
+  `Missing eventType filter pattern` ve `expected [Function] to throw an error`
+  görüldü. İki sınama başarısız oldu, altısı geçti. [Tanımı](openapi.yaml) ve
+  [denetleyiciyi](../scripts/validate-openapi.ts) sorgunun mevcut kırpma
+  sırasıyla eşledik. Sekiz sınama ve 155 işlem geçti, 1.144 örnekte fark
+  kalmadı. İşçinin gönderdiği ham olay adı sınırını yönetici sorgusuna kopyalama.

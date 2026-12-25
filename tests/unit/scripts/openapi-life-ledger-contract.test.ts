@@ -1,6 +1,7 @@
 import path from "node:path";
 import SwaggerParser from "@apidevtools/swagger-parser";
 import { beforeAll, describe, expect, it } from "vitest";
+import { agentLifeQuerySchema } from "@/modules/agents/validation/life-schemas";
 import {
   assertAgentLifeLedgerContracts,
   type OpenApiDocument,
@@ -11,6 +12,15 @@ let sourceDocument: OpenApiDocument;
 
 function cloneDocument(): OpenApiDocument {
   return structuredClone(sourceDocument);
+}
+
+function eventTypeFilter(document: OpenApiDocument) {
+  const parameter = document.paths?.["/api/v1/admin/agents/{agentId}/life"]?.get?.parameters?.find(
+    (item) => "name" in item && item.name === "eventType" && item.in === "query",
+  );
+  if (!parameter || !("schema" in parameter) || !parameter.schema)
+    throw new Error("Missing eventType filter");
+  return parameter.schema;
 }
 
 function componentSchema(document: OpenApiDocument, name: string): OpenApiSchema {
@@ -32,6 +42,35 @@ beforeAll(async () => {
 });
 
 describe("OpenAPI agent life-ledger contracts", () => {
+  it("yönetici olay filtresi kırpılmış 1–100 kod noktasını kabul eder", () => {
+    const schema = eventTypeFilter(sourceDocument);
+    if (!schema.pattern) throw new Error("Missing eventType filter pattern");
+    const accepts = new RegExp(schema.pattern, "u");
+    for (const [eventType, valid] of [
+      ["", false],
+      [" \r\n\t\u00a0", false],
+      [" \ta\n", true],
+      ["  run.completed  ", true],
+      ["\n" + "🌳".repeat(100) + " ", true],
+      ["🌳".repeat(101), false],
+      ["x" + " ".repeat(98) + "y", true],
+      ["x" + "\n".repeat(99) + "y", false],
+    ] as const) {
+      expect(accepts.test(eventType)).toBe(valid);
+      expect(agentLifeQuerySchema.safeParse({ eventType }).success).toBe(valid);
+    }
+  });
+
+  it("kırpma öncesi uzunluk sınırının geri gelmesini ve desenin kaybolmasını yakalar", () => {
+    const drifted = cloneDocument();
+    const schema = eventTypeFilter(drifted);
+    schema.maxLength = 100;
+    expect(() => assertAgentLifeLedgerContracts(drifted)).toThrow(/Agent life eventType/u);
+    delete schema.maxLength;
+    delete schema.pattern;
+    expect(() => assertAgentLifeLedgerContracts(drifted)).toThrow(/Agent life eventType/u);
+  });
+
   it("accepts the checked-in cursor, export and strict runtime batch contracts", () => {
     expect(() => assertAgentLifeLedgerContracts(sourceDocument)).not.toThrow();
   });

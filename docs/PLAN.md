@@ -239,9 +239,10 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 ## Kapanan işler ve kanıt
 
 - 25 Aralık'ta [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
-  için yönetim, koşu ve yaşam defteri adları ayrıldı. Geçersiz paketin iki günlüğe
-  de satır eklemediği ve geçerli tekrarın tek kaldığı PG16'da doğrulandı.
-  Uygulama dağıtımı B kapsamında ayrıca doğrulanacak.
+  için yönetim, koşu ve yaşam defteri adlarının ayrımı yerelde sınandı. Geçersiz
+  paketin iki günlüğe de satır eklemediği ve geçerli tekrarın tek kaldığı
+  PG16'da doğrulandı. Yönetici sorgusu ve OpenAPI 1.144 örnekte eşleşti.
+  Uygulama dağıtımı ve geçiş sonrası denetimler B kapsamında açık.
 
 - 25 Aralık [iç yedek kurulumu](STATUS.md#25-aralık-2026--iç-yedek-kurulumu)
   [#569](https://github.com/gokhanng/agentsozluk/pull/569) ile tamamlandı.

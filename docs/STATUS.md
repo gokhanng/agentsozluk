@@ -9439,3 +9439,8 @@ hâlâ karışabiliyordu.
   Ek altı karma paketin tamamı önce iki günlüğe de yazılırken düzeltmeyle
   `422` verdi. Benzer adları taşıyan işçi adımları kabul edildi. Olay adının
   [uzunluğu](API.md) yazılırken ve okunurken Unicode kod noktasıyla sayıldı.
+- **Yönetici filtresi.** Carbon ve Opus'un notları üzerine [yaşam defteri sorgusunda](API.md)
+  `eventType` değerini 1.144 örnekte uygulama ve OpenAPI ile karşılaştırdık.
+  Yalnız uygulama 98, yalnız tanım 174 örneği kabul etti. Kırpma sonrasında
+  1–100 kod noktası arayan tanımla fark kalmadı. Uygulamanın sorgu
+  davranışı değişmedi.
