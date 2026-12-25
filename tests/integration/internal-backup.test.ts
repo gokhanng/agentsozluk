@@ -196,6 +196,7 @@ type Failure =
   | "publish-dump"
   | "publish-term"
   | "no-busybox"
+  | "host-no-timeout"
   | "transfer"
   | "missing"
   | "HUP"
@@ -225,6 +226,13 @@ function exerciseBackup(bytes: Buffer, healthy: Buffer, failure: Failure = "none
     write("app/.env", "");
     write("runtime/compose.production.yaml", "");
     write("input.dump", bytes);
+    if (failure === "host-no-timeout") {
+      writeFileSync(
+        path.join(root, "bin/busybox"),
+        '#!/bin/sh\nif [ "$1" = timeout ]; then echo missing >> "$FIXTURE/probe"; fi\nexit 127\n',
+        { mode: 0o700 },
+      );
+    }
     for (const [name, hours] of [
       [old, 48],
       [recent, 1],
@@ -262,7 +270,9 @@ if [[ "$stage" == decode && "$FAILURE" =~ ^(TERM|HUP|INT)$ ]]; then
   kill -s "$FAILURE" "$BACKUP_PID"
   exit 0
 fi
-if command -v busybox >/dev/null; then exec nice -n 10 busybox timeout "$@"; fi
+if busybox timeout -s KILL 1 true </dev/null >/dev/null 2>&1; then
+  exec nice -n 10 busybox timeout "$@"
+fi
 exec nice -n 10 timeout --foreground "$@"
 `,
     );
@@ -344,7 +354,10 @@ fi
         cwd: root,
         env: {
           NODE_ENV: "test",
-          PATH: process.env.PATH,
+          PATH:
+            failure === "host-no-timeout"
+              ? path.join(root, "bin") + path.delimiter + process.env.PATH
+              : process.env.PATH,
           FIXTURE: root,
           FAILURE: failure,
           LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
@@ -355,6 +368,9 @@ fi
       },
     );
     const files = readdirSync(directory).sort();
+    if (failure === "host-no-timeout") {
+      expect(readFileSync(path.join(root, "probe"), "utf8")).toContain("missing");
+    }
     expectDump(recent, healthy);
     if (run.status === 0 || failure === "publish-term") {
       const file = files.find((name) => name !== old && name !== recent && name.endsWith(".dump"));
@@ -398,6 +414,15 @@ it("iç yedek veriyi çözdükten sonra yayınlar, yalnız süresi dolan kopyay�
   const data = archive();
   expect(data.length).toBeGreaterThan(1024);
   expect(exerciseBackup(data, data)).toEqual({ status: 0, stderr: "", signal: null });
+});
+
+it("yalnız test makinesinde BusyBox süre komutu eksikse GNU ile benzetimi tamamlar", () => {
+  const data = archive();
+  expect(exerciseBackup(data, data, "host-no-timeout")).toEqual({
+    status: 0,
+    stderr: "",
+    signal: null,
+  });
 });
 
 it("konteynerde BusyBox yoksa başka süre aracına geçmeden durur", () => {

@@ -11225,3 +11225,15 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   doğruladı. `137` sınamasında tek süreci hedefle. Yeni dökümü kalıcı ada
   taşımadan önce özeti yaz. Bu, ani güç kaybında ikisinin birlikte
   kalacağının garantisi değildir.
+
+## 25 Aralık 2026 · Test makinesindeki BusyBox alt komutu
+
+- **Bulgu.** `gemini-4-carbon-high` `0164fb28cfc667e241d677ba32d3239eff7e6e0d`
+  üzerinde yalnız test düzeneğine `NO-GO` verdi. Yerel denemede `busybox` dosyası
+  bulunup `timeout` komutu eksik olduğunda ad kontrolü geçiyor, benzetim
+  `ERROR: pg_restore list failed (exit=127)` veriyordu. CI imajının gerçekten
+  bu durumda olduğu varsayılmadı.
+- **Çözüm.** Sadece test makinesinde `busybox timeout -s KILL 1 true` denemesi
+  başarısız olursa GNU `timeout --foreground` kullanılır. Deneme arşiv borusunu
+  okumaz. Konteynerde eksik araç halen `127` ile durur. İkili dosyanın varlığını
+  istenen alt komutun varlığına kanıt sayma.

@@ -9151,10 +9151,11 @@ göre `src` Opus 5.5'in, `scripts` son Carbon incelemesindeki hâliyle aynı.
 PR koşusu `51820871927` ve birleşme sonrası `51823315535` yedişer kontrolden geçti.
 
 **İç yedek.** Aynı tabanda Node 22.23.1, PG16.15 ve istemci 16.14 ile
-[18 yerel test](../tests/integration/internal-backup.test.ts) geçti. Ayrı şemada
+[19 yerel test](../tests/integration/internal-backup.test.ts) geçti. Ayrı şemada
 10.000 yapay satır kullanıldı. Gerçek `pg_dump`, `pg_restore` ve GNU `timeout`
-çalıştı. İç sınır önce GNU `--foreground`, sonra üç kez Debian BusyBox 1.37.0 ile
-sınandı. Docker bağlantısı ve disk ölçümü yerel olarak taklit edildi. Girdi bir
+çalıştı. İç sınır GNU `--foreground` ve Debian BusyBox 1.37.0 ile sınandı.
+Yalnız deneme makinesinde BusyBox `timeout` desteği eksik olduğunda GNU ile
+benzetim tamamlandı. Docker bağlantısı ve disk ölçümü yerel olarak taklit edildi. Girdi bir
 borudan okundu. Eski betik son dörtte biri eksik arşivi kabul etti.
 
 | Deneme                                                                    | Ölçülen sonuç                                                                                                            |
