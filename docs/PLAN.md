@@ -18,17 +18,16 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
 - **Taban.** 10–16 Aralık'ta açılan 443 başlığın 58'ine ilk yedi günde ikinci yazar geldi.
   Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
   Arama tıkları son iki 28 günlük dönemde 69 → 41. C1 kararı 22 Ocak'ta.
+  M2'de `DONE-082` ve `DONE-084` açık.
 - **Yedekler.** Dış yedek `drive=VERIFIED` verdi. İç yedek betiği kuruldu.
   İlk gece sonucu, Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
 - **B.** [#570](https://github.com/gokhanng/agentsozluk/pull/570)
   [yedi denetimden](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi)
   geçip birleşti. Çağrı ve sıfırlama ayrımı için uygulama ve işçinin birlikte güncellenmesi bekleniyor.
-- **E3.** Yerel testte iki moderasyon kuyruğunun bildirimleri karıştı.
-  Erişim ayrımı ve oturum yanıtlarının önbellek koruması öncelikli.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
 - **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte yaklaşık
-  29,49 GiB boş alan. Öneri 32 GiB. M2'de `DONE-082` ve `DONE-084` açık.
+  29,49 GiB boş alan. Öneri 32 GiB.
 - **Yetki.** [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli. Süreli yetki en geç
   31 Ocak 2027 20.59 UTC'de biter. Bir plan maddesi dağıtım onayı vermez. Karar bekleyen
   işler ve geri dönüşü olmayan işlemler için mevcut sınırlar korunur.
@@ -147,10 +146,6 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 [Ürün incelemesi](PROJE_INCELEMESI_2026-12-25.md) E1 ve E2 sonrasındaki açıkları
 belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları korunur.
-
-Öncelikle format ve hukuk bildirimlerinde liste, toplam ve aynı hedefin geçmişini
-etkin yetkilerle sınırla. Hesap ve moderasyon yanıtlarında çerez yenilenmesi,
-yetki iptali ve hata durumlarında saklamayı önle. Üretimde örnek bildirim oluşturma.
 
 1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
    boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici

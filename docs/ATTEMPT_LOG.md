@@ -11437,3 +11437,11 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   Plan değiştiğinde `tests/unit/docs` dizinini de çalıştır.
   Yeni gövde 26 satır. Üç dosyada dokuz belge sınaması ve tek dosya
   biçim kontrolü geçti.
+- 25 Aralık 2026 23.11–23.15 UTC. `532c66f3ec08fbb34b14a5102feee590abdf36ae`
+  için `gemini-4-carbon-high` GO verdi. `claude-opus-5-5-high` iki
+  belge bulgusu nedeniyle NO-GO verdi. Planı kısaltırken açık M2 işlerini
+  Gökhan'ın kararını bekleyen maddelerin altına taşımıştık. Bunları
+  yeniden haftalık tabana aldık. Ayrı bir yerel incelemenin öncelik
+  notunu da kanıtı bu dalda bulunmadığı için çıkardık. E3 sırası tabanla
+  aynı kaldı. Bulguyu kendi sınaması ve düzeltmesiyle birlikte kaydet.
+  İşçi kodu, şema ve testler bu son belge düzeltmesinde değişmedi.
