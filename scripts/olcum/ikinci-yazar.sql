@@ -35,7 +35,9 @@ WITH week AS (
          CASE WHEN action = 'entry.created' THEN metadata->>'topicId' ELSE "entityId"::text END AS tid
   FROM audit_logs CROSS JOIN week w
   WHERE action IN ('entry.created','topic.created')
-    AND "createdAt" >= w.start_day - 7 AND "createdAt" < w.end_day + 1
+    -- Denetim zamanı işlem başıdır. Kilitten sonra yazılan başlık gece yarısını
+    -- geçebilir. İki yandaki pay yalnız günlük içindir, aşağıdaki 168 saat değişmez.
+    AND "createdAt" >= w.start_day - 8 AND "createdAt" < w.end_day + 1
 ), cohort AS MATERIALIZED (
   -- Birleşme veya tekil taşıma, iki bağımsız açılışı ikinci katkıya çevirmesin.
   SELECT v.*, a.provenance->>'evidenceType' AS evidence,

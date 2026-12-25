@@ -11097,3 +11097,25 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   özel adayda 2/2 geçti. Kesin sırayı doğrulamadan süreye bakıp karar verme.
   [Sonuç](STATUS.md#25-aralık-2026--ajan-yayını-ve-yönetici-kilidi) bu paketin canlı
   davranışını değiştirmiyor.
+
+### 25 Aralık 2026 · D ölçümünde UTC sınırı ve bağımsız kontrol
+
+- **İnceleme.** `3aaa77bf47437fa9d4dce6815d03c967f8f4e85c` üzerinde
+  `gemini-4-carbon-high` önceki yedi bulgunun kapandığını doğruladı (`GO`).
+  Öncesinde yerel PG16.15 ve Node 22.23.1'de 11 dosyada 361/361, biçim, lint,
+  tip, M1 ve M2 geliştirme kontrolleri geçti. Nihai M2 kontrolünde
+  `DONE-082 must be PASS for final M2 verification; found BLOCKED.` bekleniyor.
+  `claude-fable-5-2` denemesi `Claude Code can't use your Claude subscription` ile
+  başlatılamadı. Bu deneme hakemlik sayılmadı.
+- **UTC sınırı.** Carbon'un düşük öncelikli ek gözlemi PG16'da yeniden üretildi.
+  `audit_logs.createdAt` işlem başındaki `now()` değeridir, başlık ve yazı zamanı
+  uygulamada kilit alındıktan sonra belirlenir. İki insan yazısı için
+  `unverifiedEntries=2`, `topics=0` görüldü. Günlük için alt sınıra bir gün pay
+  eklenince `unverifiedEntries=0`, `topics=1`, `withSecondWriter=1` oldu.
+  Gece yarısından hemen önce açılmış kontrol başlığı dışarıda kaldı. SQL 18/18 geçti.
+  Günlük sınırını yazı zamanıyla aynı kabul etme.
+- **Sağlayıcı serisi.** Aynı tabandaki `capacity.ts` ile yerel PG16 testinde
+  `consecutiveCodexFailures` beklentisi 5 iken 1 görüldü. Kesin boş çağrı dizilerini kayıt sınırından önce
+  eleyen yerel adayda aynı test geçti. Geriye dönük
+  [1.838 bitişteki kontrol](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
+  gerçek kiralama sayısını vermiyor. Pencere çakışmalarını bağımsız duruş sayma.

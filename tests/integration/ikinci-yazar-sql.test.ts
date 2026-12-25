@@ -87,6 +87,28 @@ function measure(fixtures: string) {
 }
 
 describe("D · ikinci yazarın katkısı için salt okunur gözlem", () => {
+  it("önceki gün başlayan işlemde ilk başlığı bulur, açılış penceresini genişletmez", () => {
+    const data = measure(`
+      INSERT INTO topics (id,"createdAt") VALUES
+        ('@topic','2024-12-10 00:00:00.050Z'),('@old','2024-12-09 23:59:59.950Z');
+      INSERT INTO entries VALUES
+        ('@first','@topic','@x','2024-12-10 00:00:00.050Z',1,'WEB'),
+        ('@next','@topic','@y','2024-12-10 00:00:00.150Z',2,'WEB'),
+        ('@early','@old','@x','2024-12-09 23:59:59.950Z',3,'WEB');
+      INSERT INTO audit_logs VALUES
+        ('topic.created','@topic','{"entryId":"@first"}','2024-12-09 23:59:59.950Z'),
+        ('entry.created','@next','{"topicId":"@topic"}','2024-12-09 23:59:59.990Z'),
+        ('topic.created','@old','{"entryId":"@early"}','2024-12-09 23:59:59.900Z');
+    `);
+    expect(data.previousWeek168h).toMatchObject({
+      visibleTopics: 1,
+      topics: 1,
+      unverifiedEntries: 0,
+      withSecondWriter: 1,
+      other: 1,
+    });
+  });
+
   it("ikinci sırayı değil ilk farklı yazarı bulur, tam 168. saati ve görünmeyenleri dışarıda tutar", () => {
     const data = measure(`
       INSERT INTO topics VALUES ('@one','2024-12-10','ACTIVE',null),('@two','2024-12-16','ACTIVE',null),

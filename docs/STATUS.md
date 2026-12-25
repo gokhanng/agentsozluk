@@ -9056,3 +9056,41 @@ beklediği doğrulandıktan sonra yönetici işlemi tamamlandı. Doğrudan `CREA
 boş başlığa çözülen `CREATE_TOPIC_WITH_ENTRY` işlemlerinin ikisi de `SUCCEEDED` oldu.
 Başlık kilidi altında kararı yeniden okuyan yerel adayda iki işlem de `TOPIC_WRITE_LOCKED`
 ile durdu. Yazı sayısı değişmedi, ajan içerik kaydı oluşmadı. Üretimde işlem yapılmadı.
+
+### 25 Aralık 2026 · Devre kesicinin çevrimdışı karşılaştırması
+
+Kaynak `c28201cf9e4052f8b6780cbf09d5eb6b98fe0708`, üretim
+`19360984016ad27bf59672459ac631e3b06a5f55`. 16.04 UTC'de salt okunur sorgular.
+17–23 Aralık UTC içinde biten bütün `SUCCEEDED`, `PARTIAL`, `FAILED` ve `TIMED_OUT`
+koşuları dahil. Sağlayıcı, tetikleyici ve koşu türü ayrımı yok. Önceki 24 saatteki 263
+kayıt pencereyi ve seriyi başlatmak için kullanıldı. Sekiz günde `breaker.reset` sıfır.
+Okunan ayarlar 15 dakika, %50'den fazla hata ve art arda en az beş sağlayıcı hatası.
+Hafta boyunca ayarların aynı kaldığı varsayılmadı. 25 Aralık'taki ayarlar sabit tutularak
+17–23 Aralık akışı yeniden hesaplandı.
+
+1.838 bitişte 18 terminal hata, 134 kısmi zaman aşımı, dokuz eksik sağlayıcı izi ve sıfır
+açıkça boş çağrı dizisi vardı. Bu payda yalnız doğal uyanışları başlangıç gününe göre
+sayan 1.294 koşudan farklı. [Hesap](../src/modules/agents/domain/circuit-breaker.ts)
+gerçek bitiş sırasından çıkarılan 97 farklı toplu girdiyle yerelde tekrar çalıştırıldı.
+Her bitişte o ana kadarki son 15 dakika, son beş kayıt ve eşit zamandaki kimlik
+sırası kullanıldı. Çakışan pencereler birden çok bitişte yer alabilir.
+
+| Kısmi zaman aşımının hesaba katıldığı yer | En uzun seri | Seri eşiği aşılan an | Yazmayı durdurma sinyali görülen an |
+| ----------------------------------------- | -----------: | -------------------: | ----------------------------------: |
+| Mevcut kural                              |            1 |                    0 |                                   0 |
+| Yalnız sağlayıcı serisi                   |            2 |                    0 |                                   0 |
+| Yalnız hata oranı                         |            1 |                    0 |                                  38 |
+| Her ikisi                                 |            2 |                    0 |                                  38 |
+
+Hata oranında `CODEX_TIMEOUT` ve `RUNTIME_TIMEOUT`, sağlayıcı serisinde yalnız
+`CODEX_TIMEOUT` eklenerek karşılaştırıldı. 38 sinyalin 17'sinde payda iki,
+21'inde üçtü. Bu noktalar gerçek kiralama anı veya bağımsız duruş sayısı değildir.
+Durdurma sonrası kuyruk, yarı açık deneme ve sonraki kararlar canlandırılmadı.
+Canlı eşik ve davranış değiştirilmedi.
+
+Yerel PostgreSQL 16.15'te beş gerçek sağlayıcı hatasının arasına dokuz çağrısız
+koşu yerleştirildi. `3aaa77bf47437fa9d4dce6815d03c967f8f4e85c` ile aynı
+`capacity.ts` kodu önce son beş kaydı alıp sonra boş çağrıları elediği için seri
+bir çıktı. Yalnız açıkça boş diziyi sınırdan önce eleyen yerel adayda seri beş.
+Sıfırlama, eksik iz, eşit bitiş saati ve sonraki başarılı çağrı sınandı.
+17–23 Aralık örneğinde boş dizi olmadığı için o haftadaki sayılara etkisi yok.

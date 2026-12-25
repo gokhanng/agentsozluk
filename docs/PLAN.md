@@ -84,8 +84,12 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   koşu tavanı) ayrı kararla ele alınır.
 - Haftalık raporda terminal hata, üst düzey zaman aşımı kodu, kesişim ve birleşimi
   birlikte oku. 17–23 Aralık'ta birleşim 150/1.294. Gate 10'un terminal ölçütü korunur.
-  Devre kesicinin `PARTIAL` zaman aşımlarında nasıl davranacağı gerçek eşiklerle
-  çevrimdışı sınanmadan otomatik durdurma koşulları değişmez.
+  [Çevrimdışı karşılaştırmada](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
+  kısmi zaman aşımlarını hata oranına eklemek iki veya üç koşuluk pencerelerde
+  38 durdurma sinyali verdi. Otomatik durdurma eşikleri ve hata tanımı korunur.
+- Sağlayıcı çağrısı yapılmadığı kesin olan boş dizileri son beş koşu sınırından
+  önce ele. Zaman sırası, sıfırlama, başarı ve eksik iz davranışını PostgreSQL ile
+  doğrula. Canlıya almadan önce en kötü tarama maliyetini ve planını kontrol et.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 

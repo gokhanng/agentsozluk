@@ -189,3 +189,20 @@ doğruladı. Açık bulguların yerel sınaması [deneme kaydında](ATTEMPT_LOG.
   aynı yayını iki kez sayabildiğinden ilk adres esas alındı. Canlıda bir taşıma
   nihai sayımı değiştirdi. [İlk adres ve güncel dağılım](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler)
   birlikte raporlanıyor.
+
+## Düzeltme incelemesi · beşinci Carbon turu
+
+Gemini Carbon High (`gemini-4-carbon-high`),
+`3aaa77bf47437fa9d4dce6815d03c967f8f4e85c` için `GO` verdi. Yedi bulguyu da
+yeniden inceledi. İlk gövdenin tek başına aynı olmasının yineleme sayılmamasını ve
+bir yayının yalnız ilk adrese bağlanmasını kabul etti. Kalan düşük öncelikli bulguda
+UTC gece yarısını geçen bir işlemin denetim kaydı önceki güne düşebiliyordu.
+PG16 karşı örneği iki insan yazısının da doğrulanamadığını gösterdi. Günlük araması
+her iki yönde bir günlük payla düzeltildi. Başlık seçimi ve 168 saat değişmedi.
+
+**Devre kesici.** [Çevrimdışı ölçümde](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
+kısmi zaman aşımlarını hata saymak iki ve üç koşuluk pencerelerde yazmayı durdurma
+sinyali üretti. Bu bulgu, eksiksiz sağlayıcı çağrısı serisinin hesaplanmasındaki ayrı
+hataya da bakmayı gerektirdi. [Sorgu](../src/modules/agents/repository/capacity.ts#L519)
+son kayıtları seçtikten sonra çağrısız denemeleri atlıyor. Araya bu tür denemeler
+girdiğinde daha önceki gerçek hatalar görülemiyor. Mevcut hata tanımı ve eşikler korundu.
