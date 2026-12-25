@@ -39,7 +39,10 @@ import { organicWriterPersonas } from "@/modules/agents/personas/organic-writer-
 import originalPersonaPack from "@/modules/agents/personas/original-personas.json";
 import { sha256 } from "@/lib/security/crypto";
 import { redactCreationCredential } from "@/modules/agents/domain/credential";
-import { circuitBreakerConfigSchema } from "@/modules/agents/domain/circuit-breaker";
+import {
+  circuitBreakerConfigSchema,
+  evaluateCircuitBreakers,
+} from "@/modules/agents/domain/circuit-breaker";
 import {
   createRuntimeCapabilityRecord,
   busyDurationSorgusu,
@@ -111,6 +114,148 @@ beforeEach(resetIntegrationDatabase);
 afterAll(closeIntegrationDatabase);
 
 describe("agent control plane with PostgreSQL", () => {
+  it("sağlayıcı serisine yalnız kesin boş çağrı dizilerini atladıktan sonra sınır koyar", async () => {
+    const admin = await createPrincipal();
+    const first = await createFirstAgent(admin.id);
+    const now = new Date("2026-12-17T12:00:00.000Z");
+    const at = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+    const add = (
+      seconds: number,
+      runStatus: "TIMED_OUT" | "FAILED" | "CANCELLED" | "PARTIAL" | "SUCCEEDED",
+      usageMetadata?: Prisma.InputJsonValue,
+      errorCode: string | null = "CODEX_TIMEOUT",
+      id = randomUUID() as string,
+      performanceMetrics?: Prisma.InputJsonValue,
+    ) =>
+      integrationDatabase.agentRun.create({
+        data: {
+          id,
+          agentProfileId: first.agent.profile.id,
+          personaVersionId: first.agent.personaVersion.id,
+          runType: "NORMAL_WAKE",
+          runStatus,
+          queuePriority: "SCHEDULED_CONTENT",
+          trigger: "PROVIDER_STREAK_TEST",
+          idempotencyKey: "streak-" + id,
+          timeoutSeconds: 600,
+          desiredEntryMin: 0,
+          desiredEntryMax: 0,
+          startedAt: at(seconds - 1),
+          finishedAt: at(seconds),
+          errorCode,
+          ...(usageMetadata === undefined ? {} : { usageMetadata }),
+          ...(performanceMetrics === undefined ? {} : { performanceMetrics }),
+        },
+      });
+    const config = circuitBreakerConfigSchema.parse({
+      errorRateWindowMinutes: 15,
+      errorRateThreshold: 0.5,
+      consecutiveCodexFailures: 5,
+      duplicateWindowSize: 50,
+      duplicateThreshold: 0.4,
+      duplicateCooldownMinutes: 60,
+      utilizationThreshold: 0.9,
+    });
+    const read = (when = now, limit = config.consecutiveCodexFailures) =>
+      inTransaction(integrationDatabase, (tx) =>
+        getRuntimeOperationalMetrics(tx, {
+          now: when,
+          concurrency: 1,
+          config: { ...config, consecutiveCodexFailures: limit },
+        }),
+      );
+    const called = {
+      codexIntervals: [
+        { startedAt: at(-15).toISOString(), finishedAt: at(-14).toISOString(), durationMs: 1000 },
+      ],
+    };
+    const none = { codexIntervals: [] };
+    // Dinamik sınırdan da uzun boş bir dizi ilk ve ortadaki hatayı dışarı itmemeli.
+    await add(-16, "SUCCEEDED", called, null);
+    await add(-15, "FAILED", called);
+    await add(-14, "TIMED_OUT");
+    await add(-13, "TIMED_OUT", { codexIntervals: null });
+    await add(-12, "FAILED", called);
+    for (let i = -11; i < -3; i++)
+      await add(i, i % 2 ? "SUCCEEDED" : "FAILED", none, "CONTROL_PLANE_CONTEXT_FAILED");
+    await add(-3, "TIMED_OUT", called);
+    await add(-2, "SUCCEEDED", none, null);
+    await add(-1, "CANCELLED", called, null);
+    await add(1, "SUCCEEDED", called, null);
+    const atLimit = await read();
+    expect(atLimit).toMatchObject({
+      consecutiveCodexFailures: 5,
+      terminalRunsInErrorWindow: 15,
+      failedRunsInErrorWindow: 9,
+    });
+    expect(evaluateCircuitBreakers(config, atLimit)).toMatchObject({
+      runtimePaused: true,
+      writeRunsPaused: true,
+      activeCriticalCodes: expect.arrayContaining(["CONSECUTIVE_CODEX_FAILURES"]),
+    });
+    expect((await read(now, 1)).consecutiveCodexFailures).toBe(1);
+    const wide = await read(now, 100);
+    expect(wide.consecutiveCodexFailures).toBe(5);
+    expect(
+      evaluateCircuitBreakers({ ...config, consecutiveCodexFailures: 100 }, wide).runtimePaused,
+    ).toBe(false);
+    expect((await read(at(1))).consecutiveCodexFailures).toBe(0);
+    // Reset anına eşit kayıt seriye alınmaz. Hata oranı penceresi aynı anı içerir.
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        eventType: "breaker.reset",
+        createdAt: at(-12),
+        occurredAt: at(-12),
+        safeMessage: "Sayaç sınırı yerel denetimi.",
+        metadata: {},
+      },
+    });
+    expect(await read()).toMatchObject({
+      consecutiveCodexFailures: 1,
+      terminalRunsInErrorWindow: 11,
+      failedRunsInErrorWindow: 6,
+    });
+    expect(evaluateCircuitBreakers(config, await read())).toMatchObject({
+      runtimePaused: false,
+      writeRunsPaused: true,
+      activeCriticalCodes: ["RUNTIME_ERROR_RATE"],
+    });
+    await add(2, "TIMED_OUT", { codexIntervals: "eski" });
+    await add(3, "PARTIAL", called);
+    expect((await read(at(2))).consecutiveCodexFailures).toBe(1);
+    expect((await read(at(3))).consecutiveCodexFailures).toBe(0);
+    await add(4, "TIMED_OUT", called, "CODEX_TIMEOUT", "00000000-0000-4000-8000-000000000003");
+    await add(4, "SUCCEEDED", called, null, "00000000-0000-4000-8000-000000000002");
+    expect((await read(at(4))).consecutiveCodexFailures).toBe(1);
+    await add(5, "FAILED", called, "CONTROL_PLANE_ACTION_EXECUTION_FAILED");
+    await add(6, "TIMED_OUT", none);
+    expect((await read(at(6))).consecutiveCodexFailures).toBe(0);
+    await add(7, "TIMED_OUT", [{ codexIntervals: [] }]);
+    expect((await read(at(7))).consecutiveCodexFailures).toBe(1);
+    // Aynı hata kodu eski izde belirsizdir. Yeni işçinin açık beyanı, çağrıyı
+    // izleyen hatayı veya bozuk bir alanı gizlemeden boş denemeyi dışarı alır.
+    const emptyReport = (
+      second: number,
+      metrics?: Prisma.InputJsonValue,
+      usage?: Prisma.InputJsonValue,
+    ) => add(second, "FAILED", usage, "CONTROL_PLANE_CONTEXT_FAILED", randomUUID(), metrics);
+    await add(8, "FAILED", called);
+    for (let i = 9; i <= 15; i++) await emptyReport(i, { providerInvoked: false });
+    expect((await read(at(15), 1)).consecutiveCodexFailures).toBe(1);
+    expect((await read(at(15))).consecutiveCodexFailures).toBe(2);
+    await emptyReport(16);
+    expect((await read(at(16))).consecutiveCodexFailures).toBe(0);
+    await add(17, "TIMED_OUT", called);
+    await emptyReport(18, { providerInvoked: "false" });
+    expect((await read(at(18))).consecutiveCodexFailures).toBe(0);
+    await add(19, "FAILED", called);
+    await emptyReport(20, { providerInvoked: false }, called);
+    expect((await read(at(20))).consecutiveCodexFailures).toBe(0);
+    await add(21, "TIMED_OUT", called);
+    await add(22, "SUCCEEDED", undefined, null, randomUUID(), { providerInvoked: false });
+    expect((await read(at(22))).consecutiveCodexFailures).toBe(0);
+  }, 30_000);
+
   it("projects allowlisted per-writer evolution reasons without narrative metadata", async () => {
     const admin = await createPrincipal();
     const created = await createFirstAgent(admin.id);

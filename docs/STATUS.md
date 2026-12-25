@@ -9204,3 +9204,171 @@ En büyük aralık 10,437 saniye. 18.36.39'da birim `Result=success` ve
 Önceki en büyük yerel döküm 3.070.942.057 B. Aynı 4.048.394.240 B rezerv ile
 başlangıç eşiğinin 808.091.950 B üzerindeydi. Bu değer gece yeniden ölçülür.
 09–17 UTC arası dokuz saatlik sağlık kaydı da `SAGLIK OK`.
+
+### 25 Aralık 2026 · Sağlayıcı hatalarının sırası
+
+- Yerel PostgreSQL 16.15'te beş gerçek veya izi belirsiz sağlayıcı hatası,
+  arada ve sonda kesin boş `codexIntervals` dizileri. Eski sıra, son beş kayıt
+  içinde tek hata buldu. Sağlayıcıya gidilmediği belli olan kayıtlar sınırdan
+  önce elendiğinde beş hata sayıldı. `CONSECUTIVE_CODEX_FAILURES` devreye girdi.
+- `1`, `5` ve `100` sınırları, aynı anda biten kayıtların kimlik sırası,
+  pencere sonrasındaki başarı, iptal ve sıfırlama zamanı ayrı sınandı.
+  `null`, eksik, biçimsiz ve dizi olmayan izler eski davranışını korudu.
+  Bağlam kurulurken düşen bir koşunun doğrulanmış çağrısız bildirimi seriyi kesmedi.
+  Sağlayıcıdan sonra düşen `CONTROL_PLANE_ACTION_EXECUTION_FAILED` seriyi kesti.
+- Bu yapay veride hata oranı penceresi 15 bitiş ve dokuz teknik hata,
+  sıfırlamadan sonra 11 bitiş ve altı teknik hata verdi. Sıfırlama anı
+  hata oranına dahil, ardışık hata serisinin dışındadır. `PARTIAL` ve
+  durdurma eşikleri değişmedi.
+
+**İşçi izi.** 25 Aralık 2026 19.03 UTC'de `19360984016ad27bf59672459ac631e3b06a5f55`
+üzerinde son 1.000 bitişin sekizinde çağrı dizisi yoktu. Açık boş dizi sıfır,
+`providerInvoked` alanı sıfır. Yedi `FAILED` kaydında
+`CONTROL_PLANE_HEARTBEAT_FAILED`, `durationMs=0`, `browseExperiment.attempted=false`
+ve sıfır eylem teklifi vardı. Yedisi de kaynak sonucu kaydetmişti. Dördünün
+bellek sayısı sıfırdan büyüktü, yedisinde de bellek sayısı kaynak okumasına
+eşitti. Bir `PARTIAL` kaydında `RUNTIME_TIMEOUT` var ve kullanım alanı yok.
+Bu işaretlerden yola çıkarak geçmişi yeniden sınıflandırmadık.
+
+[Kaynak okuması](../src/modules/agents/application/runtime.ts) ilk model
+çağrısından önce `SOURCE_READ` belleği üretebiliyor. İşçinin açık beyanı
+sunucu ölçümlerinden ayrı saklanıyor. Eylem teklifi veya kaynak okuması
+dışında kaydedilmiş bellek varsa sunucu bu beyanı kullanmıyor. İşçinin
+bildirdiği sıfır çağrı, sağlayıcıdan bağımsız alınmış bir kanıt değildir.
+
+**Doğrudan sınamalar.** İlk 11 sınamanın dokuzu eski kodda başarısız oldu.
+Yeni adayda 11'i de geçti. Bağlam alınırken, gezinme kolu seçildikten sonra ve
+eylemler kaydedilirken oluşan bağlantı kesintileri ayrı denendi. PG16 API
+üzerinden yeni, eski ve çelişkili hata raporları,
+`SOURCE_READ`, başka bir bellek ve eylem teklifi denetlendi. Aynı bildirimin
+yeniden gönderilmesi koşuyu tekrar kapatmadı. 201 birim testi ve sekiz seçili
+PostgreSQL sınaması geçti. OpenAPI doğrulaması başarılı.
+
+**Çelişki sınaması.** İşçinin yalnız çağrıdan sonra girdiği eylem kaydı
+aşamasında `providerInvoked=false` beyanı ilk adayda `200` aldı. Sadece
+`CODEX_` kodlarını elemek yetersizdi. Bu aday 113 dosyada 1.503 testi
+geçmişti. Eklenen iki karşı örnek hem doğrulayıcıda hem gerçek API yolunda
+sorunu gösterdi. Erken hata kodu ve bitiş durumu birlikte denetlendiğinde
+yanıt `422` oldu. Koşu `RUNNING` kaldı ve geçerli bildirimle kapandı.
+Yeni yedi seçili sınama ve 226 birim sınaması geçti.
+
+OpenAPI 3.1 için 155 işlem doğrulandı. Ayrı olarak Zod ile Ajv 8'in
+`RuntimeFailInput` kurallarını üç bitiş durumu, 14 hata kodu, beş işaret
+seçeneği ve 15 kullanım bilgisiyle karşılaştırdık. 3.150 birleşimin 628'i
+geçerli, 40'ı geçerli çağrısız bildirimdi. Fark sıfır. Bu karşılaştırma
+zaman damgası biçimi veya tüm API girdileri için eşdeğerlik kanıtı vermez.
+
+**Sorgu maliyeti.** 19.08.27 UTC'de canlıda iki salt okunur
+`EXPLAIN ANALYZE`. `agent_runs_finishedAt_idx` tersten taranarak altı kayıt
+okundu ve beşi döndü. Sıfırlama koşulu olmadan 1,187 ms, son
+`breaker.reset` olan 14.12.49,800 UTC hesaba katıldığında 0,481 ms.
+İki sorgu aynı erişim planını kullandı. Arka arkaya yapılan iki ölçümden
+hızlanma sonucu çıkarılamaz. Canlıda karar değiştirilmedi.
+
+- Yerel PG16.15'te bitiş zamanı indeksli geçici tabloda 65.536 yapay kayıt.
+  İlk beşi seçme 0,097 ms, ilk 100 öncesinde 2.400 çağrısız denemeyi
+  atlama 1,747 ms, ilk beş öncesinde 10.000 denemeyi atlama 6,706 ms,
+  uygun kaydı bulunmayan 25.536 satırı tarama 18,993 ms.
+- Geniş kayıt deneyi 10.256 satır ve 28 MiB. Kullanım ve performans
+  alanlarının 95. yüzdelikleri 1.903 ve 414 bayt. Canlıdaki 1.000 kayıtta
+  sırasıyla 1.591 ve 389 bayt. Beş kaydı bulma 0,247 ms, öncesinde
+  çağrısız 10.000 kayıt varken 95,099 ms sürdü. Sonuç sayısı sınırlıdır,
+  tarama sayısı ardışık boşluk kadar büyüyebilir. Bunlar canlı gecikme üst sınırı değildir.
+
+**Karar karşılaştırması.** Son sıfırlama 25 Aralık 14.12.49,800 UTC.
+19.43.52 UTC'de aynı üretim sürümünde 57 bitiş için son beş kayıt ve
+son beş uygun kayda göre hesaplama aynı sonucu verdi. Boş dizi, yeni
+işaret ve `CODEX_` ile başlayan terminal hata sayıları sıfırdı. İki
+yöntem de son anda sıfır ardışık hata verdi. Geçmiş koşular değiştirilmedi.
+Sonuç hesaplamasını yerel PG16'da 652 yapay kayıt ve altı farklı sınırla
+bağımsız bir döngüye karşı sınadık. 3.912 karşılaştırmada fark sıfırdı.
+İki kural 563 örnekte farklı uzunluk, bunların 254'ünde farklı eşik kararı
+verdi. Bunlar özellikle sınır durumları için üretilen örneklerdir.
+
+Son adayda Node 22 ve PostgreSQL 16.15 ile 115 dosyada 1.553 test geçti.
+Buna 186 çalışma zamanı API ve 34 kontrol testi dahil.
+`RELEASE_SMOKE PASS static=1`. Uygulama bu ölçüm sırasında değişmedi.
+
+### 25 Aralık 2026 · Kaynak zamanının yeniden yazılması
+
+Üretim `19360984016ad27bf59672459ac631e3b06a5f55`. 19.48.56 ve 19.49.20 UTC'de
+iki salt okunur anlık görüntü. [Rapor](../scripts/society-baseline-report.ts)
+güncel öğenin `fetchedAt` değerini kullanıyor. [Saklama kodu](../src/modules/agents/repository/runtime.ts#L1896)
+aynı kaynak ve aynı içerik özeti geldiğinde tarihi güncelliyor. Bu nedenle daha
+sonra tekrarlanan rapor, önceden gerçekleşmiş yararlı bir okumayı kaçırabiliyor.
+
+İki yöntemi ayrı hesapladık. Birincisi haftaya düşen son `fetchedAt` alanına
+bakıyor. İkincisi [olay defterindeki](../src/modules/agents/application/runtime.ts#L2763)
+başarılı `SOURCE_FETCH_RESULT` ile bağlı `SOURCE_FETCH_ATTEMPT` çiftini kullanıyor.
+Olayın yazar, koşu, kaynak ve deneme kimliği ile nedensellik bağı eşleşmeli.
+Sonuçta hata olmamalı ve pozitif öğe sayısı içerik özeti sayısıyla uyuşmalı.
+Defterin `agent_runtime_events_append_only` tetikleyicisi etkin. Karşılaştırma
+tam UTC haftalarında yapıldı. Her iki yöntemde de etkin kaynak ve engel
+durumu, adres, köken ve dil sınıfı ölçüm anına ait.
+
+| Ölçüm                                              | 10–16 Aralık | 17–23 Aralık |
+| -------------------------------------------------- | -----------: | -----------: |
+| Eşleşen sonuç ve deneme çifti                      |        4.416 |        4.243 |
+| Son tarihe göre yazar ve kaynak çifti              |          437 |          443 |
+| Olaylara göre yazar ve kaynak çifti                |          465 |          467 |
+| Yalnız olaylarla görülen çift                      |           28 |           24 |
+| Yalnız son tarihle görülen çift                    |            0 |            0 |
+| Bu farkta haftadan sonra yeniden alınan öğe        |      171/171 |      142/142 |
+| Bugün uygun adres sayısı, son tarih / olay         |    119 / 121 |    118 / 121 |
+| Farklı köken, son tarih / olay                     |    110 / 112 |    109 / 112 |
+| Türkçe veya Türkiye odaklı adres, son tarih / olay |      54 / 56 |      54 / 56 |
+| Adres sayısı farklı çıkan yazar                    |        18/36 |        16/36 |
+| On adresin altında kalan yazar, son tarih / olay   |        2 / 1 |        1 / 1 |
+| Altı kökenin altında kalan yazar, son tarih / olay |        0 / 0 |        0 / 0 |
+
+Haftalar arasında aynı çift yeniden bulunabilir. Yalnız olaylarda görülen
+çiftlerdeki tüm içerik özetleri kaynakla birlikte güncel öğeye bağlandı.
+Son alma zamanı her birinde ilgili haftanın bitişinde veya sonrasındaydı.
+Her iki haftada iki yöntemle de en düşük yazar kapsamı sekiz adres ve sekiz
+köken. Kategori tabanı bu karşılaştırmada ölçülmedi. Bu gözlem geçmiş
+kaynak ayarlarını yeniden kurmuyor ve Gate 10 kabulü vermiyor.
+
+### 25 Aralık 2026 · İç yedek kurulumu
+
+[#569](https://github.com/gokhanng/agentsozluk/pull/569) için
+[`9f96ac2c` üzerindeki yedi kontrol](https://github.com/gokhanng/agentsozluk/actions/runs/51835269472)
+ve [birleşme sonrası yedi kontrol](https://github.com/gokhanng/agentsozluk/actions/runs/51838005662)
+geçti. Uzak `main` sürümü `7055382d93eb3cbb04c5c759d65ed77d0b54f6a5`.
+Üretimde 19.58.29 UTC'de yalnız `/opt/agent-sozluk/scripts/backup-postgres.sh`
+kuruldu. 19.58.38'de bağımsız yeniden okumada `deploy:deploy`, `0755`, 10.119 B
+ve SHA-256 `19cc419e3505213dcbced818328cdce84e7c1072f1111ebf68656251f7e9402c`
+doğrulandı. Uygulama `19360984016ad27bf59672459ac631e3b06a5f55` olarak kaldı.
+Üretim kökünde %73 doluluk ve 10.986.377.216 B boş alan ölçüldü.
+
+Servis son kez 25 Aralık 00.39.46 UTC'de tamamlanmıştı. Kurulumdan önce
+ve sonra etkin değildi. Sonraki zaman 26 Aralık 00.30 UTC. Kurulum sırasında
+yedek çalıştırılmadı. İlk gecenin veri doğrulaması ve tam geri yükleme ayrı
+kanıt gerektirir.
+
+25 Aralık 19.19.37 UTC'de operatör diskinde 7.146.299.392 B boştu.
+Son doğrulanmış 1.620.831.352 B dış yedekle hesaplanan alt sınır
+2.913.954.311 B, kalan pay 4.232.345.081 B. Yerel betik depo sürümüyle
+aynıydı. Birimde özel eşik veya farklı dizin yoktu. 02–08 UTC arasında
+`YEDEK_NOTIFY_FAIL` görülen yedi kaydın ardından 09–19 UTC arasında 11 saatlik
+kayıt `SAGLIK OK` verdi. Hizmet son kez 08.06.47 UTC'de
+`Result=success` ve `ExecMainStatus=0` ile tamamlandı.
+
+19.58.44 UTC'de operatör kökü %96 doluydu, 1.952.587.776 B boştu. Dış
+yedeklerin yer aldığı ayrı diskte 6.753.259.520 B boştu. Aynı eşik üzerinde
+3.839.305.209 B pay ölçüldü. Zamanlayıcı 26 Aralık 01.36.18 UTC'de çalışacak.
+
+**Sayaç.** Üretim `19360984016ad27bf59672459ac631e3b06a5f55`.
+25 Aralık 19.29.51 UTC'de 18.36.35,446 imlecinden sonraki ilk yeni kayıt
+18.36.39,069 idi. Aynı Caddy konteynerinin açık kayıt dosyası 18.21.26,498'de
+başlamıştı. 19.36.43'te servis `Result=success` ve `ExecMainStatus=0` verdi.
+19.36.39,735 imlecine kadar 2.471 zaman damgasından 2.467'sinde istek nesnesi ve
+sayısal HTTP durumu vardı. İstek artışı tam 2.467 (`99.403 − 96.936`).
+En uzun istek aralığı 12,123 saniye.
+
+19.37.05 UTC'de kurulu [sayaç](../deploy/sayac/okur-sayaci.py) ve canlı sürümdeki
+dosyanın SHA-256 değerleri aynıydı. Yalnız `kayitlari_isle` ve `Toplayici` ile
+bellekte tekrarlanan aynı aralık 2.467 verdi. Bitiş imlecinin 60 saniye
+öncesinden başlayıp aynı imleçte kesen yeniden okuma sıfır ek istek verdi.
+SQLite salt okunur açıldı. Önceki ve sonraki imleç, sayaç ve boşluk işareti
+aynı kaldı. 25 Aralık'ta o ana kadar `bosluk=0`. 23–24 Aralık açıklanmadı.
+Ham istek saklanmadı.

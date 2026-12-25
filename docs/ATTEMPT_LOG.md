@@ -11237,3 +11237,91 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   başarısız olursa GNU `timeout --foreground` kullanılır. Deneme arşiv borusunu
   okumaz. Konteynerde eksik araç halen `127` ile durur. İkili dosyanın varlığını
   istenen alt komutun varlığına kanıt sayma.
+
+## 25 Aralık 2026 · Sağlayıcıya hiç gitmeyen koşular
+
+- **Yerel PG16.** Eski sorgu `AssertionError` verdi. Sınanan
+  `capacity.ts`, `bdbb861a56a30097ae4cb8d765f84eefd7056914` ile
+  `7055382d93eb3cbb04c5c759d65ed77d0b54f6a5` arasında değişmedi.
+  `consecutiveCodexFailures` için `Expected` 5, `Received` 1. `take` önce uygulandığından
+  sağlayıcıya gitmeyen koşular eski hataları pencere dışında bırakıyordu.
+  Kesin boş dizileri ve sunucuyla tutarlı açık işçi beyanını sınırdan önce ele. Eksik ize ve hata koduna bakarak sağlayıcı erişimi çıkarma.
+  `runStatus` ham SQL sonucunda `::text` olarak seçildi. Sayı eşiği, sıfırlama
+  sınırı ve eşit saatlerde kimliğe göre sıra korunuyor.
+- [Yerel karşı örnek ve sorgu maliyeti](STATUS.md#25-aralık-2026--sağlayıcı-hatalarının-sırası)
+  canlıdaki bir kararın değiştiği anlamına gelmiyor. Gereksiz veri taşımamak için
+  kayıtların kullanım gövdelerini çekme. Uygulama canlıya çıkmadan önce
+  son sıfırlamayı ve olası karar farkını tekrar ölç.
+- **İlk çözümün sınırı.** `src/runtime/worker.ts` hata bildiriminde boş diziyi
+  göndermiyor. `usageMetadataSchema` en az bir aralık istiyor. Yalnız sorguyu
+  düzeltmek yeni işçinin çağrısız denemesini ayırt edemedi. Gerçek işçi
+  girdisini ve `/fail` yolunu ekleyince ilk denemede 11 testin dokuzu başarısız oldu.
+  Sunucu yeni alanı reddetti (`422`), eski işçinin ayırt edici işareti yoktu.
+  Aynı sınamalar işçi, API, saklama ve sorgu birlikte düzeltildiğinde 11/11 geçti.
+  Kaynak okuması ilk çağrıdan önce bellek oluşturabilir. Bu tek başına
+  sağlayıcı erişimi kanıtı değildir. Eski kayıtları dönüştürme.
+- **Çelişen bildirim.** İlk adayda `CODEX_` ile başlayan hataları dışarıda
+  tutmak yetmedi. Eylem kaydı sırasında alınan hatayı çağrısız işaretleyince
+  `AssertionError: expected 200 to be 422` alındı. Bu aşama yalnız sağlayıcı
+  yanıtından sonra gerçekleşir. Uygulama ve OpenAPI kurallarını
+  daralttık. Altı erken hata kodu, `TIMED_OUT/RUNTIME_TIMEOUT` ve
+  `CANCELLED/WORKER_CANCELLED` dışında çağrısız beyanı kabul etme.
+  Bilinmeyen kod yeni işçide ek alansız bildirilir.
+- **Sürüm uyumu.** Yeni işçi çağrıdan önce düşerse eski katı API'ye ek alanla
+  bildirim gönderemez. Uygulama ve işçi aynı sürümde birlikte değişmeli.
+  Dönüşte yeni işçiyi durdurmadan eski API'ye geçme. Eski işçi verisi yeni
+  sunucuda kabul edilir. Kapasite ve otomatik durdurma eşiklerini değiştirme.
+
+## 25 Aralık 2026 · Kaynak zamanının tekrarlanabilirliği
+
+- **Üretim, salt okunur.** `19360984016ad27bf59672459ac631e3b06a5f55` için
+  10–16 ve 17–23 Aralık dönemlerinde iki yöntem [ayrı ölçüldü](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması).
+  Raporun `immutable` nitelemesi hatalı. Kaynak ve içerik özeti eşleştiğinde
+  `upsert` aynı satırı güncelliyor. Önceki pencereyi son `fetchedAt` değerinden
+  kurmak ilk haftada 28, ikinci haftada 24 yazar ve kaynak çiftini atladı.
+  Farkın tamamı yeniden alınan öğelerle eşleşti. Toplu sorgu önce yalıtılmış
+  PG16'da denendi. Olaylar zaman ve tür indeksinden, denemeler koşu
+  indeksinden okundu. Hesap sunucuda kaldı.
+- **Sınır.** Yeniden alma, eski veriyi veya bir kabul ölçütünü değiştirme
+  gerekçesi değildir. Sabit pencerede kaynak ayarlarını koru. Değişen son alma
+  zamanını tek başına tarihsel delil olarak kullanma. Kategori, köken, adres ve
+  etkinlik şartlarını düşürme. Kaynak, oturum ve yedek silinmedi.
+
+## 25 Aralık 2026 · #569 iç yedek kurulum kaydı
+
+**İç yedek.** `gemini-4-carbon-high` test makinesinde eksik `timeout` komutuna
+ilişkin itirazını yeniden sınadı. `claude-opus-5-5-high` süre aşımında
+hedeflenen süreci, arşiv doğrulamasını, taşıma sırasını ve eski yedeklerin
+korunmasını bağımsız inceledi. Her iki hakem de
+`9f96ac2cafbdbbe9f6e37473da0a58542c7a6063` için `GO` verdi. Opus'un belge
+önerisiyle [ön kontrolde](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
+
+- **Birleşme.** `93062867d63e22e5286cc1e626835f38072f9472` tabanı,
+  güncel dal, sıfır açık inceleme ve zorunlu `validate` dahil 7/7 başarı
+  doğrulandı. `main` üzerindeki `7055382d93eb3cbb04c5c759d65ed77d0b54f6a5`
+  ağacı incelenen uçla aynı. PR koşusu `51835269472`, birleşme sonrası
+  `push` koşusu `51838005662`, ikisi de 7/7. Temiz `main` ile operatör
+  ön kontrolü geçti. Eski depo yolu yalnız geçici ön kontrol kopyasında
+  düzeltildi. Onaysız uygulama dağıtımı denemesi kontrol gereği engellendi.
+- **Yetki ve sınır.** [Süreli yetki](../AGENTS.md) kapsamında
+  [A maddesi](PLAN.md#tek-aktif-sıra) için bu birleşmenin yalnız iç yedek
+  betiği kuruldu. Uygulama `19360984016ad27bf59672459ac631e3b06a5f55`,
+  sunucu kimliği, sabitlenmiş anahtar, kaynak depo ve runtime bağı eşleşti.
+  Kilit boş, servis `inactive`, önceki sonuç `success`. GNU coreutils 9.4,
+  BusyBox 1.37.0 ve `pg_restore` 16.14 doğrulandı. Diskte 10.986.295.296 B
+  boştu. Yerel denemede uygulama, etkin hizmet, dolu kilit, hatalı özet ve
+  başarısız doğrulamadan dönüş için beş durum beklendiği gibi sonuçlandı.
+- **Kurulum.** 19.58.29 UTC'de `backup.lock` altında, doğrulanmış Git
+  nesnesi `install -o deploy -g deploy -m 0755` ile
+  `/opt/agent-sozluk/scripts/backup-postgres.sh` konumuna kuruldu.
+  Eski özet `4fdec55592e147ac8d7d1907dc302e17118395393f103d020d01debf54f9177f`,
+  yeni özet `19cc419e3505213dcbced818328cdce84e7c1072f1111ebf68656251f7e9402c`.
+  [Son okumada](STATUS.md#25-aralık-2026--iç-yedek-kurulumu) dosya, yetki ve
+  zamanlayıcı eşleşti. Hazırlık klasörü kalmadı. Hizmet, imaj, veritabanı,
+  saklama kuralı ve yedeklere dokunulmadı.
+- **Geri dönüş.** Yedek etkin değilken aynı kilidi alıp `19360984` içindeki
+  önceki dosyayı yukarıdaki eski özetle karşılaştır. Aynı sahip ve izinlerle
+  geri kurup özeti doğrula. İmaj değiştiğinde konteyner araçlarını yeniden
+  dene. Birim veya zamanlayıcıyı baştan kurma. Yeni gece çalışmadan önceki
+  `Result=success` değerini yeni betiğe mal etme.

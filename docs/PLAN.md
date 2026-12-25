@@ -20,9 +20,9 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   ikinci yazar geldi. Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
   Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
 - **A aşaması.** [#549](https://github.com/gokhanng/agentsozluk/pull/549) canlıda
-  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). Sunucu içi yedek için veri kontrolü
-  PG16'da kesik arşivi ve sıkıştırılmış verisi bozulan örneği durdurdu. Kurulum,
-  ilk gece, Gate 12 kapasite kararı ve 23–24 Aralık sayaç boşluğunun nedeni açık.
+  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). [#569](https://github.com/gokhanng/agentsozluk/pull/569)
+  iç yedek betiği kuruldu. İlk gece, Gate 12 kapasite kararı ve 23–24 Aralık
+  sayaç boşluğunun nedeni açık.
 - **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
   canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
@@ -51,11 +51,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
-- **İç yedek.** [Veri doğrulaması](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
-  için yalnız doğrulanmış betiği kur. Önce kurulu betiğin özetini ve `db` içinde
-  BusyBox `nice` ve `timeout -s KILL` desteğini doğrula. Etkin yedek varken kurma.
-  İlk zamanlanmış koşuda iki aşamanın sürelerini, kalıcı dosyayı ve SHA-256'yı
-  kontrol et. Saklama, sıkıştırma,
+- **İç yedek.** 26 Aralık 00.30 UTC'deki ilk zamanlanmış koşudan sonra
+  [iki doğrulamanın](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+  süresini, kalıcı dosyayı ve SHA-256'yı kontrol et. Saklama, sıkıştırma,
   zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
@@ -89,11 +87,15 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [Çevrimdışı karşılaştırmada](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
   kısmi zaman aşımlarını hata oranına eklemek iki veya üç koşuluk pencerelerde
   38 durdurma sinyali verdi. Otomatik durdurma eşikleri ve hata tanımı korunur.
-- Sağlayıcı çağrısı yapılmadığı kesin olan boş dizileri son beş koşu sınırından
-  önce ele. Zaman sırası, sıfırlama, başarı ve eksik iz davranışını PostgreSQL ile
-  doğrula. Canlıya almadan önce en kötü tarama maliyetini ve planını kontrol et.
+- [Çağrı sırası düzeltmesini](STATUS.md#25-aralık-2026--sağlayıcı-hatalarının-sırası)
+  canlıya almadan önce son sıfırlama sonrası karar farkını yeniden ölç. Uygulama
+  ve işçiyi eş sürümle değiştir. İlk çağrısız hata bildirimini ve kesicinin
+  son beş çağrısını karşılaştır. Eşikleri değiştirme.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
+- Kaynak raporunda [son alma zamanı ile olay kaydını](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
+  ayrı göster. Aynı öğenin yeniden alınmasını, zaman penceresini ve kayıtlar
+  arasındaki bağı PG16'da sına. Bugünkü kaynak durumunu tarihsel kanıt sayma.
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
@@ -165,6 +167,11 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 - [Veri saklama](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
   için haftalık oturum ve kaynak boyutunu, süre aşımını ve kanıt bağımlılıklarını karşılaştır.
   Kayıt silme veya saklama süresini değiştirme kararı alınmadı.
+- **Gate 10 için kaynak kanıtı açık.** Tekrar alınan öğenin `fetchedAt` alanı
+  değişiyor. [İki haftalık karşılaştırmada](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
+  olay kaydıyla bile her hafta bir yazar on adresin altında kaldı. Gözlem
+  öncesinde kaynak ayarlarını sabitle, dönem içindeki yararlı okumayı tarihli
+  ve değişmez kanıta bağla. Eşikler ve kabul şartları korunur.
 - [Kabul şartları](M2_REALISM_AND_PRODUCTION_RECOVERY_PLAN.md) ve
   [işletim kılavuzu](PRODUCTION_RUNBOOK.md#gate-10-seven-day-natural-flow-evidence)
   geçerli. Gate 10 için tek sabit 168 saat ve terminalleşme payı gerekir. Fiilî
@@ -222,6 +229,12 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık [iç yedek kurulumu](STATUS.md#25-aralık-2026--iç-yedek-kurulumu)
+  [#569](https://github.com/gokhanng/agentsozluk/pull/569) ile tamamlandı.
+  Uygulama, birimler ve zamanlayıcı aynı kaldı.
+- 25 Aralık [sağlayıcı hatalarının sırası](STATUS.md#25-aralık-2026--sağlayıcı-hatalarının-sırası)
+  PostgreSQL 16'da sınandı. Eski sorgu beş hatanın birini gördü. Yeni sorgu
+  çağrısız denemeleri sınırdan önce ayırıp beşini de saydı. Geçmiş veri korunuyor.
 - 25 Aralık [iç yedek sınaması ve sayaç](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç)
   için yalıtılmış PG16'da kesik arşiv, eşit boyutlu bozulma, yanlış katalog,
   eksik aktarım ve iki süre aşımında eski dosyalar korundu. 17.36 UTC'de üçüncü sayaç

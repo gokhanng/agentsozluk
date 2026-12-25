@@ -651,12 +651,16 @@ sudo install -d -o deploy -g deploy -m 0750 /var/log/agent-sozluk
 `StandardOutput=append:/var/log/agent-sozluk/backup.log` dizini eksikse birim `209/STDOUT` ile
 düşer; `-` öneki bunu kapsamaz.
 
-**2. Betikler ve birimler.** Önce sunucuda GNU `timeout` sürümünü doğrulayın.
-Mevcut `db` konteynerinde şu komut başarılı olmalı. Veritabanı imajı
-değiştiğinde denetimi tekrarlayın.
+**2. Betikler ve birimler.** Sunucuda ilk komutun GNU coreutils sürümünü
+gösterdiğini doğrulayın. İkinci komut çalışan `db` konteynerinde, betiğin
+kullandığı öncelik ve süre sınırıyla `pg_restore` sürümünü göstermeli.
+Veritabanı imajı değiştiğinde denetimi tekrarlayın.
 
 ```sh
-/bin/busybox nice -n 10 /bin/busybox timeout -s KILL 5 pg_restore --version
+timeout --version
+docker compose --env-file /opt/agent-sozluk/app/.env \
+  -f /opt/agent-sozluk/runtime/compose.production.yaml exec -T db \
+  /bin/busybox nice -n 10 /bin/busybox timeout -s KILL 5 pg_restore --version </dev/null
 ```
 
 Komut başarısızsa kurulumu durdurun. PostgreSQL'in PID 1 olduğu konteynerde

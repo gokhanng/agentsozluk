@@ -4633,7 +4633,53 @@ components:
       type: object
       additionalProperties: false
       required: [workerId, leaseToken, outcome, errorCode, errorSummary]
+      if:
+        required: [providerInvoked]
+      then:
+        oneOf:
+          - properties:
+              outcome: { const: FAILED }
+              errorCode:
+                enum:
+                  - RUNTIME_START_FAILED
+                  - CONTROL_PLANE_HEARTBEAT_FAILED
+                  - CONTROL_PLANE_CONTEXT_FAILED
+                  - RUNTIME_SOURCE_CONTEXT_INVALID
+                  - CONTROL_PLANE_SOURCE_RECORD_FAILED
+                  - RUNTIME_DECISION_PREPARATION_FAILED
+          - properties:
+              outcome: { const: TIMED_OUT }
+              errorCode: { const: RUNTIME_TIMEOUT }
+          - properties:
+              outcome: { const: CANCELLED }
+              errorCode: { const: WORKER_CANCELLED }
+        properties:
+          usageMetadata:
+            type: object
+            required: [browseExperiment]
+            additionalProperties: false
+            properties:
+              durationMs: { const: 0 }
+              provider: {}
+              model: {}
+              codexVersion: {}
+              reasoningEffort: {}
+              promptProfileHash: {}
+              browseExperiment:
+                properties:
+                  attempted: { const: false }
+                  outcome: { enum: [NOT_ELIGIBLE, CONTROL, NO_MENU, NO_BUDGET, ERROR] }
+                  durationMs: { const: 0 }
+                  selectedCount: { const: 0 }
+                  readTopicCount: { const: 0 }
       properties:
+        providerInvoked:
+          type: boolean
+          const: false
+          description: >-
+            İşçi, hata öncesi hiçbir sağlayıcı çağrısı başlatmadıysa bildirir.
+            Alanın eksik olması çağrı yapılıp yapılmadığını göstermez.
+            Gezinme kolu kaydı dışında çağrı veya kullanım bilgisiyle birlikte gönderilemez.
         workerId: { type: string, minLength: 3, maxLength: 200 }
         leaseToken: { $ref: "#/components/schemas/RuntimeLeaseToken" }
         outcome: { type: string, enum: [FAILED, CANCELLED, TIMED_OUT] }

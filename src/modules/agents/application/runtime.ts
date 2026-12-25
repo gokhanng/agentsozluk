@@ -3047,7 +3047,16 @@ export function failRuntimeRun(
       now,
       ...(terminal.safeRunSummary ? { safeRunSummary: terminal.safeRunSummary } : {}),
       ...(input.usageMetadata ? { usageMetadata: input.usageMetadata } : {}),
-      performanceMetrics: { measured: measuredMetrics },
+      // Kaynak okuması sağlayıcıdan önce de belleğe yazılabilir. Diğer bellek
+      // veya eylem kayıtlarıyla çelişen beyanı kullanma. Ölçümleri aynen bırak.
+      performanceMetrics: {
+        measured: measuredMetrics,
+        ...(input.providerInvoked === false &&
+        measuredMetrics.proposedActions === 0 &&
+        measuredMetrics.committedMemoryEpisodes === measuredMetrics.sourceReads
+          ? { providerInvoked: false }
+          : {}),
+      },
       errorCode: input.errorCode,
       errorSummary: input.errorSummary,
       publishedEntries: measuredMetrics.publishedEntries,

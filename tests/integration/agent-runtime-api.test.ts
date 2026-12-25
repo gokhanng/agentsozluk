@@ -11662,6 +11662,128 @@ describe("internal agent runtime API with PostgreSQL", () => {
     expect(serializedEvents).not.toContain("rawBody");
   });
 
+  it.each(["no-call", "unknown", "source", "action", "memory"] as const)(
+    "çağrı işaretini eksik veriden ve kalıcı sonuçtan ayırır (%s)",
+    async (scenario) => {
+      const marker = scenario === "unknown" ? undefined : false;
+      const fixture = await createFixture();
+      const principal = await runtimePrincipal(fixture.credential, "runtime:lease");
+      const workerId = "provider-attempt-route-worker";
+      const leased = await leaseRuntimeRun(integrationDatabase, principal, {
+        workerId,
+        leaseSeconds: 60,
+      });
+      const runId = leased.run!.id;
+      const agentProfileId = fixture.created.agent.profile.id;
+      if (scenario === "memory" || scenario === "source") {
+        await integrationDatabase.agentMemoryEpisode.create({
+          data: {
+            agentProfileId,
+            runId,
+            eventType: scenario === "source" ? "SOURCE_READ" : "ACTION_EXECUTED",
+            summary: "Yapay bellek kaydı.",
+            salience: 0.6,
+            provenance: "PLATFORM_EVENT",
+            evidence: {},
+            occurredAt: new Date(),
+          },
+        });
+      }
+      if (scenario === "action")
+        await integrationDatabase.agentAction.create({
+          data: {
+            agentProfileId,
+            runId,
+            sequence: 1,
+            actionType: "CREATE_ENTRY",
+            actionStatus: "PROPOSED",
+            input: {},
+          },
+        });
+      const usageMetadata =
+        scenario === "source"
+          ? {
+              provider: "codex-cli",
+              durationMs: 0,
+              browseExperiment: {
+                version: 1,
+                arm: "CONTROL",
+                attempted: false,
+                eligible: true,
+                outcome: "CONTROL",
+                budgetMs: 25000,
+                remainingBeforeMs: 180000,
+              },
+            }
+          : undefined;
+      const body = {
+        workerId,
+        leaseToken: leased.run!.leaseToken,
+        outcome: "FAILED",
+        errorCode: "CONTROL_PLANE_HEARTBEAT_FAILED",
+        errorSummary: "Bağlantı kesildi.",
+        ...(usageMetadata ? { usageMetadata } : {}),
+        ...(marker === undefined ? {} : { providerInvoked: marker }),
+      };
+      const post = (value: unknown, key: string) =>
+        failRoute(
+          new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/fail`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${fixture.credential}`,
+              "content-type": "application/json",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify(value),
+          }),
+          { params: Promise.resolve({ runId }) },
+        );
+      const invalid = await post(
+        { ...body, providerInvoked: false, errorCode: "CODEX_TIMEOUT" },
+        "invalid-no-call",
+      );
+      expect(invalid.status).toBe(422);
+      if (scenario === "no-call") {
+        const lateFailure = await post(
+          { ...body, errorCode: "CONTROL_PLANE_ACTION_RECORD_FAILED" },
+          "invalid-post-call",
+        );
+        expect(lateFailure.status).toBe(422);
+      }
+      const saved = () =>
+        integrationDatabase.agentRun.findUniqueOrThrow({
+          where: { id: runId },
+          select: {
+            runStatus: true,
+            performanceMetrics: true,
+            usageMetadata: true,
+            finishedAt: true,
+          },
+        });
+      expect((await saved()).runStatus).toBe("RUNNING");
+      const response = await post(body, "context-failure");
+      expect(response.status).toBe(200);
+      const stored = await saved();
+      expect(stored).toMatchObject({
+        runStatus: "FAILED",
+        usageMetadata: usageMetadata ?? null,
+        performanceMetrics: {
+          measured: {
+            proposedActions: scenario === "action" ? 1 : 0,
+            sourceReads: scenario === "source" ? 1 : 0,
+          },
+        },
+      });
+      if (scenario === "source" || scenario === "no-call")
+        expect(stored.performanceMetrics).toHaveProperty("providerInvoked", false);
+      else expect(stored.performanceMetrics).not.toHaveProperty("providerInvoked");
+      const replay = await post(body, "context-failure");
+      expect(replay.status).toBe(200);
+      expect(replay.headers.get("Idempotent-Replay")).toBe("true");
+      expect(await saved()).toEqual(stored);
+    },
+  );
+
   it.each([undefined, "CODEX_RATE_LIMITED" as const])(
     "persists only an optional safe provider cause through the fail route (%s)",
     async (providerSafeCode) => {

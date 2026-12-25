@@ -3,7 +3,9 @@ import {
   runtimeCodexPhases,
 } from "@/modules/agents/domain/provider-failure-telemetry";
 import {
+  preProviderFailureCodes,
   runtimeCodexInvocationLimit,
+  runtimeFailSchema,
   usageMetadataSchema,
 } from "@/modules/agents/validation/runtime-schemas";
 import path from "node:path";
@@ -148,6 +150,49 @@ describe("OpenAPI agent mutation schema contracts", () => {
 });
 
 describe("OpenAPI provider telemetry wire alignment", () => {
+  it("çağrısız hata bildirimini yalnız işçinin gönderebildiği durum ve kodlara açar", () => {
+    const schema = sourceDocument.components?.schemas?.RuntimeFailInput;
+    expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(
+      Object.keys(runtimeFailSchema.shape).sort(),
+    );
+    expect(schema).toMatchObject({
+      additionalProperties: false,
+      properties: { providerInvoked: { const: false } },
+      if: { required: ["providerInvoked"] },
+      then: {
+        oneOf: [
+          {
+            properties: {
+              outcome: { const: "FAILED" },
+              errorCode: { enum: [...preProviderFailureCodes] },
+            },
+          },
+          {
+            properties: {
+              outcome: { const: "TIMED_OUT" },
+              errorCode: { const: "RUNTIME_TIMEOUT" },
+            },
+          },
+          {
+            properties: {
+              outcome: { const: "CANCELLED" },
+              errorCode: { const: "WORKER_CANCELLED" },
+            },
+          },
+        ],
+        properties: {
+          usageMetadata: {
+            additionalProperties: false,
+            required: ["browseExperiment"],
+            properties: {
+              durationMs: { const: 0 },
+              browseExperiment: { properties: { attempted: { const: false } } },
+            },
+          },
+        },
+      },
+    });
+  });
   it("documents every accepted usage metadata field without opening the object", () => {
     const schema = sourceDocument.components?.schemas?.RuntimeUsageMetadata;
     expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(

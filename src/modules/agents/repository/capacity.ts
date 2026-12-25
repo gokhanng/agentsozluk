@@ -80,21 +80,6 @@ export function getLatestRuntimeCapability(transaction: Prisma.TransactionClient
   });
 }
 
-/**
- * Koşu sağlayıcıya gerçekten çağrı yaptı mı?
- *
- * `codexIntervals` her çağrı için bir kayıt tutuyor — kesilen çağrı dahil
- * (`worker.ts`, `finally` bloğu). Dizi boşsa hiç çağrı yapılmamıştır. Alan
- * hiç yoksa `undefined` dönüyor: eski kayıtlarda eski davranış korunsun.
- */
-function runReachedProvider(usageMetadata: unknown): boolean | undefined {
-  if (!usageMetadata || typeof usageMetadata !== "object" || Array.isArray(usageMetadata))
-    return undefined;
-  const intervals = (usageMetadata as Record<string, unknown>).codexIntervals;
-  if (!Array.isArray(intervals)) return undefined;
-  return intervals.length > 0;
-}
-
 export const RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE = "runtime.fingerprint.observed";
 
 export async function getLatestRuntimeFingerprintRecord(transaction: Prisma.TransactionClient) {
@@ -499,26 +484,24 @@ export async function getRuntimeOperationalMetrics(
       },
       select: { runStatus: true },
     }),
-    transaction.agentRun.findMany({
-      where: {
-        finishedAt: {
-          not: null,
-          lte: input.now,
-          ...(breakerReset ? { gt: breakerReset.createdAt } : {}),
-        },
-        runStatus: { in: ["SUCCEEDED", "PARTIAL", "FAILED", "TIMED_OUT"] },
-      },
-      orderBy: [{ finishedAt: "desc" }, { id: "desc" }],
-      /*
-        Sağlayıcıya ulaşılıp ulaşılmadığını bilmek için `usageMetadata` da
-        okunuyor: `codexIntervals` boşsa o koşuda hiç Codex çağrısı yapılmamış
-        demektir ve koşu kesici için bilgi taşımaz. Ayrımı hata kodundan tahmin
-        etmek yanlış olurdu — `CONTROL_PLANE_ACTION_EXECUTION_FAILED` karardan
-        SONRA oluşuyor, yani sağlayıcıya ulaşılmıştır.
-      */
-      take: input.config.consecutiveCodexFailures,
-      select: { runStatus: true, errorCode: true, usageMetadata: true },
-    }),
+    // Sağlayıcı çağrısı olmayan koşuyu LIMIT öncesinde atla. Aradaki boş deneme,
+    // gerçek bir hatayı ilk N'den düşürüp eşiğin kaçmasına yol açmasın.
+    // Açık işçi beyanı veya boş dizi yoksa eski kaydın davranışını koru.
+    transaction.$queryRaw<Array<{ runStatus: string; errorCode: string | null }>>`
+      SELECT "runStatus"::text AS "runStatus", "errorCode"
+      FROM "agent_runs"
+      WHERE "finishedAt" <= ${input.now}
+        ${breakerReset ? Prisma.sql`AND "finishedAt" > ${breakerReset.createdAt}` : Prisma.empty}
+        AND "runStatus" IN ('SUCCEEDED', 'PARTIAL', 'FAILED', 'TIMED_OUT')
+        AND ("usageMetadata"->'codexIntervals') IS DISTINCT FROM '[]'::jsonb
+        AND (
+          ("performanceMetrics"->'providerInvoked') IS DISTINCT FROM 'false'::jsonb
+          OR ("usageMetadata"->'codexIntervals') IS NOT NULL
+          OR "runStatus" = 'SUCCEEDED'
+        )
+      ORDER BY "finishedAt" DESC, "id" DESC
+      LIMIT ${input.config.consecutiveCodexFailures}
+    `,
     transaction.agentAction.findMany({
       where: {
         actionType: { in: ["CREATE_ENTRY", "CREATE_TOPIC_WITH_ENTRY", "EDIT_OWN_ENTRY"] },
@@ -651,16 +634,7 @@ export async function getRuntimeOperationalMetrics(
     failedRunsInErrorWindow: terminalRuns.filter(({ runStatus }) =>
       ["FAILED", "TIMED_OUT"].includes(runStatus),
     ).length,
-    consecutiveCodexFailures: countConsecutiveCodexFailures(
-      latestTerminalRuns.map((run) => {
-        const reachedProvider = runReachedProvider(run.usageMetadata);
-        return {
-          runStatus: run.runStatus,
-          errorCode: run.errorCode,
-          ...(reachedProvider === undefined ? {} : { reachedProvider }),
-        };
-      }),
-    ),
+    consecutiveCodexFailures: countConsecutiveCodexFailures(latestTerminalRuns),
     duplicateCandidateCount: recentCandidates.length,
     duplicateRejectionCount: recentCandidates.filter(
       ({ rejectionCode }) => rejectionCode === "DUPLICATE_SIMILARITY",
