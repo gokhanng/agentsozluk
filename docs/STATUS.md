@@ -9393,3 +9393,49 @@ yedisi tek denemeli, süreleri sıfır, `CONTROL_PLANE_HEARTBEAT_FAILED`
 ile bitmişti. Sekizinde de sorgulanan geç aşama, okuma ve karar izleri
 bulunmadı. Geçmiş koşular yeniden etiketlenmedi. 226 sıfırlamanın
 226'sı da küreseldi. Son sıfırlama 14.12.49,800 UTC idi.
+
+### 25 Aralık 2026 · Sağlayıcı hata serisinin kod teslimi
+
+- **Çağrı sırası.** [#570](https://github.com/gokhanng/agentsozluk/pull/570) için
+  `f7a7b57ab87a241ef8e08304681ea59eeee02504` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51846902226) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `dff6b7f399b7dcb54f4e6cd3115d7e0115ec3df9` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  21.32.55 UTC'de [ana dalın yedi denetimi](https://github.com/gokhanng/agentsozluk/actions/runs/51849090060) de geçti.
+  Yerelde 115 dosyada 1.564 test geçti. Uygulama ve işçi henüz bu sürüme
+  taşınmadı. 20.23.04 UTC'de canlıda görülen 226 sıfırlamanın tamamı
+  yönetim kapsamındaydı.
+
+### 25 Aralık 2026 · Sunucu ve işçi olayları
+
+`gemini-4-carbon-high` ve `claude-opus-5-5-high` işçinin sunucuyla aynı adlı
+olay yazabildiğine dikkat çekti. `#570` ile koşuya bağlı sıfırlama devre
+kesicinin penceresini değiştiremiyor. Aynı adı taşıyan kayıtlar günlükte
+hâlâ karışabiliyordu.
+
+- **Canlı gözlem.** `19360984016ad27bf59672459ac631e3b06a5f55`, 21.01.55 UTC.
+  Salt okunur işlemde son 1.000 bitmiş koşunun `agent_run_events` tablosunda
+  2.001 satırı vardı. 1.001 kiralama ve 1.000 kapanış. Kapanış eksikliği,
+  birden fazla kapanış ve bu iki grubun dışında satır görülmedi. Bu sayım
+  örneklemle sınırlı. Kayıt gövdeleri alınmadı.
+- **Yalıtılmış PG16.** `f7a7b57ab87a241ef8e08304681ea59eeee02504` üzerinde
+  geçerli bir işçi adımıyla birlikte `breaker.reset`, `agent.heartbeat`,
+  `run.completed` veya `DECISION_STEP_RECORDED` gönderildi. Dört durumda da
+  yanıt `200` oldu. Paket hem koşu hem çalışma zamanı günlüğüne ikişer
+  satır ekledi. Bu deney üretimde gerçekleşmiş bir olayı göstermiyor.
+- **Düzeltme.** [İşçi bildiriminde](API.md) sunucuya ayrılmış ad varsa
+  bütün paket `422` alıyor. İki günlükte de yeni satır sayısı sıfır.
+  Geçerli paket ve aynı anahtarla tekrarı `200`, iki günlükte de toplam
+  birer kayıt. Normal işçi adımları, sunucunun kalp atışı ve yönetim
+  ekranındaki sıralama sınandı. Eski kayıtlar ve ayarlar değişmedi.
+- **Kapsam.** Sunucunun günlüklere doğrudan yazdığı 42 ayrı sabit adı
+  kaynak kodundan çıkardık. İlk listede bunların 14'ü ile sabit üzerinden
+  verilen iki ölçüm adı eksikti. [Moderasyon](../src/modules/moderation/application/agent-behavior-feedback.ts),
+  [sözlük bağlantısı](../src/modules/agents/application/action-executor.ts),
+  [eşzamanlılık](../src/modules/agents/application/runtime-concurrency.ts),
+  zamanlayıcı ve yönetici kilitlerinin de aralarında olduğu 16 ad eklendi.
+  Ek altı karma paketin tamamı önce iki günlüğe de yazılırken düzeltmeyle
+  `422` verdi. Benzer adları taşıyan işçi adımları kabul edildi. Olay adının
+  [uzunluğu](API.md) yazılırken ve okunurken Unicode kod noktasıyla sayıldı.

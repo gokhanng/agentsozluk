@@ -60,9 +60,8 @@ interface TerminalRunFailure {
   runStatus: string;
   errorCode: string | null;
   /**
-   * Bu koşuda sağlayıcıya GERÇEKTEN çağrı yapıldı mı?
-   *
-   * `undefined` = bilinmiyor (eski kayıtlar); o durumda eski davranış korunur.
+   * Doğrudan sayım yapan çağıranlar kesin çağrısız denemeyi false ile belirtebilir.
+   * Depo bu satırları daha sorgu sınırından önce ayırır. Bilinmeyenler sayılır.
    */
   reachedProvider?: boolean;
 }
@@ -87,10 +86,10 @@ function isCodexFailure(run: TerminalRunFailure): boolean {
  * en yeni FAILED/CONTROL_PLANE_CONTEXT_FAILED + arkasında aynı 3  → 0
  * ```
  *
- * Ayrım hata KODUNDAN değil telemetriden yapılıyor: `codexIntervals` boşsa
- * sağlayıcıya hiç çağrı gitmemiştir. Koda bakarak tahmin etmek yanlış olurdu —
- * örneğin `CONTROL_PLANE_ACTION_EXECUTION_FAILED` karardan SONRA oluşuyor, yani
- * o koşu sağlayıcıya ulaşmıştır.
+ * Depo, açıkça boş `codexIntervals` dizisini veya doğrulanmış
+ * `providerInvoked: false` bilgisini sorguda denetler. Eksik telemetri tek
+ * başına kanıt sayılmaz. Örneğin `CONTROL_PLANE_ACTION_EXECUTION_FAILED`
+ * model kararından sonra oluşabilir.
  */
 function carriesProviderEvidence(run: TerminalRunFailure): boolean {
   return run.reachedProvider !== false;

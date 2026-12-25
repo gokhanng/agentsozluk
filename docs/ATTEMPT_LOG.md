@@ -11347,3 +11347,72 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   olmayan küresel sıfırlamaları kullanınca `5/9/15` korundu. Yönetimin
   gerçek sınırı eklendiğinde `1/6/11` alındı. Başlangıç anındaki eşitlik
   kuralını, eşikleri veya geçmiş olayları değiştirme.
+
+### 25 Aralık 2026 · Sağlayıcı hata serisinin kod teslimi
+
+- **Çağrı sırası.** [#570](https://github.com/gokhanng/agentsozluk/pull/570) için
+  `f7a7b57ab87a241ef8e08304681ea59eeee02504` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51846902226) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `dff6b7f399b7dcb54f4e6cd3115d7e0115ec3df9` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  21.32.55 UTC'de [ana dalın yedi denetimi](https://github.com/gokhanng/agentsozluk/actions/runs/51849090060) de geçti.
+  Yerelde 115 dosyada 1.564 test geçti. Uygulama ve işçi henüz bu sürüme
+  taşınmadı. 20.23.04 UTC'de canlıda görülen 226 sıfırlamanın tamamı
+  yönetim kapsamındaydı.
+
+### 25 Aralık 2026 · İşçi ve yönetim olaylarının ayrılması
+
+- **Ortam.** `f7a7b57ab87a241ef8e08304681ea59eeee02504` dosyalarından
+  yalıtılmış kopya, Node.js 22 ve PostgreSQL 16.15. Yerel denemelerde yapay
+  yetki ve etkin kira kullanıldı. Gerçek işçi başlatılmadı.
+- **Önce.** 30 odaklı sınamanın 22'si kırıldı. Dört gerçek rota çağrısında
+  beklenen `422` ve `0/0` yerine `200` ve `2/2` satır görüldü.
+  İşçi üstverisinde `runtimeStatus`, `reason` ve `activeCodes` kabul
+  edilmiyor. Ancak bir işçi kaydı son kalp atışının veya kapanışın adını
+  alabiliyor. Aynı adın varlığını yönetim kararı olarak yorumlama.
+- **Sonra.** Sunucunun koşu geçişleri, kalp atışı ve yönetim alanları
+  serbest işçi olaylarında reddedildi. Yaşam defterinin mevcut türleri
+  iki şema için tek listede tutuldu. `run.step.changed` gibi geçerli
+  istemci adlarını korumak için tüm `run.` öneki kapatılmadı.
+  30/30 odaklı sınama geçti. Daha geniş kontrolde altı dosyada 123 test,
+  altı API senaryosu ve 155 OpenAPI işlemi doğrulandı. Listeye yeni geçiş
+  eklenince olay sözleşmesini ve iki günlükteki satır sayısını birlikte sına.
+- **İstek sözleşmesi.** İlk OpenAPI örneği standart adları ayırdı. Harf
+  büyüklüğü ve boşluklar değiştirildiğinde 228 örneğin 145'inde şema ile
+  beklenen sonuç farklıydı. Adları aynı kuralla karşılaştırınca bir fark kaldı.
+  Sınırdaki 100 karaktere başta ve sonda birer boşluk eklenince uygulama
+  girişi kısaltıp kabul ediyor, OpenAPI `maxLength` nedeniyle reddediyordu.
+  Önce uzunluğu doğrulayıp sonra boşlukları kaldırdık. Ajv 8 ve Zod ile
+  285 paket ve 228 yazım örneğinin tamamı beklenen sonucu verdi.
+  Bu adımda altı dosyada 128 test, ayrıca altı API senaryosu ve
+  155 OpenAPI işlemi geçti. Kullanılan adlar ve boşluklar sınandı.
+  Bütün Unicode dizileri için eşdeğerlik iddiası yok.
+- **Unicode sınırları.** İlk 117 dosyada 1.612 sınama geçtikten sonra
+  10 ek uzunluk örneğinin 4'ünde ve 66 harf dönüşümünün 18'inde fark
+  bulduk. Zod'un `max(100)` denetimi iki UTF-16 birimli karakterleri iki
+  sayıyordu. Örneğin 51 kod noktası OpenAPI'de geçerli, sunucuda geçersizdi.
+  Ayrıca bazı tek karakterler büyük harfe çevrilince `ST` veya `FI` oluyor.
+  Uygulama ilgili sunucu adlarını ayırıyor, OpenAPI kabul ediyordu.
+  Üç dosyada 42 odaklı sınamanın beşi önce başarısız oldu. İşçi adında ve
+  yaşam kaydı filtresinde kod noktası saydıktan ve ilgili yazımları şemaya
+  ekledikten sonra 42/42 geçti. PostgreSQL 16.15'te 100 kod noktasının
+  iki günlükte de eksiksiz saklandığı ve tekrarda kaydın artmadığı doğrulandı.
+  Ajv 8 ve Zod ile aynı 76 ek örnekte fark kalmadı. Sınır testi yaparken
+  yalnız temel Latin harflerine dayanma.
+- **İkinci kaynak taraması.** `dff6b7f399b7dcb54f4e6cd3115d7e0115ec3df9`
+  tabanındaki ilk düzeltme 117 dosyada 1.618 sınamayı geçti. Günlüğe yazan
+  çağrıları ayrıca TypeScript sözdizimi ağacında inceledik. İlk tarama
+  `after.eventType` alanındaki bellek adlarını da olay sanıyor, nesne
+  üzerinden yapılan çağrıları kaçırıyordu. Üstveriyi ayırıp çağrı
+  biçimlerini düzelttik. 42 doğrudan sabit adın 14'ü ile iki ölçüm sabiti
+  eksikti. İçeriğin yönetim kararları da bu gruptaydı.
+  16 birim ve altı PG16 sınamasında yanlış kabul görüldü. İki günlükte
+  de beklenen sıfır yerine ikişer satır oluştu. Yalnız eksik adları
+  [listeye](../src/modules/agents/domain/runtime-events.ts) ekleyince
+  73/73 odaklı sınama geçti. 42 sabit adın hepsi listede veya ayrılmış
+  bir önek altında. 410 paket, 328 yazım, 115 harf dönüşümü ve 10 uzunluk
+  sınamasında uygulama, OpenAPI ve beklenen sonuç aynıydı.
+  Yeni kayıtta yalnız çalışma zamanı uygulamasına bakma. Yönetim,
+  moderasyon ve bağımlılık üzerinden verilen adları da denetle.

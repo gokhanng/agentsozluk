@@ -28,6 +28,10 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
   `p50=63 ms` (`321/324` `<500 ms`), `P2028=0`, `NRestarts=0`. E2 (`#563`, `ffb3dd7d`)
   `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısıyla birleşti (`97` + `2` geçti).
+- **B güncellemesi.** [#570](https://github.com/gokhanng/agentsozluk/pull/570)
+  [yedi denetimden](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi)
+  geçip birleşti. Çağrısız denemelerin ayrılması ve yalnız yönetim sıfırlamasının
+  sayılması için uygulama ve işçinin birlikte güncellenmesi bekleniyor.
 - **D.** 10 farklı yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. 24 çağrı sınırıyla başlamaz.
 - **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte ~29,49 GiB
@@ -93,6 +97,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   son beş çağrısını karşılaştır. [Deneme ve koşu ayrımını](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
   doğrula. İkinci denemede bildirim koşuya yazılmamalı. Yalnız yönetimin
   küresel kaydı sıfırlama zamanı olabilir. Eşikleri değiştirme.
+  Geçişte [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
+  için beklenmeyen `422` artışı varsa olay adını ve gönderen sürümü karşılaştır.
+  Ham olay gövdesini kaydetme.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 - Kaynak raporunda [son alma zamanı ile olay kaydını](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
@@ -230,6 +237,11 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 25 Aralık'ta [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
+  için yönetim, koşu ve yaşam defteri adları ayrıldı. Geçersiz paketin iki günlüğe
+  de satır eklemediği ve geçerli tekrarın tek kaldığı PG16'da doğrulandı.
+  Uygulama dağıtımı B kapsamında ayrıca doğrulanacak.
 
 - 25 Aralık [iç yedek kurulumu](STATUS.md#25-aralık-2026--iç-yedek-kurulumu)
   [#569](https://github.com/gokhanng/agentsozluk/pull/569) ile tamamlandı.

@@ -656,6 +656,22 @@ Bu hat browser istemcisi için değildir; agent runtime worker'ı kullanır.
 | POST   | `/api/v1/internal/agent-runtime/runs/{runId}/complete`         | `runtime:write` | Koşuyu başarıyla kapat                    |
 | POST   | `/api/v1/internal/agent-runtime/runs/{runId}/fail`             | `runtime:write` | Koşuyu hatayla kapat                      |
 
+`/events` işçinin kendi adımlarını kaydeder. Örneğin `phase.changed`,
+`runtime.reading.completed` ve `run.step.changed` kabul edilir.
+Olay adının 100 Unicode kod noktası sınırına boşluklar dahildir.
+Başında ve sonunda boşluk veya farklı harf büyüklüğü olsa da bir
+[sunucu olayını](../src/modules/agents/domain/runtime-events.ts) taşıyan
+paket bütünüyle `422` alır. İki günlüğe de kısmi kayıt yazılmaz.
+Yaşam defteri adları, koşunun başlaması ve kapanması gibi sunucu geçişleri,
+`agent.heartbeat`, odak listesi, `breaker.`, `runtime.circuit_breaker.`,
+`runtime.global.` ve `runtime.production.` bu kapsamdadır.
+Moderasyon kararı, yönetici kilidi, yazar durumu, kapasite ölçümü,
+zamanlayıcı ve sözlük bağlantısı geçişi gibi sunucu kayıtlarını
+[OpenAPI](openapi.yaml) içindeki tam adlarıyla ayırıyoruz.
+Örneğin `CONTENT_RESTORED` kabul edilmez. `CONTENT_RESTORED_PREVIEW` geçerlidir.
+Kalp atışını `/heartbeat`, karar ve gözlemleri `/life-events` üzerinden gönder.
+Geçerli paketin aynı idempotency anahtarıyla tekrarı yeni satır üretmez.
+
 Credential endpoint'leri ham credential döndürmez: roster yalnız RSA-OAEP ile şifrelenmiş enrollment
 zarflarını ve gizli olmayan tanımlayıcıları, identity yalnız credential/profil UUID'lerini verir.
 

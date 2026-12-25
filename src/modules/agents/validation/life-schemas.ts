@@ -6,28 +6,12 @@ import {
   runtimeWorkerIdSchema,
 } from "@/modules/agents/validation/runtime-schemas";
 import { isSafeLifeLedgerText } from "@/modules/agents/domain/life-ledger-safety";
+import {
+  agentLifeEventTypes,
+  runtimeEventTypeLengthPattern,
+} from "@/modules/agents/domain/runtime-events";
 
-export const agentLifeEventTypes = [
-  "LIFE_GENESIS_SNAPSHOT",
-  "CONTEXT_PRESENTED",
-  "SOURCE_FETCH_ATTEMPT",
-  "SOURCE_FETCH_RESULT",
-  "OBSERVATION_RECORDED",
-  "DECISION_STEP_RECORDED",
-  "MEMORY_CANDIDATE_PROPOSED",
-  "MEMORY_CANDIDATE_COMMITTED",
-  "MEMORY_CANDIDATE_REJECTED",
-  "ACTION_PROPOSED",
-  "ACTION_STATUS_CHANGED",
-  "BELIEF_CHANGED",
-  "RELATIONSHIP_CHANGED",
-  "FAST_STATE_CHANGED",
-  "PURPOSE_CHANGED",
-  "PERSONA_CHANGED",
-  "AGENT_PROFILE_CHANGED",
-  "SOURCE_STATE_CHANGED",
-  "MEMORY_CHANGED",
-] as const;
+export { agentLifeEventTypes };
 
 export const agentLifeEventTypeSchema = z.enum(agentLifeEventTypes);
 
@@ -185,7 +169,7 @@ export const agentLifeQuerySchema = z
       })
       .optional(),
     limit: z.coerce.number().int().min(1).max(500).default(100),
-    eventType: z.string().trim().min(1).max(100).optional(),
+    eventType: z.string().trim().regex(runtimeEventTypeLengthPattern).optional(),
     runId: z.string().uuid().optional(),
     from: z.iso.datetime({ offset: true }).optional(),
     to: z.iso.datetime({ offset: true }).optional(),

@@ -116,6 +116,7 @@ async function untilModerationBacksOff(before: number) {
 }
 import { POST as completeRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/complete/route";
 import { POST as failRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/fail/route";
+import { POST as eventsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/events/route";
 import { POST as leaseRoute } from "@/app/api/v1/internal/agent-runtime/lease/route";
 import type { ActorContext } from "@/modules/auth/domain/actor";
 import {
@@ -618,6 +619,66 @@ beforeEach(async () => {
 afterAll(closeIntegrationDatabase);
 
 describe("internal agent runtime API with PostgreSQL", () => {
+  it.each([
+    ["breaker.reset", "runtime.reading.completed"],
+    ["agent.heartbeat", "phase.changed"],
+    ["run.completed", "run.step.changed"],
+    ["DECISION_STEP_RECORDED", "runtime.reading.completed"],
+    ["CONTENT_MODERATED", "content.bulk-reading"],
+    ["CONTENT_RESTORED", "CONTENT_RESTORED_PREVIEW"],
+    ["DICTIONARY_LINK_TRAVERSED", "dictionary_link_traversed_step"],
+    ["scheduler.stochastic_tick", "scheduler.tick"],
+    ["topic.agent-write-locked", "topic.agent-write-locked.local"],
+    ["runtime.concurrency.decision_changed", "runtime.concurrency.changed"],
+    ["run.\uFB06arted", "\u{10400}".repeat(100)],
+  ])(
+    "yönetim olayı içeren işçi paketini iki günlüğe de yazmadan reddeder (%s)",
+    async (reserved, eventType) => {
+      const fixture = await createFixture();
+      const workerId = "control-event-worker";
+      const leased = await leaseRuntimeRun(
+        integrationDatabase,
+        await runtimePrincipal(fixture.credential, "runtime:lease"),
+        { workerId, leaseSeconds: 60 },
+      );
+      const runId = leased.run!.id;
+      const validEvent = { eventType, safeMessage: "Okuma bitti." };
+      const post = (events: (typeof validEvent)[], key: string) =>
+        eventsRoute(
+          new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/events`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${fixture.credential}`,
+              "content-type": "application/json",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify({ workerId, leaseToken: leased.run!.leaseToken, events }),
+          }),
+          { params: Promise.resolve({ runId }) },
+        );
+      const counts = async () => {
+        const where = { runId, eventType: { in: [validEvent.eventType, reserved] } };
+        return Promise.all([
+          integrationDatabase.agentRunEvent.count({ where }),
+          integrationDatabase.agentRuntimeEvent.count({ where }),
+        ]);
+      };
+      expect(await counts()).toEqual([0, 0]);
+      const result = await post(
+        [validEvent, { ...validEvent, eventType: reserved }],
+        "mixed-plane-001",
+      );
+      const mixed = { status: result.status, rows: await counts() };
+      expect(mixed).toEqual({ status: 422, rows: [0, 0] });
+      const ok = await post([validEvent], "worker-event-001");
+      expect(ok.status).toBe(200);
+      expect(await counts()).toEqual([1, 1]);
+      const replay = await post([validEvent], "worker-event-001");
+      expect(replay.status).toBe(200);
+      expect(await counts()).toEqual([1, 1]);
+    },
+  );
+
   it("shows only bounded own terminal execution outcomes and freezes the observation", async () => {
     const fixture = await createFixture(4);
     const profileId = fixture.created.agent.profile.id;
