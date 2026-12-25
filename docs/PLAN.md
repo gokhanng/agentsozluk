@@ -21,8 +21,8 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
 - **A aşaması.** [#549](https://github.com/gokhanng/agentsozluk/pull/549) canlıda
   doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). Sunucu içi yedek için veri kontrolü
-  PG16'da bozuk kopyaları durdurdu. Kurulum, ilk gece, Gate 12 kapasite kararı
-  ve 23–24 Aralık sayaç boşluğunun nedeni açık.
+  PG16'da kesik arşivi ve sıkıştırılmış verisi bozulan örneği durdurdu. Kurulum,
+  ilk gece, Gate 12 kapasite kararı ve 23–24 Aralık sayaç boşluğunun nedeni açık.
 - **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
   canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
@@ -52,9 +52,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
 - **İç yedek.** [Veri doğrulaması](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
-  için yalnız doğrulanmış betiği kur. Önce kurulu özet ve etkin yedek olmadığını
-  doğrula. Ardından ilk zamanlanmış koşunun süresini, kalıcı dosyayı ve SHA-256'yı
-  kontrol et. Saklama, sıkıştırma, zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
+  için yalnız doğrulanmış betiği kur. Önce kurulu betiğin özetini ve `db` içinde
+  `timeout -s KILL` desteğini doğrula. Etkin yedek varken kurma. İlk zamanlanmış
+  koşunun süresini, kalıcı dosyayı ve SHA-256'yı kontrol et. Saklama, sıkıştırma,
+  zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
   ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.

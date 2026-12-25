@@ -665,21 +665,25 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now agent-sozluk-backup.timer
 ```
 
-**Yedeği yayınlama koşulu.** Sunucuda GNU `timeout` ve mevcut `db` konteynerindeki
-`pg_restore` gerekir. Gönderilen ve alınan bayt sayısı aynı olmalıdır. Katalog
-kontrolünün sınırı 60 saniye, verinin tümünü çözme sınırı 600 saniyedir.
-Süre aşımında 30 saniyelik kapatma payı vardır. Birimin 1.800 saniyelik toplam
-süresi değişmez. İkinci kontrol `--exit-on-error --file=/dev/null` ile çalışır.
-Üretilen SQL veritabanına uygulanmaz, diskte ikinci bir arşiv oluşmaz.
+**Yedeği yayınlama koşulu.** Gönderilen ve alınan bayt sayısı aynı olmalıdır.
+Kurulumdan önce sunucuda GNU `timeout` ve mevcut `db` konteynerinde
+`timeout -s KILL 5 pg_restore --version` komutunu doğrulayın. Docker istemcisinin
+kapanması konteynerdeki işlemi sonlandırmayabilir. Katalog için 60, veri için
+600 saniye sınırı konteyner içinde uygulanır. İstemcinin kendi sınırları 90 ve
+630 saniye, sonlandırma payı 30 saniyedir. Birimin toplam süresi 1.800 saniyedir.
 
-- `pg_restore could not list the custom-format backup catalog` veya
-  `pg_restore could not decode the custom-format backup data` durumunda katalog
-  ya da veri kontrolü bitmemiştir. Zaman aşımı da aynı sonucu verir.
+- `pg_restore list failed (exit=…)` katalog, `pg_restore decode failed (exit=…)`
+  veri kontrolünde başarısızlık bildirir. `124` dış süre aşımına, `137` zorla
+  durdurmaya işaret edebilir. `137` tek başına nedeni kanıtlamaz. Bellek ve birim
+  durumunu kontrol edin. `1` kodu okuma hatası dahil başka nedenlerle de dönebilir.
   Kalıcı ad, SHA-256 ve önceki dökümlerin temizliği bu iki kontrolden sonradır.
-  Hata halinde önceki kopyaları koruyun, bağlantı, disk ve birim süresini inceleyin.
-  Döküm içeriğini veya bağlantı değişkenlerini günlüğe yazmayın.
-- Veri açılabilse de arşivin tüm mantıksal ilişkilerinin geri yükleneceği
-  garanti edilmez. Gate 12 tam geri yükleme ve doğrulama koşulu korunur.
+  Döküm içeriğini veya bağlantı değişkenlerini günlüğe yazmayın. `HUP`, `INT`
+  veya `TERM` alındığında betik geçici dosyaları temizleyerek çıkar. `KILL` ve güç
+  kaybı bu temizliği engelleyebilir. Böyle bir durumda boş alanı yeniden ölçün.
+- `--exit-on-error --file=/dev/null` özel biçimli arşivin okunabildiğini ve
+  sıkıştırılmış veri bloklarının açılabildiğini sınar. Üretilen SQL uygulanmaz.
+  Katalogdaki SQL metni, `COPY` satırlarının tip ve kodlama kuralları ile
+  ilişkisel tutarlılık bu yolla doğrulanamaz. Gate 12 tam geri yükleme koşulu korunur.
 - Sadece betik değiştiğinde çalışan birimin bitmesini bekleyin. Kurulu kopyanın
   özetini önceki doğrulanmış Git sürümüyle eşleştirin. Yeni betiği `bash -n` ile
   sınayın, yukarıdaki dosya kuralına göre kurun ve özetini doğrulayın. Geri dönüş

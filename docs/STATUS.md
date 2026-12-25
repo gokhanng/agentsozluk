@@ -9149,23 +9149,34 @@ göre `src` Opus 5.5'in, `scripts` son Carbon incelemesindeki hâliyle aynı.
 `72e7aacce4f845dd92ac9c088b4afab77b8d45dc` sürümünde 7/7 kontrol geçti. Birleşme
 `93062867d63e22e5286cc1e626835f38072f9472` ve PR'ın dosya ağaçları eşit.
 
-**İç yedek.** Aynı tabanda, Node 22.23.1 ve PostgreSQL 16.15 ile yapılan yerel
-[sınama](../tests/integration/internal-backup.test.ts) 10.000 yapay satırı içeren
-tek bir tabloyu kullandı. Gerçek `pg_dump`, `pg_restore` ve GNU `timeout` çalıştı.
-Docker aktarımı ile disk ölçümü yerel olarak taklit edildi. Eski betik son dörtte
-biri eksik arşivi kabul etti. Düzeltilen betiğin sonuçları aşağıdadır.
+**İç yedek.** Aynı tabanda Node 22.23.1, PG16.15 ve istemci 16.14 ile
+[14 yerel test](../tests/integration/internal-backup.test.ts) geçti. Ayrı şemada
+10.000 yapay satır kullanıldı. Gerçek `pg_dump`, `pg_restore` ve GNU `timeout`
+çalıştı. Docker bağlantısı ve disk ölçümü yerel olarak taklit edildi. Girdi bir
+borudan okundu. Eski betik son dörtte biri eksik arşivi kabul etti.
 
-| Deneme                                      | Sonuç                                                                                         |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Sağlam arşiv                                | Döküm ve doğrulanan SHA-256 `0600`. Önceki süre aşmış örnek kopya ve özeti temizlendi.        |
-| Son dörtte biri eksik veya tek bit bozuk    | Katalog okundu. Veri çözülemedi, yeni kopya yayınlanmadı.                                     |
-| Gönderilen ve alınan arasında bir bayt fark | Aktarım durdu.                                                                                |
-| Geçersiz katalog                            | Katalog adımı durdu.                                                                          |
-| Katalog veya veri kontrolü yanıt vermedi    | Deneme süresi 250 ms'ye indirilince iki ayrı aşamada da `timeout` kodu `124`, betik kodu `1`. |
+| Deneme                                                                    | Ölçülen sonuç                                                                                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Sağlam arşiv                                                              | Döküm ve SHA-256 `0600`. 48 saatlik kopya ve özeti temizlendi, bir saatlik çift korundu.                                 |
+| Son dörtte biri eksik arşiv veya sıkıştırılmış veride tek bit değişikliği | Katalog okundu. `decode` çıkış kodu `1`, yeni kopya yayımlanmadı.                                                        |
+| Aktarımda bir bayt eksik veya geçersiz katalog                            | İlkinde aktarım kontrolü, ikincide `list` aşaması durdurdu.                                                              |
+| Katalog ya da veri çözme takıldı                                          | 400 ms'ye indirilen iç sınırda ayrı oturumdaki işlem durdu (`137`). İstemci takıldığında dış sınır durdurdu (`124`).     |
+| Kapatma sinyali veya `timeout` eksik                                      | `TERM`, `HUP` ve `INT` sırasıyla `143`, `129` ve `130` verdi. Araç yoksa ön kontrolde durdu.                             |
+| Şema ve bağlantı                                                          | Olmayan tablo için `pg_dump` başarısız olduğunda özel şema temizlendi. Parolasız bağlantının `PGPASSFILE` ayarı korundu. |
 
-Altı hata durumunda da önceki döküm ve özeti değişmedi, yarım dosya kalmadı.
-Üretim için katalog 60 saniye, veri 600 saniye ile sınırlı. Bu yerel deneme
-sunucuya kurulum, zamanlanmış koşu veya Gate 12 tam geri yükleme kanıtı sağlamaz.
+Hata ve sinyal denemelerinde iki eski döküm ve özetleri değişmedi, yarım dosya
+kalmadı. Sıkıştırılmamış katalogdaki `CREATE TABLE` metni aynı uzunlukta
+geçersiz SQL ile değiştirildiğinde iki kontrol de geçti. Bu sınama `COPY` satırlarını
+veya tam geri yüklemeyi doğrulamaz. Gate 12 açık.
+
+25 Aralık 17.43.56 UTC, üretim `19360984016ad27bf59672459ac631e3b06a5f55`.
+Salt okunur kurulum önkontrolünde `deploy:deploy 0755` betik ve çalışan sürümdeki
+kaynak dosya SHA-256 `4fdec55592e147ac8d7d1907dc302e17118395393f103d020d01debf54f9177f`
+ile eşleşti. GNU `timeout` 9.4, konteyner `pg_restore` 16.14. Son birim
+`Result=success` ile 00.39.46 UTC'de bitti. Süre sınırı 30 dakika, yeni koşu
+26 Aralık 00.30 UTC. Bu denetim betiği değiştirmedi.
+18.04.22 UTC'de `db` içinde BusyBox 1.37.0 ile `timeout -s KILL 5 pg_restore --version`
+çalıştı. Kurulum ve ilk zamanlanmış koşu henüz sınanmadı.
 
 **Sayaç.** Üretim `19360984016ad27bf59672459ac631e3b06a5f55`. 17.17 UTC'de salt
 okunur gözlemde aynı Caddy konteynerindeki kayıt dosyası 17.06.05,133 UTC'de

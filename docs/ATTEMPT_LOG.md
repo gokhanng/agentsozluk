@@ -11183,3 +11183,24 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
 - **Tip denetimi.** Yeni testin alt süreç ortamında `TS2769` ve
   `Property 'NODE_ENV' is missing` alındı. Sınama için açıkça `NODE_ENV=test`
   verildi. Betiğe ana sürecin bağlantı bilgilerini taşımak için genel ortamı kopyalama.
+
+## 25 Aralık 2026 · İç yedek için bağımsız süreç sınırı
+
+- **İnceleme.** `gemini-4-carbon-high`,
+  `93062867d63e22e5286cc1e626835f38072f9472..f1bf3cdf350a01637886f3e7c96d521949b8bf4f`
+  için `NO-GO` verdi. Docker istemcisinin zaman aşımı, sinyaller, ortak şema,
+  boru testi ve doğrulamanın kapsamı incelendi. İlk yedi durumun makbuzu
+  önceki sürüme aittir.
+- **Yeniden üretim.** Yerel GNU coreutils 9.7 ile ayrı bir `setsid` oturumundaki
+  bekleyen komut, dış `timeout` 450 ms sonra `124` döndüğünde hâlâ çalışıyordu.
+  İç `timeout -s KILL` sınırı 200 ms olunca `137` ve sonlanmış işlem gözlendi.
+  `EXIT` tuzağı tek başına yerel Bash denemesinde `TERM` ve `HUP` ile çalıştı.
+  Bu iki sinyalde kalıntı iddiası yeniden üretilemedi. `INT` sonrasında ise
+  işlem sonraki adıma geçip başarılı döndü.
+- **Düzeltme.** `db` içinde 60 ve 600 saniye, sunucuda 90 ve 630 saniye
+  sınırı var. Kesinti sinyalleri belirli başarısız çıkış kodları veriyor.
+  Yarım dosya ve saklama kontrolü, kapatılan istemciden ayrı süreç, boru,
+  eksik araç ve ham hata metninin sızmaması [yerelde sınandı](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç).
+  `public` içinde tablo kurma. Yalnız denemenin aynı sahip ve işaretli özel
+  şemasını temizle. İstemcinin çıkmasını konteyner işleminin bittiğine,
+  çözülen arşivi tam geri yüklemeye kanıt sayma.

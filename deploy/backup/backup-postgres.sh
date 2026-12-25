@@ -24,11 +24,16 @@ die() {
 }
 
 cleanup() {
+  trap '' HUP INT TERM
   [[ -z "${PART_FILE}" ]] || rm -f -- "${PART_FILE}"
   [[ -z "${CHECKSUM_PART}" ]] || rm -f -- "${CHECKSUM_PART}"
   [[ -z "${STDERR_PART}" ]] || rm -f -- "${STDERR_PART}"
+  PART_FILE= CHECKSUM_PART= STDERR_PART=
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 [[ ${EUID} -ne 0 && $(id -un) == deploy ]] || die 'run as deploy, not root'
 for command_name in awk chmod date df docker find flock grep id mv rm sed sha256sum stat timeout; do
@@ -141,15 +146,20 @@ backup_bytes=$(stat -c '%s' "${PART_FILE}")
   || die "backup reached the output limit (${output_limit_bytes} bytes); disk reserve protected"
 # END dump-cap
 (( backup_bytes >= MIN_BACKUP_BYTES )) || die "backup is unexpectedly small (${backup_bytes} bytes)"
-timeout --kill-after=30 60 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
-  pg_restore --list <"${PART_FILE}" >/dev/null 2>&1 \
-  || die 'pg_restore could not list the custom-format backup catalog'
-# Katalog ve bayt eşliği bozuk bir veri bloğunu yakalayamaz. Kalıcı ad, sağlama
-# toplamı ve eski kopyaların temizliğinden önce aynı PG16 ile bütün blokları çöz.
-# SQL diske veya veritabanına gitmez. Hata ve zaman aşımında EXIT yarım dosyayı kaldırır.
-timeout --kill-after=30 600 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
-  pg_restore --exit-on-error --file=/dev/null <"${PART_FILE}" >/dev/null 2>&1 \
-  || die 'pg_restore could not decode the custom-format backup data'
+# İstemciye sinyal göndermek konteynerdeki pg_restore'u durdurmayabilir.
+# İç sınır BusyBox ve GNU ile çalışır. Dış sınır Docker bağlantısını da kapsar.
+verify_archive() {
+  local stage=$1 seconds=$2 rc=0
+  shift 2
+  timeout --kill-after=30 "$((seconds + 30))" \
+    docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
+    timeout -s KILL "${seconds}" pg_restore "$@" <"${PART_FILE}" >/dev/null 2>&1 || rc=$?
+  (( rc == 0 )) || die "pg_restore ${stage} failed (exit=${rc})"
+}
+verify_archive list 60 --list
+# Katalog ve bayt eşliği sıkıştırılmış veri bloklarının açılabildiğini kanıtlamaz.
+# SQL hiçbir veritabanında çalıştırılmaz. Tam restore provası ayrı kalır.
+verify_archive decode 600 --exit-on-error --file=/dev/null
 
 backup_hash=$(sha256sum "${PART_FILE}" | awk '{print $1}')
 [[ ${backup_hash} =~ ^[0-9a-f]{64}$ ]] || die 'could not calculate backup checksum'

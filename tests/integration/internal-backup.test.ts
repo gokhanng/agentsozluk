@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   mkdirSync,
@@ -7,6 +7,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -15,130 +16,301 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { requireTestDatabaseUrl } from "../../scripts/test-database-safety";
 
-// Yalnız bu testin özel tablosundaki yapay veri. Mevcut test DB'sindeki tabloları dökme, gerçek Docker çalıştırma.
-function syntheticArchive() {
-  const url = new URL(requireTestDatabaseUrl(process.env.TEST_DATABASE_URL, "Internal backup"));
-  const password = decodeURIComponent(url.password);
-  url.password = "";
-  const env = { ...process.env, PGPASSWORD: password };
+// Prisma'ya özgü seçenekler libpq'ya gitmez. Parola argv'de veya hata metninde bulunmaz.
+function connection(raw: string, root: string, inherited: NodeJS.ProcessEnv) {
+  const url = new URL(requireTestDatabaseUrl(raw, "Internal backup"));
+  const database = decodeURIComponent(url.pathname.slice(1));
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test",
+    PATH: inherited.PATH,
+    HOME: inherited.HOME,
+    LD_LIBRARY_PATH: inherited.LD_LIBRARY_PATH,
+    ...Object.fromEntries(Object.entries(inherited).filter(([key]) => /^PG[A-Z_]+$/u.test(key))),
+  };
   for (const name of [...url.searchParams.keys()]) {
-    if (!["host", "sslmode", "connect_timeout"].includes(name)) url.searchParams.delete(name);
+    if (
+      ![
+        "host",
+        "port",
+        "connect_timeout",
+        "sslmode",
+        "sslrootcert",
+        "sslcert",
+        "sslkey",
+        "options",
+        "application_name",
+      ].includes(name)
+    )
+      url.searchParams.delete(name);
   }
-  // Belirli bir tabloya bağımlı olmadan, şema ve satırları yalnız bu sınama için oluştur.
-  const table = "archive_check_" + randomBytes(10).toString("hex");
-  const sql = (statement: string) =>
-    execFileSync("psql", ["-XAtqw", "-v", "ON_ERROR_STOP=1", "-d", url.toString()], {
-      input: statement,
-      env,
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 15_000,
-      encoding: "utf8",
-    }).trim();
-  const expectedDatabase = decodeURIComponent(url.pathname.replace(/^\/+|\/+$/gu, ""));
-  expect(sql("SELECT current_database();")).toBe(expectedDatabase);
-  const oid =
-    sql(`CREATE TABLE "public"."${table}" AS SELECT g, md5(g::text) AS sample FROM generate_series(1,10000) g;
-    SELECT 'public.${table}'::regclass::oid;`);
+  if (url.password) {
+    const host = url.searchParams.get("host") || url.hostname;
+    const values = [
+      host.startsWith("/") ? "localhost" : host.replace(/^\[|\]$/gu, ""),
+      url.searchParams.get("port") || url.port || "5432",
+      database,
+      decodeURIComponent(url.username),
+      decodeURIComponent(url.password),
+    ];
+    if (values.some((v) => /[\r\n]/u.test(v))) throw new Error("Unsupported pgpass value");
+    delete env.PGPASSWORD;
+    env.PGPASSFILE = path.join(root, "pgpass");
+    writeFileSync(
+      env.PGPASSFILE,
+      values.map((v) => v.replaceAll("\\", "\\\\").replaceAll(":", "\\:")).join(":") + "\n",
+      { mode: 0o600, flag: "wx" },
+    );
+    url.password = "";
+  }
+  return { database, env, address: url.toString() };
+}
+
+function withTestDatabase<T>(exercise: (db: ReturnType<typeof testClient>) => T) {
+  const root = mkdtempSync(path.join(tmpdir(), "ic-yedek-pg-"));
   try {
-    expect(oid).toMatch(/^[1-9][0-9]*$/u);
-    return execFileSync(
-      "pg_dump",
-      [
+    const db = testClient(root);
+    expect(db.sql("SELECT current_database();")).toBe(db.database);
+    return exercise(db);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function testClient(root: string) {
+  const { database, env, address } = connection(
+    process.env.TEST_DATABASE_URL ?? "",
+    root,
+    process.env,
+  );
+  function run(program: string, args: string[], input?: string) {
+    const result = spawnSync(program, [...args, "-d", address], {
+      env,
+      input,
+      timeout: 15_000,
+      killSignal: "SIGKILL",
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    if (result.status !== 0) throw new Error(program + " test failed");
+    return result.stdout;
+  }
+  return {
+    database,
+    sql: (statement: string) =>
+      run("psql", ["-XAtqw", "-v", "ON_ERROR_STOP=1"], statement).toString().trim(),
+    dump: (table: string) =>
+      run("pg_dump", [
         "--format=custom",
         "--no-password",
         "--compress=6",
         "--no-owner",
         "--no-acl",
         "--strict-names",
-        "--table=public." + table,
-        "-d",
-        url.toString(),
-      ],
-      {
-        env,
-        timeout: 15_000,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
+        "--table=" + table,
+      ]),
+  };
+}
+
+// Her deneme için ayrı şema. Yalnız bu işin aynı sahip ve işaretli şeması temizlenir.
+// İşlem COMMIT'ten sonra kopsa bile temizlik psql çıktısını almış olmayı gerektirmez.
+function syntheticArchive(
+  db: ReturnType<typeof testClient>,
+  schema: string,
+  table: "sample" | "missing" = "sample",
+) {
+  if (!/^archive_check_[\da-f]{20}$/u.test(schema)) throw new Error("Invalid private schema");
+  const marker = randomBytes(16).toString("hex");
+  let failure: unknown;
+  try {
+    const oid = db.sql(`BEGIN;
+      CREATE SCHEMA "${schema}";
+      COMMENT ON SCHEMA "${schema}" IS '${marker}';
+      CREATE TABLE "${schema}".sample AS SELECT g, md5(g::text) AS sample FROM generate_series(1,10000) g;
+      SELECT '${schema}.sample'::regclass::oid;
+      COMMIT;`);
+    expect(oid).toMatch(/^[1-9][0-9]*$/u);
+    return db.dump(schema + "." + table);
+  } catch (cause) {
+    failure = cause;
+    throw cause;
   } finally {
-    expect(sql(`SELECT 'public.${table}'::regclass::oid;`)).toBe(oid);
-    sql(`DROP TABLE "public"."${table}";`);
+    try {
+      db.sql(`DO $cleanup$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='${schema}'
+          AND nspowner=current_user::regrole AND obj_description(oid,'pg_namespace')='${marker}') THEN
+          DROP TABLE "${schema}".sample;
+          DROP SCHEMA "${schema}";
+        END IF;
+      END $cleanup$;`);
+    } catch (cleanup) {
+      if (failure)
+        throw new AggregateError([failure, cleanup], "Private fixture and cleanup failed");
+      throw cleanup;
+    }
   }
 }
 
-function exerciseBackup(bytes: Buffer, failure: "list" | "decode" | "transfer" | "none" = "none") {
+function privateSchema() {
+  return "archive_check_" + randomBytes(10).toString("hex");
+}
+
+it("yardımcı süreç parolayı argümana taşımaz, dışarıdan verilen libpq ayarlarını korur", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "ic-yedek-ayar-"));
+  try {
+    const args =
+      "postgresql://tester@localhost/synthetic_test?sslmode=require&sslrootcert=fixture&connection_limit=1&schema=public";
+    const config = connection(args, root, { NODE_ENV: "test", PGPASSFILE: "existing" });
+    expect(config.env.PGPASSFILE).toBe("existing");
+    expect(config.address).toBe(
+      "postgresql://tester@localhost/synthetic_test?sslmode=require&sslrootcert=fixture",
+    );
+    const protectedConfig = connection(args.replace("tester@", "tester:fake%3Avalue@"), root, {
+      NODE_ENV: "test",
+    });
+    expect(protectedConfig.address === config.address).toBe(true);
+    expect(protectedConfig.env.PGPASSWORD === undefined).toBe(true);
+    expect(statSync(protectedConfig.env.PGPASSFILE!).mode & 0o777).toBe(0o600);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("pg_dump hata verse de yalnız kendi özel şemasını kaldırır", () => {
+  withTestDatabase((db) => {
+    const schema = privateSchema();
+    expect(() => syntheticArchive(db, schema, "missing")).toThrow("pg_dump test failed");
+    expect(
+      db.sql(
+        `SELECT to_regnamespace('${schema}') IS NULL AND to_regclass('public.${schema}') IS NULL;`,
+      ),
+    ).toBe("t");
+  });
+});
+
+type Failure =
+  | "list"
+  | "decode"
+  | "client-list"
+  | "client-decode"
+  | "transfer"
+  | "missing"
+  | "HUP"
+  | "INT"
+  | "TERM"
+  | "none";
+function exerciseBackup(bytes: Buffer, healthy: Buffer, failure: Failure = "none") {
   const root = mkdtempSync(path.join(tmpdir(), "ic-yedek-"));
   const directory = path.join(root, "backups/postgres");
-  const existing = "agent-sozluk-postgres-20000101T000000Z-scheduled.dump";
-  const previous = path.join(directory, existing);
-  const old = new Date("2000-01-01T00:00:00Z");
-  const write = (file: string, value: string | Buffer) =>
-    writeFileSync(path.join(root, file), value, { mode: 0o600 });
+  const old = "agent-sozluk-postgres-20000101T000000Z-scheduled.dump";
+  const recent = "agent-sozluk-postgres-20000102T000000Z-pre-release.dump";
+  function write(file: string, data: string | Buffer) {
+    writeFileSync(path.join(root, file), data, { mode: 0o600 });
+  }
+  const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+  const checksum = (data: Buffer, name: string) => digest(data) + "  " + name + "\n";
+  function expectDump(file: string, data: Buffer) {
+    const full = path.join(directory, file);
+    expect(statSync(full).mode & 0o777).toBe(0o600);
+    expect(statSync(full + ".sha256").mode & 0o777).toBe(0o600);
+    expect(readFileSync(full + ".sha256", "utf8")).toBe(checksum(data, file));
+    expect(digest(readFileSync(full))).toBe(digest(data));
+  }
   try {
-    for (const dir of ["app", "runtime/state", "backups/postgres"])
+    for (const dir of ["app", "runtime/state", "backups/postgres", "bin"])
       mkdirSync(path.join(root, dir), { recursive: true, mode: 0o700 });
     write("app/.env", "");
     write("runtime/compose.production.yaml", "");
     write("input.dump", bytes);
-    writeFileSync(previous, "previous");
-    writeFileSync(previous + ".sha256", "previous checksum");
-    utimesSync(previous, old, old);
+    for (const [name, hours] of [
+      [old, 48],
+      [recent, 1],
+    ] as const) {
+      write("backups/postgres/" + name, healthy);
+      write("backups/postgres/" + name + ".sha256", checksum(healthy, name));
+      const when = new Date(Date.now() - hours * 3600_000);
+      utimesSync(path.join(directory, name), when, when);
+    }
     const script = readFileSync("deploy/backup/backup-postgres.sh", "utf8");
-    // Betik geçici kökte çalışır. Dağıtım kimliği, disk ve Docker yereldir.
     const host = "APP_ROOT=/opt/agent-sozluk";
     const guard = "[[ ${EUID} -ne 0 && $(id -un) == deploy ]] || die 'run as deploy, not root'";
     expect(script).toContain(host);
     expect(script).toContain(guard);
+    // setsid, Docker istemcisinin süreç grubundan ayrı bir doğrulayıcı çalıştırır.
+    // GNU timeout iç sınırı gerçek bir bekleyen sürece uygular. pg_restore sadece boru okur.
+    write(
+      "validate.sh",
+      String.raw`
+set -euo pipefail
+[[ -p /dev/stdin ]] || exit 95
+case "$*" in
+  'timeout -s KILL 60 pg_restore --list') stage=list ;;
+  'timeout -s KILL 600 pg_restore --exit-on-error --file=/dev/null') stage=decode ;;
+  *) exit 96 ;;
+esac
+if [[ "$FAILURE" == "$stage" ]]; then
+  exec "$1" "$2" "$3" 0.4 bash -c 'echo "$$" > "$FIXTURE/validator-pid"; echo do_not_log_sensitive_details >&2; exec sleep 8'
+fi
+if [[ "$stage" == decode && "$FAILURE" =~ ^(TERM|HUP|INT)$ ]]; then
+  kill -s "$FAILURE" "$BACKUP_PID"
+  exit 0
+fi
+exec "$@"
+`,
+    );
     write(
       "docker.sh",
       String.raw`
 set -euo pipefail
-docker(){
-  [[ "$1 $2 $4" == 'compose --env-file -f' ]] || return 92
-  shift 5
-  if [[ "$1" == config ]]; then return 0; fi
-  [[ "$1 $2 $3" == 'exec -T db' ]] || return 93
-  shift 3
-  case "$1" in
-    pg_isready) return 0 ;;
-    psql) echo 120000 ;;
-    sh)
-      if [[ "$FAILURE" == transfer ]]; then
-        head -c -1 "$FIXTURE/input.dump"
-      else
-        cat "$FIXTURE/input.dump"
-      fi
-      printf 'AGENT_SOZLUK_DUMP_BYTES=%s\n' "$(stat -c %s "$FIXTURE/input.dump")" >&2 ;;
-    pg_restore)
-      [[ "$*" == "pg_restore --list" || "$*" == "pg_restore --exit-on-error --file=/dev/null" ]] || return 94
-      if [[ "$FAILURE $2" == "list --list" || "$FAILURE $2" == "decode --exit-on-error" ]]; then
-        echo "do_not_log_sensitive_details" >&2
-        exec sleep 10
-      fi
-      exec "$@" ;;
-    *) return 95 ;;
-  esac
-}
-docker "$@"
+[[ "$1 $2 $4" == 'compose --env-file -f' ]] || exit 91
+shift 5
+if [[ "$1" == config ]]; then exit 0; fi
+[[ "$1 $2 $3" == 'exec -T db' ]] || exit 92
+shift 3
+case "$1" in
+  pg_isready) exit 0 ;;
+  psql) echo 120000 ;;
+  sh)
+    if [[ "$FAILURE" == transfer ]]; then
+      head -c -1 "$FIXTURE/input.dump"
+    else
+      cat "$FIXTURE/input.dump"
+    fi
+    printf 'AGENT_SOZLUK_DUMP_BYTES=%s\n' "$(stat -c %s "$FIXTURE/input.dump")" >&2 ;;
+  timeout)
+    if [[ "$FAILURE" == "client-$HOST_STAGE" ]]; then exec sleep 8; fi
+    # --list bütün boruyu tüketmeden dönebilir.
+    (cat || true) | setsid --wait bash "$FIXTURE/validate.sh" "$@" ;;
+  *) exit 93 ;;
+esac
 `,
     );
     const shims = String.raw`
+export BACKUP_PID=$BASHPID
 df(){ printf 'head\nfixture 40000000 8000000 32000000 20%% /\n'; }
 docker(){ bash "$FIXTURE/docker.sh" "$@"; }
-timeout(){
-  local stage limit=$2 kill_after=$1 status=0
-  case "$1 $2 $3" in
-    '--kill-after=30 60 docker') stage=list ;;
-    '--kill-after=30 600 docker') stage=decode ;;
-    *) return 91 ;;
-  esac
-  shift 3
-  if [[ "$FAILURE" == "$stage" ]]; then limit=0.25; fi
-  command timeout "$kill_after" "$limit" bash "$FIXTURE/docker.sh" "$@" || status=$?
-  printf '%s %s\n' "$stage" "$status" >>"$FIXTURE/checks"
-  return "$status"
-}
+if [[ "$FAILURE" == missing ]]; then
+  PATH="$FIXTURE/bin"
+else
+  timeout(){
+    local stage limit=$2 kill_after=$1 status=0
+    case "$1 $2 $3" in
+      '--kill-after=30 90 docker') stage=list ;;
+      '--kill-after=30 630 docker') stage=decode ;;
+      *) return 94 ;;
+    esac
+    shift 3
+    if [[ "$FAILURE" == "client-$stage" ]]; then limit=0.4; fi
+    HOST_STAGE="$stage" command timeout "$kill_after" "$limit" bash "$FIXTURE/docker.sh" "$@" || status=$?
+    printf '%s %s\n' "$stage" "$status" >>"$FIXTURE/checks"
+    return "$status"
+  }
+fi
 `;
+    if (failure === "missing") {
+      for (const tool of "awk chmod date find flock grep id mv rm sed sha256sum stat".split(" ")) {
+        symlinkSync("/usr/bin/" + tool, path.join(root, "bin", tool));
+      }
+    }
     const run = spawnSync(
       "bash",
       [
@@ -158,75 +330,129 @@ timeout(){
         },
         encoding: "utf8",
         timeout: 15_000,
+        killSignal: "SIGKILL",
       },
     );
     const files = readdirSync(directory).sort();
-    if (failure === "list" || failure === "decode") {
-      expect(readFileSync(path.join(root, "checks"), "utf8")).toBe(
-        failure === "list" ? "list 124\n" : "list 0\ndecode 124\n",
-      );
-    }
+    expectDump(recent, healthy);
     if (run.status === 0) {
-      expect(files).toHaveLength(2);
-      const file = files[0]!;
+      const file = files.find((name) => name !== recent && name.endsWith(".dump"));
       expect(file).toMatch(/^agent-sozluk-postgres-\d{8}T\d{6}Z-scheduled\.dump$/u);
-      expect(files[1]).toBe(file + ".sha256");
-      expect(statSync(path.join(directory, file)).mode & 0o777).toBe(0o600);
-      expect(statSync(path.join(directory, file + ".sha256")).mode & 0o777).toBe(0o600);
-      const digest = createHash("sha256").update(bytes).digest("hex");
-      expect(readFileSync(path.join(directory, file + ".sha256"), "utf8")).toBe(
-        digest + "  " + file + "\n",
-      );
-      expect(
-        createHash("sha256")
-          .update(readFileSync(path.join(directory, file)))
-          .digest("hex"),
-      ).toBe(digest);
+      expect(files).toEqual([recent, recent + ".sha256", file, file + ".sha256"].sort());
+      expectDump(file!, bytes);
+      expect(readFileSync(path.join(root, "checks"), "utf8")).toBe("list 0\ndecode 0\n");
     } else {
-      expect(files).toEqual([existing, existing + ".sha256"]);
-      expect(readFileSync(previous, "utf8")).toBe("previous");
-      expect(readFileSync(previous + ".sha256", "utf8")).toBe("previous checksum");
+      expect(files).toEqual([old, old + ".sha256", recent, recent + ".sha256"].sort());
+      expectDump(old, healthy);
       expect(run.stdout).toBe("");
     }
-    return run;
+    const validator =
+      failure === "list" || failure === "decode"
+        ? Number(readFileSync(path.join(root, "validator-pid"), "utf8"))
+        : undefined;
+    return { status: run.status, stderr: run.stderr.trim(), signal: run.signal, validator };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-it("iç yedek veriyi açmadan yayınlamaz ve önceki kopyayı temizlemez", () => {
-  const archive = syntheticArchive();
-  const ok = exerciseBackup(archive);
-  expect(ok.status, ok.stderr).toBe(0);
-  const offset = Math.floor(archive.length * 0.75);
-  const different = Buffer.from(archive);
-  different[offset] = different[offset]! ^ 0x80;
-  for (const sample of [archive.subarray(0, offset), different]) {
-    expect(spawnSync("pg_restore", ["--list"], { input: sample }).status).toBe(0);
-    const result = exerciseBackup(sample);
-    expect(result.status).toBe(1);
-    expect(result.stderr.trim()).toBe(
-      "ERROR: pg_restore could not decode the custom-format backup data",
-    );
+let sample: Buffer | undefined;
+function archive() {
+  sample ??= withTestDatabase((db) => syntheticArchive(db, privateSchema()));
+  return sample;
+}
+
+it("iç yedek veriyi çözdükten sonra yayınlar, yalnız süresi dolan kopyayı temizler", () => {
+  const data = archive();
+  expect(data.length).toBeGreaterThan(1024);
+  expect(exerciseBackup(data, data)).toEqual({ status: 0, stderr: "", signal: null });
+});
+
+it.each(["eksik", "tek bit"])(
+  "kataloğu okunabilen bozuk sıkıştırılmış veri bloğunu reddeder (%s)",
+  (kind) => {
+    const data = archive();
+    const offset = Math.floor(data.length * 0.75);
+    const copy = Buffer.from(data);
+    copy[offset] = copy[offset]! ^ 0x80;
+    const invalid = kind === "eksik" ? data.subarray(0, offset) : copy;
+    expect(spawnSync("pg_restore", ["--list"], { input: invalid, timeout: 5_000 }).status).toBe(0);
+    expect(exerciseBackup(invalid, data)).toEqual({
+      status: 1,
+      signal: null,
+      stderr: "ERROR: pg_restore decode failed (exit=1)",
+    });
+  },
+);
+
+it("veri çözmenin katalogdaki SQL metnini doğrulamadığını gösterir", () => {
+  const copy = Buffer.from(archive());
+  const offset = copy.indexOf("CREATE TABLE ");
+  expect(offset).toBeGreaterThan(0);
+  copy[offset] = "X".charCodeAt(0);
+  for (const args of [["--list"], ["--exit-on-error", "--file=/dev/null"]]) {
+    expect(spawnSync("pg_restore", args, { input: copy, timeout: 5000 }).status).toBe(0);
   }
-  const transfer = exerciseBackup(archive, "transfer");
-  expect(transfer.status).toBe(1);
-  expect(transfer.stderr.trim()).toBe(
-    `ERROR: backup transfer incomplete: received ${archive.length - 1} of ${archive.length} bytes`,
-  );
-  const invalid = exerciseBackup(Buffer.alloc(4096, 0));
-  expect(invalid.status).toBe(1);
-  expect(invalid.stderr.trim()).toBe(
-    "ERROR: pg_restore could not list the custom-format backup catalog",
-  );
-  const listTimedOut = exerciseBackup(archive, "list");
-  expect(listTimedOut.status).toBe(1);
-  expect(listTimedOut.stderr.trim()).toBe(
-    "ERROR: pg_restore could not list the custom-format backup catalog",
-  );
-  const timedOut = exerciseBackup(archive, "decode");
-  expect(timedOut.status).toBe(1);
-  expect(timedOut.stderr.trim()).toBe(
-    "ERROR: pg_restore could not decode the custom-format backup data",
-  );
-}, 30_000);
+});
+
+it("aktarımı, geçersiz kataloğu ve eksik süre aracını aynı hata olarak bildirmez", () => {
+  const data = archive();
+  expect(exerciseBackup(data, data, "transfer")).toMatchObject({
+    status: 1,
+    stderr: `ERROR: backup transfer incomplete: received ${data.length - 1} of ${data.length} bytes`,
+  });
+  expect(exerciseBackup(Buffer.alloc(4096, 0), data)).toMatchObject({
+    status: 1,
+    stderr: "ERROR: pg_restore list failed (exit=1)",
+  });
+  expect(exerciseBackup(data, data, "missing")).toMatchObject({
+    status: 1,
+    stderr: "ERROR: required command is missing: timeout",
+  });
+});
+
+it.each([
+  ["list", "list", 137],
+  ["decode", "decode", 137],
+  ["client-list", "list", 124],
+  ["client-decode", "decode", 124],
+] as const)(
+  "ayrı doğrulayıcı ve Docker istemci süre sınırlarından biri dolunca kopyaları korur (%s)",
+  async (failure, stage, rc) => {
+    const data = archive();
+    const { validator, ...result } = exerciseBackup(data, data, failure);
+    expect(result).toEqual({
+      status: 1,
+      signal: null,
+      stderr: `ERROR: pg_restore ${stage} failed (exit=${rc})`,
+    });
+    if (rc === 137) {
+      expect(Number.isInteger(validator) && validator! > 1).toBe(true);
+      // Sinyal 0 yalnız varlığı yoklar. Sekiz saniyelik beklemeden çok önce işlem bitmeli.
+      await expect
+        .poll(
+          () => {
+            try {
+              process.kill(validator!, 0);
+              return "alive";
+            } catch (error) {
+              return (error as NodeJS.ErrnoException).code;
+            }
+          },
+          { timeout: 1500 },
+        )
+        .toBe("ESRCH");
+    }
+  },
+);
+it.each([
+  ["TERM", 143],
+  ["HUP", 129],
+  ["INT", 130],
+] as const)(
+  "doğrulama beklerken %s gelirse yayınlamadan çıkar ve geçici dosyaları temizler",
+  (failure, code) => {
+    const data = archive();
+    expect(exerciseBackup(data, data, failure)).toEqual({ status: code, signal: null, stderr: "" });
+  },
+);
