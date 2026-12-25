@@ -200,6 +200,27 @@ describe("agent control plane with PostgreSQL", () => {
       evaluateCircuitBreakers({ ...config, consecutiveCodexFailures: 100 }, wide).runtimePaused,
     ).toBe(false);
     expect((await read(at(1))).consecutiveCodexFailures).toBe(0);
+    // Bir koşuya ait olay, yönetici düzeyindeki sayaç başlangıcını değiştiremez.
+    const lastRun = await integrationDatabase.agentRun.findFirstOrThrow({
+      where: { agentProfileId: first.agent.profile.id, finishedAt: at(-3) },
+      select: { id: true },
+    });
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        eventType: "breaker.reset",
+        agentProfileId: first.agent.profile.id,
+        runId: lastRun.id,
+        createdAt: at(-1),
+        occurredAt: at(-1),
+        safeMessage: "Koşu kapsamlı olay.",
+        metadata: {},
+      },
+    });
+    expect(await read()).toMatchObject({
+      consecutiveCodexFailures: 5,
+      terminalRunsInErrorWindow: 15,
+      failedRunsInErrorWindow: 9,
+    });
     // Reset anına eşit kayıt seriye alınmaz. Hata oranı penceresi aynı anı içerir.
     await integrationDatabase.agentRuntimeEvent.create({
       data: {

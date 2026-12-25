@@ -4677,7 +4677,9 @@ components:
           type: boolean
           const: false
           description: >-
-            İşçi, hata öncesi hiçbir sağlayıcı çağrısı başlatmadıysa bildirir.
+            İşçi, bu denemede hata öncesi hiçbir sağlayıcı çağrısı başlatmadıysa bildirir.
+            Sunucu, yalnız ilk denemede ve sunucudaki kayıtlarla çelişmiyorsa
+            bu beyanı koşunun tamamı için saklar.
             Alanın eksik olması çağrı yapılıp yapılmadığını göstermez.
             Gezinme kolu kaydı dışında çağrı veya kullanım bilgisiyle birlikte gönderilemez.
         workerId: { type: string, minLength: 3, maxLength: 200 }

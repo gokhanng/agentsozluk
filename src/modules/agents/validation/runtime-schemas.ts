@@ -713,7 +713,7 @@ export const runtimeCompleteSchema = z
 
 // Gezinme kolu çağrıdan önce atanabilir. Kullanım bilgisi veya denenmiş bir
 // faz varsa aynı raporun çağrısız sayılmasına izin verme.
-const noCallUsageSchema = usageMetadataSchema
+export const noCallUsageSchema = usageMetadataSchema
   .pick({
     provider: true,
     model: true,

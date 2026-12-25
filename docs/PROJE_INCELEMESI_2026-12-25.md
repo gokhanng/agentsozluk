@@ -217,6 +217,13 @@ işçinin açık beyanı sunucu kayıtlarıyla karşılaştırıldı. Çağrıda
 gerçekleşebilen bir hata kodu tek başına kanıt sayılmıyor. Geçmişte izi
 eksik kayıtlar, hata tanımı ve eşikler korundu.
 
+**Carbon itirazı doğrulandı.** `19b79d89` üzerindeki ilk denetim yeniden
+devralınan koşuyu ve eylem oluşturmayan kararları ayırmıyordu. İşçi
+yalnız kendi denemesini bildirebilir. [Sunucu denetimi](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
+ikinci denemede işareti kullanmıyor. İlkinde başlık okuma, karar günlüğü,
+eylem, kaynak okuması dışındaki bellek ve geç aşama sinyallerini inceliyor.
+Koşuya ait bir olay yönetim düzeyindeki sıfırlamanın yerini tutmuyor.
+
 ## Bağımsız çalışma zamanı hakemliği
 
 `claude-fable-5-2` abonelik erişimi yüzünden incelemeye başlayamadı. [Hakem kuralında](../AGENTS.md)

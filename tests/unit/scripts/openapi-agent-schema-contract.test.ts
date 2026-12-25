@@ -3,6 +3,7 @@ import {
   runtimeCodexPhases,
 } from "@/modules/agents/domain/provider-failure-telemetry";
 import {
+  noCallUsageSchema,
   preProviderFailureCodes,
   runtimeCodexInvocationLimit,
   runtimeFailSchema,
@@ -152,6 +153,14 @@ describe("OpenAPI agent mutation schema contracts", () => {
 describe("OpenAPI provider telemetry wire alignment", () => {
   it("çağrısız hata bildirimini yalnız işçinin gönderebildiği durum ve kodlara açar", () => {
     const schema = sourceDocument.components?.schemas?.RuntimeFailInput;
+    const condition = (schema as (OpenApiSchema & { then?: OpenApiSchema }) | undefined)?.then;
+    const usage = inlineSchema(condition?.properties?.usageMetadata, "noCallUsage");
+    expect(Object.keys(usage.properties ?? {}).sort()).toEqual(
+      Object.keys(noCallUsageSchema.shape).sort(),
+    );
+    const browse = inlineSchema(usage.properties?.browseExperiment, "noCallBrowse");
+    const outcome = inlineSchema(browse.properties?.outcome, "noCallBrowse.outcome");
+    expect(outcome.enum).toEqual(noCallUsageSchema.shape.browseExperiment.shape.outcome.options);
     expect(Object.keys(schema?.properties ?? {}).sort()).toEqual(
       Object.keys(runtimeFailSchema.shape).sort(),
     );
@@ -186,7 +195,14 @@ describe("OpenAPI provider telemetry wire alignment", () => {
             required: ["browseExperiment"],
             properties: {
               durationMs: { const: 0 },
-              browseExperiment: { properties: { attempted: { const: false } } },
+              browseExperiment: {
+                properties: {
+                  attempted: { const: false },
+                  durationMs: { const: 0 },
+                  selectedCount: { const: 0 },
+                  readTopicCount: { const: 0 },
+                },
+              },
             },
           },
         },

@@ -90,7 +90,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - [Çağrı sırası düzeltmesini](STATUS.md#25-aralık-2026--sağlayıcı-hatalarının-sırası)
   canlıya almadan önce son sıfırlama sonrası karar farkını yeniden ölç. Uygulama
   ve işçiyi eş sürümle değiştir. İlk çağrısız hata bildirimini ve kesicinin
-  son beş çağrısını karşılaştır. Eşikleri değiştirme.
+  son beş çağrısını karşılaştır. [Deneme ve koşu ayrımını](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
+  doğrula. İkinci denemede bildirim koşuya yazılmamalı. Yalnız yönetimin
+  küresel kaydı sıfırlama zamanı olabilir. Eşikleri değiştirme.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 - Kaynak raporunda [son alma zamanı ile olay kaydını](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)

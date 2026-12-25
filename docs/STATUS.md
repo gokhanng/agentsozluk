@@ -9372,3 +9372,24 @@ bellekte tekrarlanan aynı aralık 2.467 verdi. Bitiş imlecinin 60 saniye
 SQLite salt okunur açıldı. Önceki ve sonraki imleç, sayaç ve boşluk işareti
 aynı kaldı. 25 Aralık'ta o ana kadar `bosluk=0`. 23–24 Aralık açıklanmadı.
 Ham istek saklanmadı.
+
+### 25 Aralık 2026 · Koşu ile deneme ayrımı
+
+`gemini-4-carbon-high` incelemesi `19b79d89ff7b7e6c9b0b9852eaf3a76dd1694400`
+için `NO-GO` verdi. Yerel PostgreSQL 16.15'te eklenen 11 durumdan sekizinde
+işçi beyanı koşunun tamamına yanlış taşındı. İkinci deneme, başlık
+okuması, kaynak sonucuyla silinen okuma, reddedilen okuma, eylemsiz karar
+günlüğü ve üç geç aşama sinyalinde `/fail` yine `200` ile kapanmalı.
+İşaret bu sekizinde saklanmamalı. Değişiklikten sonra 11 yeni ve beş eski
+durum geçti. Erken `THINKING` tek başına sağlayıcı çağrısı göstermedi.
+Kaynak kaydından sonra iptal ve süre aşımı `PARTIAL` oldu. İki durumda da
+sınır birken önceki sağlayıcı hatası sayıldı. OpenAPI ile alan anahtarlarının
+ve gezinme sonuçlarının birebir uyumu dahil 25 test ve 155 işlem geçti.
+
+`19360984016ad27bf59672459ac631e3b06a5f55` üzerinde 20.23.04 UTC'de
+salt okunur ölçümde son 1.000 bitişin birinde birden fazla deneme vardı.
+Bu koşu çağrı aralığı dizisi bulunmayan sekiz kayıttan biriydi. Diğer
+yedisi tek denemeli, süreleri sıfır, `CONTROL_PLANE_HEARTBEAT_FAILED`
+ile bitmişti. Sekizinde de sorgulanan geç aşama, okuma ve karar izleri
+bulunmadı. Geçmiş koşular yeniden etiketlenmedi. 226 sıfırlamanın
+226'sı da küreseldi. Son sıfırlama 14.12.49,800 UTC idi.

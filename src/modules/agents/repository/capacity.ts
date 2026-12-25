@@ -460,7 +460,13 @@ export async function getRuntimeOperationalMetrics(
   ];
   const errorCutoff = new Date(input.now.getTime() - input.config.errorRateWindowMinutes * 60_000);
   const breakerReset = await transaction.agentRuntimeEvent.findFirst({
-    where: { eventType: "breaker.reset", createdAt: { lte: input.now } },
+    // Yalnız yönetim akışının küresel kaydı her iki pencereyi sıfırlayabilir.
+    where: {
+      agentProfileId: null,
+      runId: null,
+      eventType: "breaker.reset",
+      createdAt: { lte: input.now },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { createdAt: true },
   });

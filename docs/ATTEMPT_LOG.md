@@ -11325,3 +11325,25 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   geri kurup özeti doğrula. İmaj değiştiğinde konteyner araçlarını yeniden
   dene. Birim veya zamanlayıcıyı baştan kurma. Yeni gece çalışmadan önceki
   `Result=success` değerini yeni betiğe mal etme.
+
+## 25 Aralık 2026 · Sağlayıcı çağrısının denemeler arasında doğrulanması
+
+- **İnceleme.** `gemini-4-carbon-high` karşılaştırması
+  `7055382d93eb3cbb04c5c759d65ed77d0b54f6a5..19b79d89ff7b7e6c9b0b9852eaf3a76dd1694400`
+  için `NO-GO` verdi. Yerel PostgreSQL 16.15'te sekiz kez
+  `AssertionError: expected … to not have property "providerInvoked"`
+  alındı. Kira yenilendiğinde ikinci işçi yalnız kendi çağrılarını biliyor.
+  Başlık okuması, karara ait olay ve geç aşama sinyali eylem veya bellek
+  sayacını artırmadan saklanabiliyor.
+- **Çözüm.** İlk denemede, koşu kilidi altında eylem, bellek, sabitlenmiş
+  okuma ve koşuya ait olayları birlikte kontrol et. Kaynak sonucu algıyı
+  temizleyebildiğinden başlık isteğinin varlığını olayda da tut. Kimlik
+  veya metin ekleme. Çelişen işareti saklama, geçerli kapanışı engelleme.
+  [Kapanış ve seri](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
+  sınamaları geçti. Önceki deneme görülemiyorsa çağrısız varsayma.
+- **Sıfırlama kapsamı.** Aynı tabanda bir koşuya ait olay ile yönetimin
+  küresel kaydı ayrılmıyordu. Yerel testte beklenen seri, hata ve bitiş
+  sayıları `5/9/15` iken `0/0/0` alındı. Yalnız koşu ve yazar bağlantısı
+  olmayan küresel sıfırlamaları kullanınca `5/9/15` korundu. Yönetimin
+  gerçek sınırı eklendiğinde `1/6/11` alındı. Başlangıç anındaki eşitlik
+  kuralını, eşikleri veya geçmiş olayları değiştirme.
