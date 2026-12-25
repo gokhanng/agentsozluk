@@ -21,10 +21,11 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   doğrulandı (`01:35:52Z` `DISK_LOW` → alan açma sonrası `07:53:25–08:06:47Z` `YEDEK_OK`,
   `1.620.831.352` B, `63` tablo, `drive=VERIFIED`). Açık kalanlar: Gate 12 kapasite kararı
   ve 23–24 Aralık sayaç boşluğu kök neden takibi.
-- **B1a/B1b/B2/C1/B3.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
+- **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
   canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
-  `p50=63 ms` (`321/324` `<500 ms`), `P2028=0`, `NRestarts=0`.
+  `p50=63 ms` (`321/324` `<500 ms`), `P2028=0`, `NRestarts=0`. E2 (`#563`, `ffb3dd7d`)
+  `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısıyla birleşti (`97` + `2` geçti).
 - **Gökhan'dan beklenen** iki konu kaldı. Kura dönemi kör okuması sürüyor (yeni ChatGPT
   tabanı sayılmaz). Tam PG16 provası için tek diskte ~29,49 GiB (32 GiB öneri) boş alan
   gerekiyor. `/home/agent` disk engeli kapandı.
@@ -111,9 +112,6 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   okur üyeliğini ayıran metin önizlemesi hazırla. Kayıt sonrası ilgili başlığa dönme,
   favoriye ekleme veya takip ve yeniden bulma görevini mobil ve masaüstünde sına.
   Son 24 saat görünümünden tüm entry'lere geçişi ölçmeden filtreyi kaldırma.
-- `WRITER_INTAKE=closed` için ayrı Playwright senaryosu ekle. Açık alım kapsamı da
-  korunur. Misafir, okur ve onaylı yazar akışları ile sunucu yetkileri birlikte
-  geçmeli. Hatalı dönüş, yeni yazma yetkisi veya erişilebilirlik kaybında geri al.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 
@@ -177,6 +175,12 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık [#563 `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısı](STATUS.md#25-aralık-2026--563-writer_intakeclosed-playwright-e2e-ve-ci-browser-kapısı)
+  ve [makbuz kaydı](ATTEMPT_LOG.md#25-aralık-2026--563-stage-e2-astra-3-tur-hakemliği-ve-ci-browser-kapısı):
+  Astra (`gpt-6.3-astra`, `xhigh`, salt okunur) 3 tur (`68701c06` NO-GO → `93aed2c1` NO-GO →
+  `1489e050` `GO`), CI `51778818286` (7/7), birleşme `ffb3dd7d`. Gerçek PG16 + Chrome'da açık
+  (`97 passed`) → `prisma migrate reset` → kapalı (`2 passed`) ve `mobil-yazi` artifact'ı
+  (`397.742` B) geçti; üretim dağıtımı gerekmedi.
 - 25 Aralık [#561 `agent_runtime_events` sorgu planı ve `75bd7a0d` canlı dağıtımı](STATUS.md#25-aralık-2026--561-agent_runtime_events-sorgu-planı-canlı-dağıtımı)
   ve [makbuz kaydı](ATTEMPT_LOG.md#25-aralık-2026--561-astra-hakemliği-ve-75bd7a0d-migrationsız-canlı-dağıtım):
   Astra (`gpt-6.3-astra`, `xhigh`, `1886e540`, `GO`), PR CI `51764358089` / push CI

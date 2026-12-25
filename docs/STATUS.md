@@ -8788,3 +8788,32 @@ oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre
     `10:22:08Z` `RUNNING` (`errorCode=NONE`).
 - **Saatlik sağlık (`saglik.log`):** `2026-12-25T09:01:12Z SAGLIK OK` ve
   `2026-12-25T10:01:47Z SAGLIK OK` (A1 `07:53–08:06Z` yedeği sonrası normale döndü).
+
+## 25 Aralık 2026 — #563 WRITER_INTAKE=closed Playwright E2E ve CI browser kapısı
+
+- **Kapsam ve birleşme:** [#563](https://github.com/gokhanng/agentsozluk/pull/563)
+  (`feat/e2e-writer-intake-closed`, head `1489e050f6519b7277a4f5ca62a1735aa693fa3c`, taban
+  `df63da6bc1fe1c8cd34457c6cb20e44e63772d22`, birleşme
+  `ffb3dd7d792fed6e6b3743b4a9146d9f35241745`). Yalnız test, doğrulama betiği ve CI
+  yapılandırması değişti; üretim dağıtımı gerekmedi (canlı sürüm `75bd7a0d` olarak korundu).
+- **CI kanıtı (`51778818286`, 7/7 başarılı):** `quality`, `behavior`, `database`, `coverage`,
+  `browser`, `container` ve zorunlu `validate` geçti.
+  - `browser` (`160073175591`): `End-to-end tests` (`97 passed (2.5m)`) →
+    `Reset test database before closed writer intake E2E` (`Database reset successful`) →
+    `End-to-end tests (writer intake closed)` (`2 passed (20.3s)`) →
+    `Upload mobile type screenshots` (`Artifact mobil-yazi`, `397.742` B,
+    ID `17845708232`). `Upload Playwright failure artifacts` atlandı (`skipped`).
+  - Artifact'lar: `coverage` (`2.126.758` B) ve `mobil-yazi` (`397.742` B).
+- **Yerel doğrulamalar (`1489e050`):** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
+  `pnpm requirements:check` (`3/3`), Vitest (`4` dosya, `22/22`), `scanSecretText` (`14` dosya,
+  `0` bulgu), ESLint ignore stdin probları (`playwright-report-writer-intake-closed/trace/sw.bundle.js`
+  ve `test-results-writer-intake-closed/foo/bar.js`, `--no-warn-ignored --max-warnings=0`,
+  ikisi de `exit 0`). Ters üst süreç env ile Playwright `--list` kalıtım probları (`93aed2c1`):
+  `test:e2e` `97 tests in 8 files`, `test:agent-e2e` `24 tests in 1 file`,
+  `test:e2e:writer-intake-closed` `2 tests in 1 file`.
+- **Bağımsız hakem (Astra — `gpt-6.3-astra`, `xhigh`, salt okunur):**
+  - Round 1 (`68701c062f335abd5c86a9ea4abf03b1288526f2`): **NO-GO** (2 BLOCKER, 1 HIGH, 2 MEDIUM).
+  - Round 2 (`93aed2c1a02e3dc81923cca546031f6eac9bdf7b`): **NO-GO** (1 MEDIUM, 2 LOW).
+  - Round 3 (`1489e050f6519b7277a4f5ca62a1735aa693fa3c`): **GO** (tüm engelleyici bulgular
+    kapandı; engelleyici olmayan 1 LOW not: `playwright-writer-intake.test.ts` `toContain`
+    kontrolü yorum satırına alınmış kuralı ayırt etmiyor).
