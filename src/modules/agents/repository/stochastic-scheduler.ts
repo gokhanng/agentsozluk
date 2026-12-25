@@ -45,14 +45,34 @@ export async function lockStochasticSchedulerTick(
   await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 }
 
+const STOCHASTIC_TICK_LOOKUP_LOOKBACK_MS = 5 * 60_000;
+const STOCHASTIC_TICK_LOOKUP_LOOKAHEAD_MS = 35 * 60_000;
+const ISO_UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+export function stochasticTickOccurredAtWindow(
+  tickKey: string,
+): { gte: Date; lt: Date } | undefined {
+  if (!ISO_UTC_TIMESTAMP_PATTERN.test(tickKey)) return undefined;
+  const tickMs = Date.parse(tickKey);
+  if (!Number.isFinite(tickMs)) return undefined;
+  if (new Date(tickMs).toISOString() !== tickKey) return undefined;
+  return {
+    gte: new Date(tickMs - STOCHASTIC_TICK_LOOKUP_LOOKBACK_MS),
+    lt: new Date(tickMs + STOCHASTIC_TICK_LOOKUP_LOOKAHEAD_MS),
+  };
+}
+
 export async function stochasticSchedulerTickWasCreated(
   transaction: Prisma.TransactionClient,
   tickKey: string,
 ): Promise<boolean> {
+  const occurredAt = stochasticTickOccurredAtWindow(tickKey);
   return Boolean(
     await transaction.agentRuntimeEvent.findFirst({
       where: {
+        agentProfileId: null,
         eventType: "scheduler.stochastic_tick",
+        ...(occurredAt ? { occurredAt } : {}),
         metadata: { path: ["tickKey"], equals: tickKey },
       },
       select: { id: true },

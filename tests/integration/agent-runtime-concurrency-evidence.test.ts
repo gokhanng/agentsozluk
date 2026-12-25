@@ -19,6 +19,14 @@ import {
   recordEffectiveConcurrencyDecision,
   resolveEffectiveRuntimeConcurrency,
 } from "@/modules/agents/application/runtime-concurrency";
+import {
+  getLatestRuntimeFingerprintRecord,
+  RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE,
+} from "@/modules/agents/repository/capacity";
+import {
+  getLatestRuntimeConcurrencyDecisionEvent,
+  RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE,
+} from "@/modules/agents/repository/control-plane";
 import originalPersonaPack from "@/modules/agents/personas/original-personas.json";
 import {
   closeIntegrationDatabase,
@@ -628,4 +636,72 @@ describe("proven runtime concurrency with PostgreSQL", () => {
       ).toBe(false);
     });
   }
+
+  it("keeps global id DESC ordering and ignores agent-scoped decision and fingerprint events", async () => {
+    const [agent] = await createActiveAgents(1);
+    const agentProfileId = agent!.agent.profile.id;
+
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId: null,
+        eventType: RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE,
+        safeMessage: "Older decision id with newer occurredAt.",
+        occurredAt: new Date(NOW.getTime() + 60_000),
+        metadata: { fingerprint: "older-id-newer-time" },
+      },
+    });
+    const latestDecision = await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId: null,
+        eventType: RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE,
+        safeMessage: "Newer decision id with older occurredAt.",
+        occurredAt: new Date(NOW.getTime() - 60_000),
+        metadata: { fingerprint: "newer-id-older-time" },
+      },
+    });
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId,
+        eventType: RUNTIME_CONCURRENCY_DECISION_EVENT_TYPE,
+        safeMessage: "Agent-scoped decision event that must be ignored.",
+        occurredAt: new Date(NOW.getTime() + 120_000),
+        metadata: { fingerprint: "scoped-should-ignore" },
+      },
+    });
+
+    const selectedDecision = await getLatestRuntimeConcurrencyDecisionEvent(integrationDatabase);
+    expect(selectedDecision?.id).toBe(latestDecision.id);
+    expect(selectedDecision?.metadata).toEqual({ fingerprint: "newer-id-older-time" });
+
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId: null,
+        eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE,
+        safeMessage: "Older observed fingerprint id with newer occurredAt.",
+        occurredAt: new Date(NOW.getTime() + 60_000),
+        metadata: { codexVersion: "codex-cli 0.150.0" },
+      },
+    });
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId: null,
+        eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE,
+        safeMessage: "Newer observed fingerprint id with older occurredAt.",
+        occurredAt: new Date(NOW.getTime() - 60_000),
+        metadata: { codexVersion: "codex-cli 0.160.0" },
+      },
+    });
+    await integrationDatabase.agentRuntimeEvent.create({
+      data: {
+        agentProfileId,
+        eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE,
+        safeMessage: "Agent-scoped observed fingerprint event that must be ignored.",
+        occurredAt: new Date(NOW.getTime() + 120_000),
+        metadata: { codexVersion: "codex-cli 9.9.9" },
+      },
+    });
+
+    const selectedFingerprint = await getLatestRuntimeFingerprintRecord(integrationDatabase);
+    expect(selectedFingerprint?.usageMetadata).toEqual({ codexVersion: "codex-cli 0.160.0" });
+  });
 });

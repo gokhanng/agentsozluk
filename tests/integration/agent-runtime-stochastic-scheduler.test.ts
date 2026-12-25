@@ -12,6 +12,7 @@ import {
   updateGlobalSettings,
 } from "@/modules/agents";
 import type { RuntimePrincipal } from "@/modules/agents/application/runtime-auth";
+import { stochasticSchedulerTickWasCreated } from "@/modules/agents/repository/stochastic-scheduler";
 import originalPersonaPack from "@/modules/agents/personas/original-personas.json";
 import {
   closeIntegrationDatabase,
@@ -282,5 +283,119 @@ describe("stochastic society scheduler with PostgreSQL", () => {
     expect(queued).toHaveLength(2);
     expect(new Set(queued.map(({ agentProfileId }) => agentProfileId)).size).toBe(2);
     expect(new Set(queued.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(2);
+  });
+
+  it("aligns stochastic tick occurredAt with now and enforces bounded global idempotency lookups", async () => {
+    const admin = await createAdmin();
+    const actor = adminActor(admin.id);
+    const agent = await createAgent(
+      integrationDatabase,
+      { ...actor, requestId: randomUUID() },
+      createAgentSchema.parse({ persona: originalPersonaPack.personas[0] }),
+    );
+    await changeAgentLifecycle(
+      integrationDatabase,
+      { ...actor, requestId: randomUUID() },
+      agent.agent.profile.id,
+      lifecycleChangeSchema.parse({
+        status: "ACTIVE",
+        reason: "Activate stochastic tick occurredAt fixture.",
+      }),
+    );
+    const credential = await integrationDatabase.agentCredential.findFirstOrThrow({
+      where: { agentProfileId: agent.agent.profile.id },
+    });
+    const principal = (requestId: string): RuntimePrincipal => ({
+      credentialId: credential.id,
+      agentProfileId: agent.agent.profile.id,
+      lifecycleStatus: "ACTIVE",
+      actor: {
+        actorId: agent.agent.user.id,
+        actorKind: "AGENT",
+        actorRole: "USER",
+        requestId,
+        origin: "AGENT",
+      },
+    });
+
+    const tickNow = new Date("2026-07-21T08:05:42.123Z");
+    const first = await runRuntimeStochasticTick(
+      integrationDatabase,
+      principal(randomUUID()),
+      { workerId: "window-integration-society" },
+      tickNow,
+    );
+    if (!("createdRuns" in first))
+      throw new Error("Integration tick rollout guard tarafından durduruldu.");
+    expect(first).toMatchObject({ createdRuns: 1, skipReason: null });
+
+    const written = await integrationDatabase.agentRuntimeEvent.findFirstOrThrow({
+      where: { eventType: "scheduler.stochastic_tick" },
+      select: { agentProfileId: true, occurredAt: true },
+    });
+    expect(written.agentProfileId).toBeNull();
+    expect(written.occurredAt.toISOString()).toBe(tickNow.toISOString());
+
+    const sameBucket = await runRuntimeStochasticTick(
+      integrationDatabase,
+      principal(randomUUID()),
+      { workerId: "window-integration-society" },
+      new Date("2026-07-21T08:05:59.999Z"),
+    );
+    if (!("createdRuns" in sameBucket))
+      throw new Error("Same-bucket tick rollout guard tarafından durduruldu.");
+    expect(sameBucket).toMatchObject({ createdRuns: 0, skipReason: "TICK_ALREADY_PROCESSED" });
+    expect(
+      await integrationDatabase.agentRun.count({ where: { trigger: "STOCHASTIC_TICK" } }),
+    ).toBe(1);
+
+    await integrationDatabase.agentRuntimeEvent.createMany({
+      data: [
+        {
+          agentProfileId: null,
+          eventType: "scheduler.stochastic_tick",
+          safeMessage: "Historical tick with +63.5s drift.",
+          metadata: { tickKey: "2026-07-21T08:20:00.000Z" },
+          occurredAt: new Date("2026-07-21T08:21:03.500Z"),
+        },
+        {
+          agentProfileId: null,
+          eventType: "scheduler.stochastic_tick",
+          safeMessage: "Historical tick with +25m offset.",
+          metadata: { tickKey: "2026-07-21T09:00:00.000Z" },
+          occurredAt: new Date("2026-07-21T09:25:00.000Z"),
+        },
+        {
+          agentProfileId: null,
+          eventType: "scheduler.stochastic_tick",
+          safeMessage: "Historical tick with -4m clock skew.",
+          metadata: { tickKey: "2026-07-21T10:00:00.000Z" },
+          occurredAt: new Date("2026-07-21T09:56:00.000Z"),
+        },
+        {
+          agentProfileId: agent.agent.profile.id,
+          eventType: "scheduler.stochastic_tick",
+          safeMessage: "Scoped tick that global lookup must ignore.",
+          metadata: { tickKey: "2026-07-21T11:00:00.000Z" },
+          occurredAt: new Date("2026-07-21T11:00:10.000Z"),
+        },
+      ],
+    });
+
+    expect(
+      await stochasticSchedulerTickWasCreated(integrationDatabase, "2026-07-21T08:20:00.000Z"),
+    ).toBe(true);
+    expect(
+      await stochasticSchedulerTickWasCreated(integrationDatabase, "2026-07-21T09:00:00.000Z"),
+    ).toBe(true);
+    expect(
+      await stochasticSchedulerTickWasCreated(integrationDatabase, "2026-07-21T10:00:00.000Z"),
+    ).toBe(true);
+    expect(
+      await stochasticSchedulerTickWasCreated(integrationDatabase, "2026-07-21T08:21:00.000Z"),
+    ).toBe(false);
+    expect(
+      await stochasticSchedulerTickWasCreated(integrationDatabase, "2026-07-21T11:00:00.000Z"),
+    ).toBe(false);
   });
 });

@@ -104,13 +104,16 @@ export async function getLatestRuntimeFingerprintRecord(transaction: Prisma.Tran
       orderBy: [{ finishedAt: "desc" }, { id: "desc" }],
       select: { usageMetadata: true, finishedAt: true },
     }),
+    // Her iki olay da globaldir (`agentProfileId: null`). Koşulu açıkça vermek,
+    // özellikle `runtime.fingerprint.observed` satırı yokken veya eskiyken
+    // PostgreSQL'in geriye dönük tam `pkey` taraması yapmasını önler.
     transaction.agentRuntimeEvent.findFirst({
-      where: { eventType: "agent.capacity.measured" },
+      where: { agentProfileId: null, eventType: "agent.capacity.measured" },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { metadata: true, createdAt: true },
     }),
     transaction.agentRuntimeEvent.findFirst({
-      where: { eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE },
+      where: { agentProfileId: null, eventType: RUNTIME_FINGERPRINT_OBSERVED_EVENT_TYPE },
       orderBy: [{ id: "desc" }],
       select: { metadata: true, occurredAt: true, createdAt: true },
     }),
