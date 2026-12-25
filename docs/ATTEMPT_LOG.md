@@ -11157,3 +11157,83 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   `expected { …(14) } to not have property "reward"` sonucu verdi. Üç yeni ret kodu da
   aynı denetimden geçiyor. Gerçek kartta ödül alanı gözlenmedi. Birden fazla yasaklı
   alanı tek bir olumsuz küme kontrolüyle sınama.
+
+## 25 Aralık 2026 · #568 birleşmesi ve iç yedek sınaması
+
+- **Birleşme.** [#568](https://github.com/gokhanng/agentsozluk/pull/568),
+  `72e7aacce4f845dd92ac9c088b4afab77b8d45dc` üzerinde [7/7](https://github.com/gokhanng/agentsozluk/actions/runs/51820871927).
+  `validate` başarılı, güncel taban `bdbb861a56a30097ae4cb8d765f84eefd7056914`,
+  açık yorum ve inceleme engeli yok. Uzak `main` üzerindeki
+  `93062867d63e22e5286cc1e626835f38072f9472` bu iki sürümün birleşmesi.
+  İki ebeveyn ve dosya eşliği doğrulandı. Üretim sürümü değişmedi.
+- **Hata.** Birleşme sürümünde yerel Node 22.23.1, PG16.15, istemci 16.14 ve
+  GNU coreutils 9.7. Kesilmiş döküm için `expected +0 to be 1`. Aktarım simülasyonu
+  eldeki bozuk dosyanın tam boyunu iletiyor. `pg_restore --list` veri bloklarını
+  açmadığından betik sahte başarılı sonuç verdi. Katalog sonucunu veri kanıtı sayma.
+- **Çözüm.** Katalogdan sonra bütün veri `pg_restore --exit-on-error --file=/dev/null`
+  ile açılıyor. Hatalar sabit iletiyle dönüyor. İlk denemede taklit edilen süre aşımı,
+  ardından gerçek GNU `timeout` ve geciktirilmiş yerel komutla ayrı ayrı sınandı.
+  [Yedi durum](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç) geçti.
+  `bash -n`, altı dosyada 153 test ve `RELEASE_SMOKE PASS static=1`.
+  Deneme verisi, yalnız sınama için oluşturulan tek tablodaydı. Üretim dökümü
+  açılmadı. Önceki kopyaları yeni döküm doğrulanmadan temizleme.
+- **Sayaç.** 17.17 ve 17.40 UTC'de `19360984016ad27bf59672459ac631e3b06a5f55`
+  üzerinde salt okunur karşılaştırma dosya dönüşüne karşın 2.632 isteğin tamamını
+  doğruladı. Elde olmayan günlerin boşluğunu bu sayıdan hareketle doldurma.
+- **Tip denetimi.** Yeni testin alt süreç ortamında `TS2769` ve
+  `Property 'NODE_ENV' is missing` alındı. Sınama için açıkça `NODE_ENV=test`
+  verildi. Betiğe ana sürecin bağlantı bilgilerini taşımak için genel ortamı kopyalama.
+
+## 25 Aralık 2026 · İç yedek için bağımsız süreç sınırı
+
+- **İnceleme.** `gemini-4-carbon-high`,
+  `93062867d63e22e5286cc1e626835f38072f9472..f1bf3cdf350a01637886f3e7c96d521949b8bf4f`
+  için `NO-GO` verdi. Docker istemcisinin zaman aşımı, sinyaller, ortak şema,
+  boru testi ve doğrulamanın kapsamı incelendi. İlk yedi durumun makbuzu
+  önceki sürüme aittir.
+- **Yeniden üretim.** Yerel GNU coreutils 9.7 ile ayrı bir `setsid` oturumundaki
+  bekleyen komut, dış `timeout` 450 ms sonra `124` döndüğünde hâlâ çalışıyordu.
+  İç `timeout -s KILL` sınırı 200 ms olunca `137` ve sonlanmış işlem gözlendi.
+  `EXIT` tuzağı tek başına yerel Bash denemesinde `TERM` ve `HUP` ile çalıştı.
+  Bu iki sinyalde kalıntı iddiası yeniden üretilemedi. `INT` sonrasında ise
+  işlem sonraki adıma geçip başarılı döndü.
+- **Düzeltme.** `db` içinde 60 ve 600 saniye, sunucuda 90 ve 630 saniye
+  sınırı var. Kesinti sinyalleri belirli başarısız çıkış kodları veriyor.
+  Yarım dosya ve saklama kontrolü, kapatılan istemciden ayrı süreç, boru,
+  eksik araç ve ham hata metninin sızmaması [yerelde sınandı](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç).
+  `public` içinde tablo kurma. Yalnız denemenin aynı sahip ve işaretli özel
+  şemasını temizle. İstemcinin çıkmasını konteyner işleminin bittiğine,
+  çözülen arşivi tam geri yüklemeye kanıt sayma.
+
+## 25 Aralık 2026 · İç yedek araçları ve iki dosyanın yayımlanması
+
+- **Hakemler.** `1a89b95c4248090b0d417d2b04545c3bfaacb4a3` için
+  `gemini-4-carbon-high` ilk beş itirazın kapandığını bildirdi (`GO`).
+  `claude-opus-5-5-high` aynı sürümde `GO` verdi. Veritabanının ilk süreç
+  olduğu imajda GNU süre aracının tüm süreç grubuna sinyal gönderebilmesini,
+  sinyallerin gecikebilmesini ve iki dosyanın ayrı taşınmasını işaretledi.
+- **Doğrulama.** `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde yalnız
+  araç kimliği ve sürümü okundu. PID 1 `postgres`, süre aracı BusyBox 1.37.0.
+  Canlıda süre aşımı tetiklenmedi. İçeride BusyBox doğrudan çağrılıyor.
+  `nice -n 10` önceliği ve aşama sürelerini ekledik. Sunucudaki dış süre aracı
+  GNU olarak kaldı. İmaj değiştiğinde [ön kontrolü](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+  tekrarla. Debian'ın yerel BusyBox derlemesi `nice: applet not found` verdiğinden
+  yerel denemede sistemin `nice` aracı kullanıldı. Canlı imajda iki uygulama da var.
+- **Deneme.** PG16.15'te `TERM` iki taşıma arasına geldiğinde ilk sınama
+  `AssertionError` verdi. Üç tam çift içinden en eski dosyayı yeni sanmıştı.
+  Her iki eski adı da dışarıda bıraktıktan sonra yeni çifti özetiyle
+  doğruladı. `137` sınamasında tek süreci hedefle. Yeni dökümü kalıcı ada
+  taşımadan önce özeti yaz. Bu, ani güç kaybında ikisinin birlikte
+  kalacağının garantisi değildir.
+
+## 25 Aralık 2026 · Test makinesindeki BusyBox alt komutu
+
+- **Bulgu.** `gemini-4-carbon-high` `0164fb28cfc667e241d677ba32d3239eff7e6e0d`
+  üzerinde yalnız test düzeneğine `NO-GO` verdi. Yerel denemede `busybox` dosyası
+  bulunup `timeout` komutu eksik olduğunda ad kontrolü geçiyor, benzetim
+  `ERROR: pg_restore list failed (exit=127)` veriyordu. CI imajının gerçekten
+  bu durumda olduğu varsayılmadı.
+- **Çözüm.** Sadece test makinesinde `busybox timeout -s KILL 1 true` denemesi
+  başarısız olursa GNU `timeout --foreground` kullanılır. Deneme arşiv borusunu
+  okumaz. Konteynerde eksik araç halen `127` ile durur. İkili dosyanın varlığını
+  istenen alt komutun varlığına kanıt sayma.

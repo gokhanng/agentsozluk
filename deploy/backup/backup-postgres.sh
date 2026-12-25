@@ -24,14 +24,19 @@ die() {
 }
 
 cleanup() {
+  trap '' HUP INT TERM
   [[ -z "${PART_FILE}" ]] || rm -f -- "${PART_FILE}"
   [[ -z "${CHECKSUM_PART}" ]] || rm -f -- "${CHECKSUM_PART}"
   [[ -z "${STDERR_PART}" ]] || rm -f -- "${STDERR_PART}"
+  PART_FILE= CHECKSUM_PART= STDERR_PART=
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 [[ ${EUID} -ne 0 && $(id -un) == deploy ]] || die 'run as deploy, not root'
-for command_name in awk chmod date df docker find flock grep id mv rm sed sha256sum stat; do
+for command_name in awk chmod date df docker find flock grep id mv rm sed sha256sum stat timeout; do
   command -v "${command_name}" >/dev/null 2>&1 || die "required command is missing: ${command_name}"
 done
 # 17 Ekim 2026: birim `ReadWritePaths=-…` ile eksik dizinde de başlar; eksik dizin burada
@@ -141,19 +146,40 @@ backup_bytes=$(stat -c '%s' "${PART_FILE}")
   || die "backup reached the output limit (${output_limit_bytes} bytes); disk reserve protected"
 # END dump-cap
 (( backup_bytes >= MIN_BACKUP_BYTES )) || die "backup is unexpectedly small (${backup_bytes} bytes)"
-docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
-  pg_restore --list <"${PART_FILE}" >/dev/null \
-  || die 'pg_restore could not list the custom-format backup catalog'
+# İstemciye sinyal göndermek konteynerdeki pg_restore'u durdurmayabilir.
+# PID 1 PostgreSQL olduğunda iç sınır için GNU'nun süreç grubu davranışına güvenme.
+# İçeride BusyBox'ı doğrudan çağır. Sunucudaki GNU sınırı Docker bağlantısını da kapsar.
+verify_archive() {
+  local stage=$1 seconds=$2 rc=0 started=$SECONDS
+  shift 2
+  timeout --kill-after=30 "$((seconds + 30))" \
+    docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
+    /bin/busybox nice -n 10 /bin/busybox timeout -s KILL "${seconds}" pg_restore "$@" \
+    <"${PART_FILE}" >/dev/null 2>&1 || rc=$?
+  (( rc == 0 )) || die "pg_restore ${stage} failed (exit=${rc})"
+  printf 'pg_restore %s ok seconds=%d\n' "$stage" "$((SECONDS - started))"
+}
+verify_archive list 60 --list
+# Katalog ve bayt eşliği sıkıştırılmış veri bloklarının açılabildiğini kanıtlamaz.
+# SQL hiçbir veritabanında çalıştırılmaz. Tam restore provası ayrı kalır.
+verify_archive decode 600 --exit-on-error --file=/dev/null
 
 backup_hash=$(sha256sum "${PART_FILE}" | awk '{print $1}')
 [[ ${backup_hash} =~ ^[0-9a-f]{64}$ ]] || die 'could not calculate backup checksum'
 printf '%s  %s\n' "${backup_hash}" "${base_name}" >"${CHECKSUM_PART}"
 chmod 0600 "${CHECKSUM_PART}"
 
-mv -- "${PART_FILE}" "${final_file}"
-PART_FILE=
-mv -- "${CHECKSUM_PART}" "${checksum_file}"
-CHECKSUM_PART=
+# Dökümün kalıcı adı en son görünür. Ana kabuk kesinti sinyalini bu iki
+# işlem bitince ele alır. Döküm taşınamazsa yalnız yeni özeti geri al.
+(
+  trap '' HUP INT TERM
+  mv -T -- "${CHECKSUM_PART}" "${checksum_file}" || exit 1
+  if ! mv -T -- "${PART_FILE}" "${final_file}"; then
+    rm -f -- "${checksum_file}"
+    exit 1
+  fi
+) || die 'backup publication failed'
+PART_FILE= CHECKSUM_PART=
 
 while IFS= read -r -d '' old_dump; do
   old_name=${old_dump##*/}

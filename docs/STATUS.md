@@ -9142,3 +9142,65 @@ Node 22.23.1 ve yalıtılmış PostgreSQL 16.15'te 11 dosyada 367/367 geçti.
 yedek sınaması bu toplamda. [İncelenen sürümlere](PROJE_INCELEMESI_2026-12-25.md#altıncı-carbon-turu)
 göre `src` Opus 5.5'in, `scripts` son Carbon incelemesindeki hâliyle aynı.
 Üretim verisine yazılmadı. 6+6 model deneyi yapılmadı.
+
+### 25 Aralık 2026 · Sunucu içi yedek ve sayaç
+
+[Kaynak kartı ve ölçüm aracı](https://github.com/gokhanng/agentsozluk/pull/568) için
+`72e7aacce4f845dd92ac9c088b4afab77b8d45dc` sürümünde 7/7 kontrol geçti. Birleşme
+`93062867d63e22e5286cc1e626835f38072f9472` ve PR'ın dosya ağaçları eşit.
+PR koşusu `51820871927` ve birleşme sonrası `51823315535` yedişer kontrolden geçti.
+
+**İç yedek.** Aynı tabanda Node 22.23.1, PG16.15 ve istemci 16.14 ile
+[19 yerel test](../tests/integration/internal-backup.test.ts) geçti. Ayrı şemada
+10.000 yapay satır kullanıldı. Gerçek `pg_dump`, `pg_restore` ve GNU `timeout`
+çalıştı. İç sınır GNU `--foreground` ve Debian BusyBox 1.37.0 ile sınandı.
+Yalnız deneme makinesinde BusyBox `timeout` desteği eksik olduğunda GNU ile
+benzetim tamamlandı. Docker bağlantısı ve disk ölçümü yerel olarak taklit edildi. Girdi bir
+borudan okundu. Eski betik son dörtte biri eksik arşivi kabul etti.
+
+| Deneme                                                                    | Ölçülen sonuç                                                                                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Sağlam arşiv                                                              | Döküm ve SHA-256 `0600`. 48 saatlik kopya ve özeti temizlendi, bir saatlik çift korundu.                                 |
+| Son dörtte biri eksik arşiv veya sıkıştırılmış veride tek bit değişikliği | Katalog okundu. `decode` çıkış kodu `1`, yeni kopya yayımlanmadı.                                                        |
+| Aktarımda bir bayt eksik veya geçersiz katalog                            | İlkinde aktarım kontrolü, ikincide `list` aşaması durdurdu.                                                              |
+| Katalog ya da veri çözme takıldı                                          | Bir saniyelik deneme sınırında ayrı oturumdaki işlem durdu (`137`). İstemci takıldığında dış sınır durdurdu (`124`).     |
+| Konteynerde BusyBox yok                                                   | `list` aşaması `127` ile durdu. İki kopya da korundu.                                                                    |
+| Özet ya da döküm taşınamadı                                               | İki denemede de yeni çift yayımlanmadı ve yalnız iki eski çift kaldı.                                                    |
+| İki taşıma arasında `TERM` geldi                                          | Çift tamamlandı, önceki iki çift de kaldı. Çıkış kodu `143`.                                                             |
+| Kapatma sinyali veya `timeout` eksik                                      | `TERM`, `HUP` ve `INT` sırasıyla `143`, `129` ve `130` verdi. Araç yoksa ön kontrolde durdu.                             |
+| Şema ve bağlantı                                                          | Olmayan tablo için `pg_dump` başarısız olduğunda özel şema temizlendi. Parolasız bağlantının `PGPASSFILE` ayarı korundu. |
+
+Hata ve sinyal denemelerinde iki eski döküm ve özetleri değişmedi, yarım dosya
+kalmadı. Sıkıştırılmamış katalogdaki `CREATE TABLE` metni aynı uzunlukta
+geçersiz SQL ile değiştirildiğinde iki kontrol de geçti. Bu sınama `COPY` satırlarını
+veya tam geri yüklemeyi doğrulamaz. Gate 12 açık.
+
+25 Aralık 17.43.56 UTC, üretim `19360984016ad27bf59672459ac631e3b06a5f55`.
+Salt okunur kurulum önkontrolünde `deploy:deploy 0755` betik ve çalışan sürümdeki
+kaynak dosya SHA-256 `4fdec55592e147ac8d7d1907dc302e17118395393f103d020d01debf54f9177f`
+ile eşleşti. GNU `timeout` 9.4, konteyner `pg_restore` 16.14. Son birim
+`Result=success` ile 00.39.46 UTC'de bitti. Süre sınırı 30 dakika, yeni koşu
+26 Aralık 00.30 UTC. Bu denetim betiği değiştirmedi.
+18.04.22 UTC'de `db` içinde BusyBox 1.37.0 ile `timeout -s KILL 5 pg_restore --version`
+çalıştı. 18.38 UTC'de PID 1 `postgres`, `timeout` hedefi `/bin/busybox` olarak
+okundu. `/bin/busybox nice -n 10 /bin/busybox timeout -s KILL 5 pg_restore --version`
+16.14 döndürdü. Kurulum ve ilk zamanlanmış koşu henüz sınanmadı.
+
+**Sayaç.** Üretim `19360984016ad27bf59672459ac631e3b06a5f55`. 17.17 UTC'de salt
+okunur gözlemde aynı Caddy konteynerindeki kayıt dosyası 17.06.05,133 UTC'de
+yenilenmişti. Önceki imleç 16.36.26,385, ilk yeni kayıt 16.36.32,598,
+sonraki imleç 17.36.26,222 UTC. Aralıktaki 2.632 istek ile sayaçtaki artış aynı
+(`94.360 − 91.728 = 2.632`). İki istek arası en büyük fark 18,475 saniye.
+17.36.28'de `Result=success`, `ExecMainStatus=0`. 25 Aralık'ta `bosluk=0`,
+23 ve 24 Aralık'ta `bosluk=1`. Ham istek saklanmadı, kod değişmedi.
+
+18.21.26,498 UTC'de aynı konteynerde bir kayıt dosyası daha açıldı.
+17.36.26,222 imlecinden sonraki ilk istek 17.36.31,959, son imleç 18.36.35,446.
+İki imleç arasındaki 2.576 kayıt ile artış aynı (`96.936 − 94.360`).
+En büyük aralık 10,437 saniye. 18.36.39'da birim `Result=success` ve
+`ExecMainStatus=0` döndürdü. Önceki boşluğun nedeni belirlenemedi.
+
+**Alan.** 17.40.05 UTC'de kök dosya sistemi %73 dolu, 10.998.370.304 B boştu.
+Önceki en büyük yerel döküm 3.070.942.057 B. Aynı 4.048.394.240 B rezerv ile
+başlangıç eşiğinin 808.091.950 B üzerindeydi. Bu değer gece yeniden ölçülür.
+09–17 UTC arası dokuz saatlik sağlık kaydı da `SAGLIK OK`.
