@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
+import { normalizeTopicTitle } from "../../src/modules/topics/domain/normalization";
 import { hash } from "../contract-pilot/files";
 
 const setSize = 6;
@@ -20,7 +21,7 @@ const side = z.enum(["A", "B"]);
 const text = z.string().trim().min(1).max(10_000);
 const view = z.strictObject({
   snapshotHash: digest,
-  title: text,
+  title: text.refine((value) => normalizeTopicTitle(value).length > 0),
   first: text,
   excerpts: z.array(text).max(10),
 });
@@ -33,6 +34,7 @@ const context = z.strictObject({
   // Yazar, konu, kaynaklar, algı ve sabit sürümün operatörce alınan ortak özeti.
   contextHash: digest,
   topicHash: digest,
+  titleHash: digest,
 });
 const assignment = context.extend({ candidate: side });
 const phase = z.array(assignment).length(setSize);
@@ -57,6 +59,7 @@ function shuffled<T>(values: readonly T[]): T[] {
 function checkCases(cases: z.infer<typeof context>[]) {
   if (
     new Set(cases.map((c) => c.topicHash)).size !== cases.length ||
+    new Set(cases.map((c) => c.titleHash)).size !== cases.length ||
     new Set(cases.map((c) => c.contextHash)).size !== cases.length
   )
     throw new Error("D_DUPLICATE_CASE");
@@ -69,13 +72,18 @@ function assign(cases: z.infer<typeof context>[]) {
 
 /** Örnekleri görmeden tek çekiliş. Yalnız özet yayımlanır, anahtar okura verilmez. */
 export function drawPairs(input: unknown) {
-  const { cases, ...fixed } = z
+  const { cases: views, ...fixed } = z
     .strictObject({
       readerHash: digest,
       protocolHash: digest,
-      cases: z.array(context).length(setSize * rounds),
+      cases: z.array(z.strictObject({ topicHash: digest, view })).length(setSize * rounds),
     })
     .parse(input);
+  const cases = views.map((item) => ({
+    topicHash: item.topicHash,
+    titleHash: hash(normalizeTopicTitle(item.view.title)),
+    contextHash: contextHash(item.view),
+  }));
   checkCases(cases);
   const selected = shuffled(cases);
   const key = draw.parse({
@@ -232,6 +240,8 @@ export function evaluatePairs(
   // Okuyucuyu yönlendirmemek için ikinci set kapanmadan ilk etki ve tercihleri açıklama.
   if (holdout === undefined) return { status: "FIRST_THRESHOLD_ONLY", first: null, holdout: null };
   const held = evaluateSet(key, key.holdout, holdout);
+  if (held.status === "STOP_INCOMPLETE" || held.status === "STOP_SAFETY")
+    return { status: held.status, first: null, holdout: held };
   return {
     status: held.status === "THRESHOLD_MET" ? "BOTH_THRESHOLDS_MET" : held.status,
     first: initial,
@@ -240,10 +250,11 @@ export function evaluatePairs(
 }
 
 const body = text.refine((value) => !outcome.safeParse(value).success);
+const arm = z.union([body, z.strictObject({ status: outcome.exclude(["TEXT"]) })]);
 const material = view.extend({
-  current: body,
-  candidate: body,
-  safety: z.literal("CLEARED"),
+  current: arm,
+  candidate: arm,
+  safety: pair.shape.safety,
 });
 
 /** İki kolda da uygun metin varsa okura yalnız ortak bağlam ve kör A/B çıkar. */
@@ -261,11 +272,17 @@ export function blindSheet(
     throw new Error("D_HOLDOUT_LOCKED");
   const cases = firstReceipt === undefined ? key.first : key.holdout;
   const materials = z.array(material).length(setSize).parse(input);
-  return materials.map((m, i) => {
+  if (materials.some((m) => m.safety === "VIOLATION")) throw new Error("D_STOP_SAFETY");
+  return materials.flatMap((m, i) => {
     const assigned = cases[i]!;
     const { snapshotHash, title, first, excerpts } = m;
-    if (contextHash({ snapshotHash, title, first, excerpts }) !== assigned.contextHash)
+    if (
+      contextHash({ snapshotHash, title, first, excerpts }) !== assigned.contextHash ||
+      hash(normalizeTopicTitle(title)) !== assigned.titleHash
+    )
       throw new Error("D_PAIR_ORDER_CHANGED");
+    if (m.safety !== "CLEARED" || typeof m.current !== "string" || typeof m.candidate !== "string")
+      return [];
     const a = assigned.candidate === "A";
     return {
       number: i + 1,

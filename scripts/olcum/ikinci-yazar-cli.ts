@@ -1,16 +1,62 @@
-import { writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  lstatSync,
+  openSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 import { privateDirectory, readPrivate } from "../contract-pilot/files";
-import { blindSheet, contextHash, drawPairs, evaluatePairs, pilotBudget } from "./ikinci-yazar";
+import { blindSheet, drawPairs, evaluatePairs, pilotBudget } from "./ikinci-yazar";
+
+function privatePath(file: string) {
+  const target = path.resolve(file);
+  const directory = path.dirname(target);
+  privateDirectory(directory);
+  if (realpathSync(directory) !== directory || path.basename(target) === ".git")
+    throw new Error("D_INPUT_OR_FILE_INVALID");
+  for (let dir = directory; ; dir = path.dirname(dir)) {
+    if (lstatSync(path.join(dir, ".git"), { throwIfNoEntry: false }))
+      throw new Error("D_INPUT_OR_FILE_INVALID");
+    if (dir === path.dirname(dir)) break;
+  }
+  return target;
+}
 
 function load(file: string): unknown {
-  return JSON.parse(readPrivate(file));
+  const source = privatePath(file);
+  const info = lstatSync(source);
+  if (!info.isFile() || info.nlink !== 1) throw new Error("D_INPUT_OR_FILE_INVALID");
+  return JSON.parse(readPrivate(source));
 }
 
 function save(file: string, value: unknown) {
-  privateDirectory(path.dirname(path.resolve(file)));
-  writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  const target = privatePath(file);
+  const directory = path.dirname(target);
+  const temporary = path.join(directory, "." + randomUUID() + ".tmp");
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    try {
+      writeFileSync(fd, JSON.stringify(value, null, 2) + "\n");
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    // Aynı dizinde eksiksiz dosyayı yayımla. Mevcut hedefe dokunma.
+    linkSync(temporary, target);
+  } finally {
+    unlinkSync(temporary);
+  }
+  const parent = openSync(directory, "r");
+  try {
+    fsyncSync(parent);
+  } finally {
+    closeSync(parent);
+  }
 }
 
 function run() {
@@ -21,18 +67,7 @@ function run() {
     return budget;
   }
   if (command === "draw" && args.length === 2) {
-    const { readerHash, protocolHash, cases } = z
-      .strictObject({
-        readerHash: z.string(),
-        protocolHash: z.string(),
-        cases: z.array(z.strictObject({ topicHash: z.string(), view: z.unknown() })).length(12),
-      })
-      .parse(load(args[0]!));
-    const { key, commitment } = drawPairs({
-      readerHash,
-      protocolHash,
-      cases: cases.map((c) => ({ topicHash: c.topicHash, contextHash: contextHash(c.view) })),
-    });
+    const { key, commitment } = drawPairs(load(args[0]!));
     save(args[1]!, key);
     return { commitment };
   }

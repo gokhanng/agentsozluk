@@ -11001,3 +11001,99 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   Terminal hatayla zaman aşımı kodunu toplarken kesişimi çıkar. Yazarın kendi teknik
   sonucunu kalite notu, kaynak adresi eşleşmesini dayanak doğruluğu, sentetik çifti
   canlı yazı veya okur oyu olarak kaydetme.
+
+## 25 Aralık 2026 · Carbon işletim incelemesi ve PG16 karşı örnekleri
+
+- **Kapsam.** Üçüncü bağımsız Gemini Carbon High (`gemini-4-carbon-high`) incelemesi
+  `bdbb861a56a30097ae4cb8d765f84eefd7056914` üzerinde salt okunur yapıldı. Astra aynı
+  işletim ve moderasyon kodunu `c28201cf9e4052f8b6780cbf09d5eb6b98fe0708` sürümünde
+  yalıtılmış PG16 ile sınadı. Üretim `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde
+  15.21.52 UTC'de yalnız [toplamlar](STATUS.md#25-aralık-2026--i̇şletim-ve-moderasyon-kontrolleri)
+  okundu. Üretimde işlem, kayıt veya ayar değiştirilmedi.
+- **Yedek sınaması.** `umask 077` altında `expected 1 to be 76` görüldü. İzin deneyi
+  dizin yaratırken `0755` istese de `0700` oluştuğu için beklenen koşulu sınamıyordu.
+  Özel deneme dizini yaratıldıktan sonra `chmod` ile `0755` verilip gerçek izin doğrulandı.
+  Dar test `022` ve `077` altında geçti. Sonrasında 14 dosyada 332/332 geçti.
+  Yeniden tür denetimi ve yedi PG16 SQL testi dahil son odaklı koşuda 42/42 geçti.
+  Test grupları örtüşür. Uygulama, birim ve yedek izinleri değişmedi.
+- **Veri bloğu.** Özel Unix soketinde 60.000 yapay satırlı PG16 özel biçim dökümünün
+  son dörtte biri eksik kopyası ve dörtte üç noktasında tek bit değiştirilmiş tam boy
+  kopyası `pg_restore --list` kontrolünden geçti. `pg_restore --exit-on-error --file=/dev/null`
+  sırayla `could not read from input file: end of file` ve
+  `could not uncompress data: incorrect data check` döndürdü. Sağlam denetim kopyası geçti.
+  Bu sınama tam geri yükleme sayılmaz. Üretim yedeği açılmadı.
+- **Moderasyon.** Dört geçici PG16 sınamasında etkin kilit kaynakta kalırken yönlendirme
+  hedefte kilitsiz kaldı. Önceden birleşmiş kaynağa yeni kilit konabildi. Gizli yazı tekil
+  taşındığında ve başlık birleştiğinde vaka önceki başlığı gösterdi. İki yolda da hakemin
+  vaka başlığını değiştirme önerisi `entry trash case permits only one close transition`
+  ile reddedildi. [Şema](../prisma/migrations/20260729113000_add_entry_trash_revival_appeal/migration.sql#L221)
+  yalnız kapanışa izin veriyor. Geçmişi güncelleme veya tetikleyiciyi kaldırma.
+- **Sınır.** `format:check`, `lint`, `typecheck`, `requirements:check`, değişen 18 dosyada
+  sır taraması ve `requirements:m2:check:development` geçti. Son iki M2 kabul kapısı açık.
+  Liste ve uzunluk eşliğini veri doğrulaması sayma. Süresi biten kaydı otomatik silme.
+
+- **Sayacın ikinci okuması.** 15.33–15.37 UTC arasında aynı canlı kimliğiyle
+  SQLite imleci ve toplam, Caddy kimliği, beş dosyanın zamanları ve yeni servis
+  sonucu alındı. `2.827` zaman damgasının `29`'u istek ve tamsayı durum koşulunu
+  karşılamadı. Kalan `2.798` sayaç artışıyla eşleşti. Her zaman damgasını HTTP
+  isteği sayma. [Zaman çizelgesi](STATUS.md#25-aralık-2026--i̇şletim-ve-moderasyon-kontrolleri).
+- **Tarayıcı ve arama.** Geçici dizine Debian dizinindeki özetleri doğrulanan
+  Chromium 156.0.8078.159 ile eksik bağımlılıkları çıkarıldı. Sistem kurulumu yapılmadı.
+  Çevrimdışı okuma formu ve grafikte koyu tema `color-contrast` bulgusu, tema ile uyumlu
+  açık zemin tanımıyla giderildi. 320, 390 ve 1.280 pikselde açık ve koyu görünümde
+  altı sınama geçti. Formdaki gerçek yazılara puan verilmedi. On yapay yazı ile
+  puanlama, odak ve düzeltme ayrı sınandı. Otomatik erişilebilirlik taraması genel
+  erişilebilirlik kabulü yerine geçmez.
+- **E3 denemesi.** Başlık menüsü ve aramada gerçek bileşenler, yerel CSS, yapay HTTP
+  yanıtları ve taklit yönlendirme kullanıldı. Gecikmeli ilk başlıkta Tab kapatma
+  düğmesinde kaldı. Son sayfa sonrasında döngü ve masaüstüne geçişte kaydırma bozuldu.
+  Yeni aramaya Enter eski başlığı açtı. Özel aday kopyasında dört denetim geçti.
+  PG16'da 14 moderasyon filtre denemesinin dokuzunda görünen ad, başlık veya joker
+  eşleşmesi yanlıştı. Ayrı adayda beş başlık içi kontrolle toplam 19/19 geçti.
+  İç yedek davranış denemesinde eski betik eksik arşive sıfırla döndü. Özel aday
+  kopyasında PG16 sağlıklı, eksik, tek bit bozuk, bozuk katalog ve temsili zaman aşımı
+  senaryoları geçti. A ve E3 adayları bu ölçüm paketinin dağıtılan koduna dahil değildir.
+
+## 25 Aralık 2026 · D ölçümünde ikinci inceleme
+
+- **Taban ve karar.** Gemini Carbon High (`gemini-4-carbon-high`) salt okunur dördüncü turda
+  `bdbb861a56a30097ae4cb8d765f84eefd7056914..c28201cf9e4052f8b6780cbf09d5eb6b98fe0708`
+  için `NO-GO` verdi. [Yedi bulgu](PROJE_INCELEMESI_2026-12-25.md#düzeltme-incelemesi--dördüncü-carbon-turu)
+  körleme, dosya sınırı, zaman penceresi, adres eşlemesi ve sınama kapsamındaydı.
+- **Yeniden üretim.** Node 22 ve özel PG16.15 soketinde CLI, puan ve yedek sınamasında
+  102 denetimin 13'ü düştü. `STOP_INCOMPLETE` ve `STOP_SAFETY` ile önceki puanlar döndü.
+  Tek çekimserlikte bütün form reddedildi. Aynı Türkçe başlık ve ortak dizindeki özel
+  girdi kabul edildi. Altı bağlamın sırasını koruyarak yalnız tam çiftler gösterildi,
+  saklı set bitene kadar ilk puanlar gizlendi. CLI başlık, izin, bağlantı ve yeniden yazma
+  denetiminden sonra 102/102 geçti. Ayrı sentetik iki set provası da geçti.
+- **SQL.** Gerçek genel şemadaki türlerden üretilen geçici tablolarla ilk 17 kontrolde
+  sekiz hata görüldü. Bitmemiş pencerede beklenen `3` yerine çıkış `0`, henüz oluşmamış
+  ret için beklenen sıfır yerine bir gösterim görüldü. İlk indeks denemesi başka bir
+  birleşmedeki erişimi de kabul etti. `Index Cond` içinde `first_id` aranınca eski
+  `uuid::text` eşleşmesinde `expected false to be true` üretildi. Dönüşüm doğrulanmış
+  girdiye taşındı. Sorgu genel şemada ve sentetik veride 17/17 geçti. İlk toplu koşuda
+  360/361 geçti. Çalışma zamanı sınamasından kalan küçük tabloda planlayıcı
+  `agent_content_records_runId_idx` ile tarama ve `Join Filter` seçti. Paylaşılan tablonun
+  büyüklüğüne bağlanmamak için göçteki indeksler bağlantıya özel kopyaya alındı.
+  2.048 sentetik satır ve yalnız bu kopyada `ANALYZE` sonrası eski sorgu yine filtreledi,
+  yeni sorgu `entryId` indeksinde `Index Cond` ile aradı. Testte alternatif plan türlerinin
+  kapatılması yalnız indeksin kullanılabildiğini gösterir. Üretim planlayıcı ayarları
+  değiştirilmedi. Önceden atanmış `cutoff` ile geçersiz tarih zaten
+  `ON_ERROR_STOP` sayesinde reddedildi. Yine de değişken ölçüm öncesinde temizlendi.
+- **Tekrar.** Özel PG16'da 1.294 yapay JSON kaydında ayrı erişimler 105–109 ms,
+  `jsonb_to_record` ile tek açılım 58–62 ms sürdü. İki yönlü `EXCEPT ALL` farkı sıfır.
+  Canlı `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde 15.52 UTC'de yalnız
+  salt okunur ölçüm, `end_utc=2026-12-24` ile 3.001 ms sürdü. 443 başlık, ilk adresiyle
+  58 ikinci katkı, güncel dağılımda 59, bir taşınmış yazı. Bağımsız denetim kaydı aynı
+  sonucu verdi. 486 fırsat, 64 yayın, 138 boş kart değişmedi. İki haftanın retlerinin
+  gösterimlerini aynı haftadaki retlerle üst üste toplama. Güncel başlığı ilk adres sayma.
+
+- **Ayrı E3 deneyi.** Aynı PG16 ortamında yayın ile yönetici kilidi sıralandı. İlk
+  doğrudan ekleme örneği `TOPIC_WRITE_LOCK_WAITER_NOT_OBSERVED` verdi. Bu bir engelleme
+  kanıtı sayılmadı. Farklı gövde ve mevcut sınamadaki `saturationOverride=true` ile
+  başlık kilidi bekleyişi iki yolda da `pg_blocking_pids` üzerinden doğrulandı.
+  `CREATE_ENTRY` ve boş başlığa çözülen `CREATE_TOPIC_WITH_ENTRY` için beklenen
+  `TOPIC_WRITE_LOCKED` yerine `SUCCEEDED` görüldü. Aynı kilit altında yeniden okuyan
+  özel adayda 2/2 geçti. Kesin sırayı doğrulamadan süreye bakıp karar verme.
+  [Sonuç](STATUS.md#25-aralık-2026--ajan-yayını-ve-yönetici-kilidi) bu paketin canlı
+  davranışını değiştirmiyor.

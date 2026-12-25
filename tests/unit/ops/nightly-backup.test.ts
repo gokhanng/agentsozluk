@@ -120,7 +120,7 @@ esac`,
     );
   }
   const run = () =>
-    spawnSync("bash", [script], {
+    spawnSync("bash", ["-c", 'umask 0022; exec bash "$1"', "_", script], {
       encoding: "utf8",
       timeout: 10_000,
       env: {
@@ -419,7 +419,8 @@ describe("gecelik sunucu dışı yedek", () => {
     const files = readdirSync(backups);
     expect(files.filter((name) => name.endsWith(".partial"))).toStrictEqual([]);
     const dump = files.find((name) => name.endsWith(".dump"))!;
-    expect(statSync(path.join(backups, dump)).mode & 0o777).toBe(0o600);
+    for (const file of [dump, dump.replace(/\.dump$/u, ".meta"), dump + ".sha256"])
+      expect(statSync(path.join(backups, file)).mode & 0o777).toBe(0o600);
     expect(readFileSync(path.join(backups, `${dump}.sha256`), "utf8")).toContain(dump);
     expect(files).toContain(dump.replace(/\.dump$/u, ".meta"));
   });
@@ -840,7 +841,7 @@ exec /bin/rm "$@"`,
       { mode: 0o700 },
     );
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const result = spawnSync("bash", [script], {
+      const result = spawnSync("bash", ["-c", 'umask 0022; exec bash "$1"', "_", script], {
         encoding: "utf8",
         env: { NODE_ENV: "test", PATH: `${bin}:/usr/bin:/bin` },
         timeout: 20_000,
@@ -849,6 +850,8 @@ exec /bin/rm "$@"`,
       expect(result.stdout).toBe("PGDMP");
       expect(result.stderr).toMatch(/SNAPSHOT_OK\n[\s\S]*DUMP_DONE\n[\s\S]*META_DONE\n$/u);
     }
+    expect(statSync(path.join(root, "lock-directory")).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(root, "lock-directory", "lock")).mode & 0o777).toBe(0o600);
   }, 120_000);
 
   it("üretim kilidinde symlink, hardlink ve açık dizin reddedilir; sentinel değişmez", () => {
@@ -896,6 +899,12 @@ exec /bin/rm "$@"`,
     execFileSync("ln", [sentinel, path.join(dir, "lock")]);
     chmodSync(sentinel, 0o600);
     reject();
+    rmSync(path.join(dir, "lock"));
+    writeFileSync(path.join(dir, "lock"), "kilit");
+    chmodSync(path.join(dir, "lock"), 0o644);
+    expect(statSync(path.join(dir, "lock")).nlink).toBe(1);
+    reject();
+    expect(readFileSync(path.join(dir, "lock"), "utf8")).toBe("kilit");
   });
 
   it("zamanlayıcı gecelik ve kaçırılanı telafi eder", () => {

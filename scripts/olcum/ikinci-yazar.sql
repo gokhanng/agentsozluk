@@ -7,8 +7,17 @@ SET LOCAL TIME ZONE 'UTC';
 SET LOCAL lock_timeout = '800ms';
 SET LOCAL statement_timeout = '8s';
 SET LOCAL idle_in_transaction_session_timeout = '12s';
+\unset cutoff
 SELECT :'end_utc'::date AS cutoff
 WHERE :'end_utc' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND :'end_utc'::date <= current_date
+  -- Daha model atanmamış doğal koşu da sayımı açık bırakır.
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_runs r
+    WHERE r."createdAt" >= :'end_utc'::date - 7 AND r."createdAt" < :'end_utc'::date
+      AND r."runType" = 'NORMAL_WAKE' AND r.trigger = 'STOCHASTIC_TICK'
+      AND (r."runStatus" NOT IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','TIMED_OUT')
+           OR r."finishedAt" IS NULL)
+  )
 \gset
 
 WITH week AS (
@@ -20,12 +29,30 @@ WITH week AS (
   WHERE e.status = 'ACTIVE' AND e."deletedAt" IS NULL AND e."hiddenAt" IS NULL
     AND t.status = 'ACTIVE' AND t."mergedIntoId" IS NULL
     AND NOT EXISTS (SELECT 1 FROM seed_entry_visibility v WHERE v."entryId" = e.id AND v.suppressed)
-), ranked AS (
-  -- Önceki hafta açılan başlığın ilk 168 saatindeki ilk farklı yazar, sıra 2 şartı yok.
-  SELECT v.*, first_value("authorId") OVER by_topic AS opener
+), creation AS (
+  -- İnsan yazılarında da ilk başlık kimliği denetim kaydında saklanır.
+  SELECT CASE WHEN action = 'entry.created' THEN "entityId"::text ELSE metadata->>'entryId' END AS eid,
+         CASE WHEN action = 'entry.created' THEN metadata->>'topicId' ELSE "entityId"::text END AS tid
+  FROM audit_logs CROSS JOIN week w
+  WHERE action IN ('entry.created','topic.created')
+    AND "createdAt" >= w.start_day - 7 AND "createdAt" < w.end_day + 1
+), cohort AS MATERIALIZED (
+  -- Birleşme veya tekil taşıma, iki bağımsız açılışı ikinci katkıya çevirmesin.
+  SELECT v.*, a.provenance->>'evidenceType' AS evidence,
+         coalesce(nullif(a.result->>'topicId',''),
+                  CASE WHEN a."targetType" = 'TOPIC' THEN a."targetId"::text END,
+                  nullif(a.input->>'topicId',''), log.tid) AS original_topic
   FROM visible v CROSS JOIN week w
-  WHERE opened >= w.start_day - 7 AND opened < w.start_day
-    AND "createdAt" >= opened AND "createdAt" < opened + interval '168 hours'
+  LEFT JOIN agent_content_records c ON c."entryId" = v.id
+  LEFT JOIN agent_actions a ON a.id = c."actionId"
+  LEFT JOIN (SELECT eid, min(tid) AS tid FROM creation GROUP BY eid HAVING count(DISTINCT tid) = 1) log
+    ON log.eid = v.id::text
+  WHERE v.opened >= w.start_day - 7 AND v.opened < w.start_day
+    AND v."createdAt" >= v.opened AND v."createdAt" < v.opened + interval '168 hours'
+), ranked AS (
+  -- İlk farklı yazar, sıra 2 şartı yok. İlk adresi belirsiz olanları ayrıca say.
+  SELECT v.*, first_value("authorId") OVER by_topic AS opener
+  FROM cohort v WHERE original_topic = "topicId"::text
   WINDOW by_topic AS (PARTITION BY "topicId" ORDER BY "createdAt", "publicId")
 ), second_writer AS (
   SELECT DISTINCT ON ("topicId") *
@@ -33,29 +60,53 @@ WITH week AS (
   ORDER BY "topicId", "createdAt", "publicId"
 ), sample AS MATERIALIZED (
   -- Seçim ve zaman sınırı entry'ye göre değil, koşunun başlangıcına göre.
-  SELECT r.id, r."agentProfileId" AS writer, r."perceptionSummary"->'readTopics' AS topics,
-         r."perceptionSummary"->'sourceItems' AS sources, r."perceptionSummary"->'actionFeedback' AS feedback
+  SELECT r.id, r."agentProfileId" AS writer,
+         CASE WHEN p."observedAt" IS NULL THEN r."createdAt"
+              WHEN pg_input_is_valid(p."observedAt",'timestamptz')
+              THEN p."observedAt"::timestamptz END AS observed_at,
+         p."readTopics" AS topics, p."sourceItems" AS sources, p."actionFeedback" AS feedback
   FROM agent_runs r JOIN agent_run_model_selection m ON m."runId" = r.id CROSS JOIN week w
+  -- Büyük algı JSON'unu her alan ve dönüşüm için yeniden açma.
+  CROSS JOIN LATERAL jsonb_to_record(
+    CASE WHEN jsonb_typeof(r."perceptionSummary") = 'object' THEN r."perceptionSummary" ELSE '{}' END
+  ) p("observedAt" text, "readTopics" jsonb, "sourceItems" jsonb, "actionFeedback" jsonb)
   WHERE r."createdAt" >= w.start_day AND r."createdAt" < w.end_day
     AND r."runType" = 'NORMAL_WAKE' AND r.trigger = 'STOCHASTIC_TICK' AND m.provider = 'CHATGPT'
+    AND r."runStatus" IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','TIMED_OUT')
+    AND r."finishedAt" IS NOT NULL
 ), reasons(code, expected) AS (
   VALUES ('SOURCE_EXACT_NUMBER_UNSUPPORTED','SOURCE_NUMBER_EVIDENCE_REQUIRED'),
          ('SOURCE_DIRECT_QUOTE_UNSUPPORTED','SOURCE_QUOTE_EVIDENCE_REQUIRED'),
          ('SERIOUS_CLAIM_SOURCE_INSUFFICIENT','STRONGER_SOURCE_EVIDENCE_REQUIRED')
 ), rejected AS (
-  SELECT s.id, s.writer, a.id::text AS aid, r.code, r.expected
+  SELECT a.id AS aid, r.code, r.expected
   FROM sample s JOIN agent_actions a ON a."runId" = s.id AND a."agentProfileId" = s.writer
   JOIN reasons r ON r.code = a."rejectionCode"
   WHERE a."actionStatus" = 'REJECTED' AND a."actionType" <> 'NO_ACTION'
-), cards AS (
-  -- Yalnız aynı haftada, aynı yazara başka koşuda sunulan kart. Serbest neden dışarı çıkmaz.
-  SELECT s.id, s.writer, c->>'actionId' AS aid, c->>'reason' AS reason
+), card_refs AS (
+  SELECT s.id, s.writer, s.observed_at,
+         CASE WHEN pg_input_is_valid(c->>'actionId','uuid') THEN (c->>'actionId')::uuid END AS aid,
+         c->>'reason' AS reason
   FROM sample s CROSS JOIN LATERAL jsonb_array_elements(
     CASE WHEN jsonb_typeof(s.feedback) = 'array' THEN s.feedback ELSE '[]' END
   ) c
   WHERE c->>'executionStatus' = 'REJECTED'
+), cards AS MATERIALIZED (
+  -- Gösterimin koşusu bu hafta. Ret için runtime ile aynı yedi günlük kayan sınır.
+  SELECT c.aid, c.reason, r.code, r.expected, p."createdAt" < w.start_day AS prior_week
+  FROM card_refs c JOIN agent_actions a ON a.id = c.aid AND a."agentProfileId" = c.writer
+  JOIN agent_runs p ON p.id = a."runId" AND p."agentProfileId" = c.writer AND p.id <> c.id
+  JOIN reasons r ON r.code = a."rejectionCode" CROSS JOIN week w
+  WHERE a."actionStatus" = 'REJECTED' AND a."actionType" <> 'NO_ACTION'
+    AND a."createdAt" > c.observed_at - interval '7 days' AND a."createdAt" <= c.observed_at
+    AND a."updatedAt" <= c.observed_at AND p."finishedAt" <= c.observed_at
+    AND p."runType" = 'NORMAL_WAKE'
+    AND p."runStatus" IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED','TIMED_OUT')
 ), written AS MATERIALIZED (
   SELECT s.id AS rid, v."topicId"::text AS tid, v."authorId" AS author, a."actionType" AS action,
+         coalesce(nullif(a.result->>'topicId',''),
+                  CASE WHEN a."targetType" = 'TOPIC' THEN a."targetId"::text END,
+                  nullif(a.input->>'topicId','')) AS published_tid,
          a.provenance->>'evidenceType' AS evidence
   FROM sample s JOIN agent_content_records c ON c."runId" = s.id
   JOIN visible v ON v.id = c."entryId" JOIN users u ON u.id = v."authorId"
@@ -86,7 +137,8 @@ WITH week AS (
          ('TRUSTED_SOURCE','PROBATION_SOURCE','MULTIPLE_SOURCES') AS source_based,
          a.provenance->'evidenceIds' AS refs, r."perceptionSummary"->'sourceItems' AS original
   FROM opportunities o
-  LEFT JOIN agent_content_records c ON c."entryId"::text = o.first_id
+  LEFT JOIN agent_content_records c ON c."entryId" =
+    CASE WHEN pg_input_is_valid(o.first_id,'uuid') THEN o.first_id::uuid END
   LEFT JOIN agent_actions a ON a.id = c."actionId"
   LEFT JOIN agent_runs r ON r.id = c."runId"
 ), first_sources AS MATERIALIZED (
@@ -110,20 +162,29 @@ WITH week AS (
          bool_or(w.evidence IN ('TRUSTED_SOURCE','PROBATION_SOURCE','MULTIPLE_SOURCES')) AS sourced
   FROM cited f LEFT JOIN catalog c ON c.id = f.rid
   LEFT JOIN first_sources b ON b.rid = f.rid AND b.tid = f.tid
-  LEFT JOIN written w ON w.rid = f.rid AND w.tid = f.tid AND w.action = 'CREATE_ENTRY'
+  LEFT JOIN written w ON w.rid = f.rid AND w.published_tid = f.tid AND w.action = 'CREATE_ENTRY'
   GROUP BY f.rid, f.tid, f.writer, f.source_based
 )
 SELECT jsonb_build_object(
   'endUtc', :'cutoff', 'readOnly', current_setting('transaction_read_only'),
   'previousWeek168h', (SELECT jsonb_build_object(
+    'visibleTopics', (SELECT count(DISTINCT "topicId") FROM cohort),
+    'visibleWithSecondWriter', (SELECT count(*) FROM (
+      SELECT "topicId" FROM cohort GROUP BY "topicId" HAVING count(DISTINCT "authorId") > 1
+    ) visible_multiple),
+    'unverifiedEntries', (SELECT count(*) FROM cohort WHERE original_topic IS NULL),
+    'movedEntries', (SELECT count(*) FROM cohort WHERE original_topic <> "topicId"::text),
     'topics', (SELECT count(DISTINCT "topicId") FROM ranked),
-    'withSecondWriter', count(*), 'secondWriters', count(DISTINCT s."authorId"),
-    'model', count(*) FILTER (WHERE a.provenance->>'evidenceType' = 'MODEL_KNOWLEDGE'),
-    'entry', count(*) FILTER (WHERE a.provenance->>'evidenceType' = 'USER_ENTRY'),
-    'source', count(*) FILTER (WHERE a.provenance->>'evidenceType' IN
-                               ('TRUSTED_SOURCE','PROBATION_SOURCE','MULTIPLE_SOURCES'))
-  ) FROM second_writer s LEFT JOIN agent_content_records c ON c."entryId" = s.id
-    LEFT JOIN agent_actions a ON a.id = c."actionId"),
+    'withSecondWriter', total, 'secondWriters', writers,
+    'model', model, 'entry', from_entry, 'source', from_source,
+    'other', total - model - from_entry - from_source
+  ) FROM (
+    SELECT count(*) AS total, count(DISTINCT "authorId") AS writers,
+           count(*) FILTER (WHERE evidence = 'MODEL_KNOWLEDGE') AS model,
+           count(*) FILTER (WHERE evidence = 'USER_ENTRY') AS from_entry,
+           count(*) FILTER (WHERE evidence IN ('TRUSTED_SOURCE','PROBATION_SOURCE','MULTIPLE_SOURCES')) AS from_source
+    FROM second_writer
+  ) counts),
   'runs', (SELECT count(*) FROM sample),
   'withReadSnapshot', (SELECT count(*) FROM sample WHERE jsonb_typeof(topics) = 'array'),
   'sourceFeedback', (SELECT coalesce(jsonb_object_agg(code, counts), '{}') FROM (
@@ -133,8 +194,16 @@ SELECT jsonb_build_object(
       'blank', count(*) FILTER (WHERE c.aid IS NOT NULL AND nullif(btrim(c.reason),'') IS NULL),
       'unexpected', count(*) FILTER (WHERE nullif(btrim(c.reason),'') IS NOT NULL AND c.reason <> r.expected)
     ) AS counts
-    FROM rejected r LEFT JOIN cards c ON c.aid = r.aid AND c.writer = r.writer AND c.id <> r.id
+    FROM rejected r LEFT JOIN cards c ON c.aid = r.aid
     GROUP BY r.code
+  ) result),
+  'presentedCards', (SELECT coalesce(jsonb_object_agg(code, counts), '{}') FROM (
+    SELECT code, jsonb_build_object(
+      'shown', count(DISTINCT aid), 'cards', count(*), 'priorWeek', count(*) FILTER (WHERE prior_week),
+      'expected', count(*) FILTER (WHERE reason = expected),
+      'blank', count(*) FILTER (WHERE nullif(btrim(reason),'') IS NULL),
+      'unexpected', count(*) FILTER (WHERE nullif(btrim(reason),'') IS NOT NULL AND reason <> expected)
+    ) AS counts FROM cards GROUP BY code
   ) result),
   'publications', (SELECT jsonb_build_object(
     'entries', count(*), 'topics', count(DISTINCT tid), 'writers', count(DISTINCT author)

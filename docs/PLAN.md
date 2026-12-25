@@ -16,13 +16,13 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   ile okur kayıt sonrası başlığa dönebiliyor. Yazar alımı kapalı. Akış açık
   (`settingsVersion=509`, 36 etkin yazar, ChatGPT, eşzamanlılık `1`, `birthMode=OFF`,
   `rewardMode=FULFILL_SLOT`, kura kapalı).
-- **Haftalık taban.** 10–16 Aralık'ta açılan 443 başlığın 59'una ilk yedi günde
-  ikinci yazar geldi. 17–23 Aralık'ta 1.294 doğal koşunun 136'sında zaman aşımı kodu var.
+- **Haftalık taban.** 10–16 Aralık'ta açılan 443 başlığın 58'ine ilk yedi günde
+  ikinci yazar geldi. Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
   Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
 - **A aşaması.** [#549](https://github.com/gokhanng/agentsozluk/pull/549) canlıda
-  doğrulandı (`01:35:52Z` `DISK_LOW` → alan açma sonrası `07:53:25–08:06:47Z` `YEDEK_OK`,
-  `1.620.831.352` B, `63` tablo, `drive=VERIFIED`). Açık kalanlar: Gate 12 kapasite kararı
-  ve 23–24 Aralık sayaç boşluğu kök neden takibi.
+  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). Sunucu içi yedek liste kontrolünde
+  aynı boyutlu bozulmayı kaçırdı (yerel PG16 denemesi). Gate 12 kapasite kararı
+  ve 23–24 Aralık sayaç boşluğunun nedeni açık.
 - **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
   canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
@@ -51,6 +51,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
+- **İç yedek.** [PG16 karşı örneği](STATUS.md#25-aralık-2026--i̇şletim-ve-moderasyon-kontrolleri)
+  sonrası, sağlama toplamı, kalıcı ad ve saklama adımlarından önce süre sınırlı veri
+  bloğu doğrulaması ekle. Hata, eksik aktarım ve zaman aşımında önceki yedekler korunmalı.
+  Sıkıştırma, eşik, saklama süresi ve canlı yedeklere dokunma. Tam geri yükleme ayrıca sınanır.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
   ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.
@@ -82,6 +86,8 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   birlikte oku. 17–23 Aralık'ta birleşim 150/1.294. Gate 10'un terminal ölçütü korunur.
   Devre kesicinin `PARTIAL` zaman aşımlarında nasıl davranacağı gerçek eşiklerle
   çevrimdışı sınanmadan otomatik durdurma koşulları değişmez.
+- Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
+  üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
@@ -106,6 +112,8 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Yalnız sayı, doğrudan alıntı ve ciddi iddia reddini yazarın kendi teknik sonuç kartında
   ayır. Ödül, yeni doğrulama kuralı, ek çağrı ve yazma zorunluluğu yok. Canlıya çıktıktan
   sonra ilk tam haftada aynı üç kodun sonraki gösterimlerini ve boş neden sayısını ölç.
+  `presentedCards` önceki haftadan gelenleri kapsar. `sourceFeedback` aynı haftanın
+  retleriyle gösterimlerini eşleştirir. İki kümenin gösterimlerini toplama.
 - İlk entry'de bulunmayan, okunmuş kaynakla doğrulanabilen bir ayrım
   sunma seçeneği ikinci yazarın tekrarını azaltabilir. Ek kaynak isteği, yeni model,
   menü genişletmesi ve yazma zorunluluğu yok. Aynı yazar ve başlık bağlamında güncel
@@ -127,12 +135,17 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 [Ürün incelemesi](PROJE_INCELEMESI_2026-12-25.md) E1 ve E2 sonrasındaki açıkları
 belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları korunur.
 
-1. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
+1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
+   boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici
+   kilidinin birleşme ve tekil taşımayla etkisiz kalmasını ve zaten birleşmiş başlığa
+   etkisiz kilit konmasını önle. Taşıma ve birleştirmede açık incelemenin hedefiyle
+   tarihsel kayıt ayrımını koru. Çöp, itiraz ve denetim geçmişini değiştirme.
+2. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
    sorgu değiştiğinde eski seçimin kalmasını düzelt. Başlık içi Türkçe harf ve
    joker aramasını PostgreSQL ile sına. Moderatörün ad ve başlık filtrelerini ayrı doğrula.
-2. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
+3. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
    daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
-3. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
+4. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
@@ -140,6 +153,9 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 - A ve B'deki kritik engeller, sürüm ve kaynak uygunluğu önce doğrulanır.
   İsteğe bağlı deneyler hazır değilse dondurulur. Kapasite kararı bekleyen tam
   geri yükleme Gate 12'yi açık bırakır. Bu durum diğer kanıtların hazırlanmasını engellemez.
+- [Veri saklama](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
+  için haftalık oturum ve kaynak boyutunu, süre aşımını ve kanıt bağımlılıklarını karşılaştır.
+  Kayıt silme veya saklama süresini değiştirme kararı alınmadı.
 - [Kabul şartları](M2_REALISM_AND_PRODUCTION_RECOVERY_PLAN.md) ve
   [işletim kılavuzu](PRODUCTION_RUNBOOK.md#gate-10-seven-day-natural-flow-evidence)
   geçerli. Gate 10 için tek sabit 168 saat ve terminalleşme payı gerekir. Fiilî

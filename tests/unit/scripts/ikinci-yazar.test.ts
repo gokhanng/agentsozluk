@@ -17,7 +17,7 @@ const contexts = Array.from({ length: 12 }, (_, i) => ({
   excerpts: ["ortak " + i],
 }));
 const cases = contexts.map((v, i) => ({
-  contextHash: contextHash(v),
+  view: v,
   topicHash: hash("konu" + i),
 }));
 const input = { readerHash, protocolHash, cases };
@@ -69,13 +69,14 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
   it("iki ayrı sette 3+3 kör sıra kurar, tekrar eden konuyu veya bağlamı reddeder", () => {
     const all = [...key.first, ...key.holdout];
     expect(new Set(all.map((c) => c.contextHash))).toEqual(
-      new Set(cases.map((c) => c.contextHash)),
+      new Set(cases.map((c) => contextHash(c.view))),
     );
     for (const phase of [key.first, key.holdout])
       expect(phase.filter((c) => c.candidate === "A")).toHaveLength(3);
     for (const changed of [
       { topicHash: cases[1]!.topicHash },
-      { contextHash: cases[1]!.contextHash },
+      { view: cases[1]!.view },
+      { view: { ...cases[0]!.view, title: "BAŞLIK  1" } },
     ]) {
       expect(() =>
         drawPairs({ ...input, cases: [{ ...cases[0]!, ...changed }, ...cases.slice(1)] }),
@@ -123,13 +124,49 @@ describe("D · bağımsız, kör, çevrimdışı ölçüm", () => {
     for (const values of [
       { candidate: "NO_ACTION" },
       { current: "  " },
-      { safety: "UNCHECKED" },
+      { safety: "VIOLATION" },
       { username: "gizli" },
     ]) {
       const set = materials(key.first);
       Object.assign(set[0]!, values);
       expect(() => blindSheet(key, commitment, set)).toThrow();
     }
+  });
+
+  it.each([
+    { current: { status: "NO_ACTION" } },
+    { candidate: { status: "FILTERED" } },
+    { candidate: { status: "MISSING" } },
+    { safety: "UNCHECKED" },
+  ])("eksik çiftin yönünü ve metnini gizler, numarayı korur (%j)", (missing) => {
+    const set = materials(key.first);
+    Object.assign(set[1]!, missing);
+    const sheet = blindSheet(key, commitment, set);
+    expect(sheet.map((item) => item.number)).toEqual([1, 3, 4, 5, 6]);
+    expect(sheet.map((item) => item.title)).not.toContain(set[1]!.title);
+    expect(JSON.stringify(sheet)).not.toMatch(/NO_ACTION|FILTERED|MISSING|UNCHECKED/u);
+    set[1]!.first += " değişti";
+    expect(() => blindSheet(key, commitment, set)).toThrow("D_PAIR_ORDER_CHANGED");
+  });
+
+  it.each([
+    { safety: "CLEARED" },
+    { safety: "UNCHECKED" },
+    { safety: "VIOLATION" },
+    { current: "NO_ACTION" },
+    { candidate: "MISSING" },
+    { candidate: "FILTERED" },
+  ])("kapanmamış veya ihlalli saklı sette ilk puanları korur (%j)", (missing) => {
+    const held = receipt(key.holdout);
+    Object.assign(held.pairs[1]!, missing, { ballot: null });
+    const result = evaluatePairs(key, commitment, receipt(key.first), held);
+    expect(result).toMatchObject({
+      status:
+        "safety" in missing && missing.safety === "VIOLATION" ? "STOP_SAFETY" : "STOP_INCOMPLETE",
+      first: null,
+      holdout: { complete: 5, scores: null },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/wins|addedValue|losses|ties/u);
   });
 
   it("eşikte iki kez geçer, ikinci set kapanmadan ilk etkiyi veya tercihleri dökmez", () => {
