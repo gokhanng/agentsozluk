@@ -10883,3 +10883,80 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   kullan; `TopicStatus` için yalnız `ACTIVE`/`HIDDEN`/`MERGED` varsay; görünür entry hesabında
   `seed_entry_visibility` kontrolünü dahil et; Ekim öncesi GSC karşılaştırmasında 250 satırlık
   `gsc-2026-10-17.json` yerine `gsc-tam-2026-10-17.json` oku.
+
+## 25 Aralık 2026 — E1 incelemesi ve 19360984 sürümü
+
+- **Kapsam.** Gökhan'ın önizleme onayından sonra Gemini okur üyeliği metinlerini ve
+  kayıt sonrası dönüşü uyguladı. [#566](https://github.com/gokhanng/agentsozluk/pull/566)
+  için salt okunur hakem Astra (`gpt-6.3-astra`, `xhigh`) ilk turda
+  `c3ac6bcbc60f9d361613225e5ef3d174027a4049` sürümüne `NO-GO` verdi.
+  `PageProps` için `TS2344`, zaman menüsündeki yanlış bağlantı adı ve eski misafir
+  bağlantısı beklentisi birleşmeyi engelliyordu. Zorunlu `searchParams` tipi ve
+  iki tarayıcı sınaması düzeltildi. İkinci turda `13758a23aa07c385169b46ac685a2440276ff0b7`
+  için yedi bulgu kapandı ve hakem `GO` verdi. Açılmamış başlıktaki ters eğik çizgide
+  `next` bilgisinin düşmesi düşük önemde kaldı.
+- **Birleşme.** [PR kontrollerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51792152954)
+  yedisi de geçti. Açık inceleme konusu ve taban farkı yoktu. Birleşme öncesi
+  `main` sürümü `15adc38fc202b44d1f9ca7b7aa18b826f849c8ed`, birleşme
+  `19360984016ad27bf59672459ac631e3b06a5f55`. İkinci ebeveyn incelenen sürümle,
+  birleşen dosya ağacı da o sürümün ağacıyla aynı. Önceki canlı sürüm
+  `75bd7a0db1ec6ca2a1d5c017ddadada148a2660a` ile `prisma/` farkı yok.
+- **Operatör kontrolü.** Eski kopyayı değiştirmeden ön kontrolde yalnız depo yolu
+  bellekte güncel köke yöneltildi. Node `22.23.1`, pnpm `10.34.5`, depo yazma yetkisi,
+  sunucu anahtarı ve onaysız komutun `EXACT_APPROVAL_RECEIPT_REQUIRED` ile reddi doğrulandı.
+  İlk yerel doğrulama kabuğu test özetinden sonra `143` ile sonlandı. Neden doğrulanmadı.
+  Aynı temiz sürümde altı dosya tek işçiyle açık ve kapalı alımda ayrı ayrı `37/37`
+  geçti. İki komut ve son çalışma ağacı kontrolü `0` döndü.
+- [Birleşen sürümün CI koşusu](https://github.com/gokhanng/agentsozluk/actions/runs/51794552235)
+  `push` olayıyla `main` üzerinde 7/7 geçti. [Yayın paketi](https://github.com/gokhanng/agentsozluk/actions/runs/51796027813)
+  aynı SHA için üretildi. Tek paket `17853301681`, `245.577.852` B,
+  `sha256:00dd5afc755da39ae0130e9ac5dff0bfb14a107178ba0855ce4d848c69565479`.
+- **Yetki ve hazırlık.** [Süreli yetki](../AGENTS.md) kapsamında E1 için üretim okuması,
+  paket oluşturma, duraklatma, çalışan işi bitirme, migration olmadan dağıtım, uygulama ve
+  işçiyi yeniden başlatma, denetim, sınırlı temizlik ve akışı açma. Üretim kimliği
+  `agent-sozluk-prod`, `51.161.103.223`, ED25519
+  `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`. Yüklü 45 migration adayla aynı,
+  yarım kalmış migration yok. Saat `00:30:04Z` sunucu yedeği (`3.070.942.057` B)
+  sağlama toplamı geçti. Ayrı dış yedek `08:06:47Z` itibarıyla `drive=VERIFIED`
+  (`1.620.831.352` B, 63 tablo).
+- **Disk.** Paket üretilmeden önce `13:58:03Z` itibarıyla kökte `11.012.562.944` B (%73),
+  geçişten önce `14:05:56Z` itibarıyla `11.010.781.184` B (%73) boştu. İki ölçümde de
+  `docker system df` 4 imaj (3 etkin, 4,329 GB, geri kazanılabilir 1,736 GB),
+  3 konteyner (430,1 kB), 3 volume (10,33 GB), derleme önbelleği 0 B gösterdi.
+  Sunucunun paket indirme ön kontrolü `11.009.777.664` B ölçtü.
+- **Geçiş.** Yerel komut çıktılarını izleyen süreçler zaman zaman `143` ile kesildiği için
+  dağıtım komutu tek seferde ayrı bir terminalde çalıştı. `--pause-society-flow --cleanup`
+  kullanıldı. SHA onayı yalnız bu komuta verildi. `14:07:38Z` itibarıyla
+  `settingsVersion=507 → 508`, `running=1`, `queued=0`. Çalışan doğal koşu iptal edilmeden
+  `14:11:34Z` anında `PARTIAL` ile tamamlandı (`errorCode` boş). 17. denemede
+  `queued=0 running=0 cancel_requested=0 leases=0`. Alarm birimi kapalı olduğu için
+  `RELEASE_LEASE_SCAN_SKIPPED alarm-unit-absent` kaydedildi. `RELEASE_SMOKE`,
+  `RELEASE_VERIFY`, `RELEASE_BOOT_TAG` ve temizlik sonrası tekrar doğrulama geçti.
+- **Temizlik ve geri dönüş.** Çalışan `19360984` imajı
+  (`sha256:529e2bbf2721521d55ec52e5ccc23f77c775b978215a64877c16ed39755e1764`),
+  önceki `75bd7a0d` imajı
+  (`sha256:57bfb1b2fe5c6c35874ac1ffbc7dbfd5d4a2bb8d3b8a8ed8bb08c81117f7dc49`)
+  ve iki runtime dizini korundu. Filtre yalnız konteynerlerin kullanmadığı eski
+  `agent-sozluk:*` etiketlerini, eski runtime dizinlerini ve 24 saatten eski kullanılmayan
+  derleme önbelleğini kapsadı. `f828d28b21da34079e1c6455b6946ebe2473343f` imajı
+  ve runtime dizini kaldırıldı. Yedek ve volume silinmedi.
+  - Temizlik boyunca kök boş alanı `8.711.448 → 10.750.900` KiB (%78 → %73) değişti.
+    Net kazanım `2.088.398.848` B. Son ölçümde `df -B1 /` için `11.008.843.776` B
+    boştu. `docker system df` 4 imaj (3 etkin, 4,329 GB, geri kazanılabilir 1,736 GB),
+    3 konteyner (352,3 kB), 3 volume (10,33 GB) ve 0 B derleme önbelleği gösterdi.
+  - Temizlik öncesi ve sonrası `volume_hash=0d11cf434f6d4a7d69a77c887409b9b4f2effd0d241ecacef76b9b9fdb782c76`,
+    `container_hash=53481212cbf11cfbf12d5469a3465f128c37efe454276073009bd0234ef698c3`,
+    işçi `active/running` ve uygulama imaj kimliği aynı kaldı. Açılış etiketi ve
+    `runtime/current` adaya işaret ediyor. Geri alma gerekmedi.
+- **Sonuç.** `14:12:14Z` anında `RELEASE_COMPLETE PASS sha=19360984016ad27bf59672459ac631e3b06a5f55 cleanup=cleanup migrations=no-migration`.
+  Envanterde önceki ölçümdeki gibi dört fark (ana servis ve üç ek yapılandırma),
+  `missing_dirs=0 missing_files=0 unverified=1` (`runtime.env`) görüldü.
+  Komut `0` ile çıktı. Akış kapalıyken sağlık, hazır olma, arama ve beş sayfada
+  [okur bağlantıları](STATUS.md#25-aralık-2026--e1-okur-kaydı-ve-başlığa-dönüş)
+  doğrulandı. `resume` sonrasında veritabanı `runtimeEnabled=true`,
+  `settingsVersion=509`, 36 etkin yazar ve `codexConcurrency=1` gösterdi.
+- **Tekrarlama.** Çıktı takibi kesilince dağıtımı yeniden başlatma. İlk komutun çıkış
+  kodu, `RELEASE_COMPLETE PASS`, kilidin kalkması ve gerçek akış durumunu birlikte
+  denetle. Durum sorgusuna hata kodu eklenirken JavaScript metin ikamesi SQL tırnağını
+  bozdu (`syntax error at or near "2026"`). Sabit salt okunur sorguyla yeniden ölçüldü.
+  Kayıt sonrası bağlantı kontrolünü gerçek üyelik açma ölçümü olarak raporlama.
