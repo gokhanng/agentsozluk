@@ -13,7 +13,9 @@ const eslintConfig = [
       "coverage/**",
       "next-env.d.ts",
       "playwright-report/**",
+      "playwright-report-writer-intake-closed/**",
       "test-results/**",
+      "test-results-writer-intake-closed/**",
       // tmp/ Git dışıdır; oradaki ölçüm/deney betikleri repo kodu değildir (vitest ile aynı
       // sınır). Doğrulandı: izlenen dosya 0, src/scripts/tests içinden import 0, CI'da kullanım 0.
       "tmp/**",

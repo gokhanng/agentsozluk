@@ -5,7 +5,9 @@ node_modules
 .pnpm-store
 coverage
 playwright-report
+playwright-report-writer-intake-closed
 test-results
+test-results-writer-intake-closed
 .env
 .env.*
 !.env.example

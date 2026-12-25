@@ -299,6 +299,15 @@ jobs:
       - name: End-to-end tests
         run: pnpm test:e2e
 
+      # Açık E2E koşusu reset-gone.spec.ts ile kalıcı greatResetCommit bırakır;
+      # ikinci Playwright sunucusu globalSetup'tan önce açıldığı için admission
+      # öncesi temiz test veritabanı gerekir (scripts/verify-m2.ts ile aynı kural).
+      - name: Reset test database before closed writer intake E2E
+        run: pnpm exec prisma migrate reset --force --skip-seed
+
+      - name: End-to-end tests (writer intake closed)
+        run: pnpm test:e2e:writer-intake-closed
+
       # Mobil yazı ölçeği ekran görüntüleri (18 Ekim 2026): sunucuda tarayıcı yok, görsel kontrol
       # buradan indirilir.
       - name: Upload mobile type screenshots
@@ -318,6 +327,8 @@ jobs:
           path: |
             playwright-report/
             test-results/
+            playwright-report-writer-intake-closed/
+            test-results-writer-intake-closed/
           if-no-files-found: warn
           retention-days: 1
 

@@ -253,6 +253,7 @@ async function main(): Promise<void> {
     ...baseEnvironment,
     E2E_APP_URL: verificationAppUrl,
     E2E_PRODUCTION_SERVER: "true",
+    E2E_WRITER_INTAKE: "open",
   });
   runPnpm("requirements", ["requirements:check"]);
   runComposeConfig();

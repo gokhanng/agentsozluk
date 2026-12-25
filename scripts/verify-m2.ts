@@ -75,7 +75,7 @@ function main(): void {
   run("typecheck", ["typecheck"]);
   run("Prisma validate", ["exec", "prisma", "validate"]);
   run("clean migration", ["exec", "prisma", "migrate", "reset", "--force", "--skip-seed"]);
-  run("Milestone 1 regression", ["verify:m1"]);
+  run("Milestone 1 regression", ["verify:m1"], { E2E_WRITER_INTAKE: "open" });
   run("agent unit", ["test:agent-unit"]);
   run("agent integration", ["test:agent-integration"]);
   run("agent simulation", ["test:agent-simulation"]);
@@ -83,7 +83,10 @@ function main(): void {
   // M1 E2E'nin immutable reset fixture'ı integration temizliğinde korunur.
   // Playwright webServer, globalSetup'tan önce başlar; admission öncesi temiz DB gerekir.
   run("clean agent E2E database", ["exec", "prisma", "migrate", "reset", "--force", "--skip-seed"]);
-  run("agent E2E", ["test:agent-e2e"], { E2E_PRODUCTION_SERVER: "true" });
+  run("agent E2E", ["test:agent-e2e"], {
+    E2E_PRODUCTION_SERVER: "true",
+    E2E_WRITER_INTAKE: "open",
+  });
   run("OpenAPI", ["openapi:validate"]);
   run("persona verification", ["agent:verify-personas"]);
   run("public metadata leak scan", ["exec", "tsx", "scripts/scan-agent-metadata.ts"]);
