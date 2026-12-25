@@ -10807,3 +10807,49 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   `agentProfileId: null` koşulu olmadan `id DESC` kullanma; PostgreSQL geriye dönük tam
   `pkey` taramasına düşer. `scanSecretText` çağrısı `(source, { scope, path, commit })`
   imzasını bekler.
+
+## 25 Aralık 2026 — #563 Stage E2 Astra 3 tur hakemliği ve CI browser kapısı
+
+- **Değişiklik ve ortam:** PR `#563` (`feat/e2e-writer-intake-closed`, taban
+  `df63da6bc1fe1c8cd34457c6cb20e44e63772d22`, birleşme
+  `ffb3dd7d792fed6e6b3743b4a9146d9f35241745`). Yerelde PG16 yerine PG17 olduğundan gerçek
+  PG16 + Chrome doğrulaması GitHub Actions `browser` işinde (`51778818286` / `160073175591`)
+  yapıldı. Hakem: `gpt-6.3-astra`, `xhigh`, salt okunur.
+- **Yakalanan ve düzeltilen hatalar / kök nedenler:**
+  - **Round 1 (`68701c06`, NO-GO):**
+    1. `GREAT_RESET_GENERATION_ADMISSION_REJECTED` (BLOCKER): açık E2E (`reset-gone.spec.ts`)
+       kalıcı `greatResetCommit` bıraktığı için ikinci Playwright `webServer` süreci
+       `globalSetup`'tan önce açılamıyordu. Çözüm: `.github/workflows/ci.yml` içinde açık ve
+       kapalı koşular arasına `pnpm exec prisma migrate reset --force --skip-seed` eklendi ve
+       `m2-ci-gate.test.ts` bu sırayı zorunlu kılıyor.
+    2. `E2E_SEEDED_TOPIC_MISSING` (BLOCKER): `GET /api/v1/topics?feed=recent` yanıtında `url`
+       alanı yok (`id`, `publicId`, `slug`, `title` döner). Çözüm: `topicPublicUrl` ile üretildi.
+    3. `/favoriler` kenar çubuğu çakışması (HIGH): `getByText(title).first()` mobil ve masaüstünde
+       kenar çubuğunu eşleyebiliyordu. Çözüm: `main article` kapsamı ve yakalanan `/entry/<id>`
+       permalink kontrolü eklendi.
+    4. `test-results/mobil-yazi/` silinmesi (MEDIUM): ikinci Playwright koşusu varsayılan çıktı
+       dizinini temizliyordu. Çözüm: kapalı kip için `test-results-writer-intake-closed` ve
+       `playwright-report-writer-intake-closed` dizinleri ayrıldı.
+    5. Kalıtılan `E2E_WRITER_INTAKE=closed` etkisi (MEDIUM): `test:e2e`, `test:agent-e2e`,
+       `scripts/verify-m1.ts` ve `scripts/verify-m2.ts` açıkça `E2E_WRITER_INTAKE=open`
+       sabitleyecek şekilde güncellendi.
+  - **Round 2 (`93aed2c1`, NO-GO):**
+    1. ESLint `40` hata / `301` uyarı (MEDIUM): yeni kapalı rapor dizinindeki trace JS
+       dosyaları `eslint.config.mjs` `ignores` dışında kalmıştı. Çözüm: `eslint.config.mjs`,
+       `.prettierignore` ve `.dockerignore` (LOW) listelerine iki yeni dizin eklendi.
+    2. Gövde `(bkz: #N)` referans çakışması (LOW): `article a[href^="/entry/"]` gövdedeki
+       başka entry referansını yakalayabiliyordu. Çözüm: hem masaüstü hem mobilde
+       `footer a[href^="/entry/"]` ve `footer a[href="..."]` kullanıldı.
+  - **Round 3 (`1489e050`, GO):** Round 2'deki 3 bulgu kapandı; engelleyici olmayan 1 LOW not
+    (`playwright-writer-intake.test.ts` `toContain` kontrolünün yorum satırlarına duyarlılığı)
+    kayıtlı bırakıldı.
+- **Doğrulanan çözüm:** `CI 51778818286` (`7/7`), `browser` işinde `97 passed (2.5m)` →
+  `Database reset successful` → `2 passed (20.3s)` ve `mobil-yazi` (`397.742` B) artifact'ı.
+  `pnpm test:e2e -- --list` kalıtım probunda `pnpm 10` literal `--` geçirdiği için
+  `globalSetup` tetiklenip `P1001` döndü; `pnpm run test:e2e --list` (`--` olmadan) doğru
+  olarak `97/8`, `24/1`, `2/1` listeledi.
+- **Tekrarlama.** Yeni Playwright çıktı/rapor dizini eklerken aynı değişiklikte `.gitignore`,
+  `.prettierignore`, `.dockerignore`, `eslint.config.mjs` ve CI failure artifact yollarını
+  birlikte güncelle. `pnpm 10` ile Playwright bayrağı geçerken `-- --list` yerine
+  `pnpm run <script> --list` kullan. `EntryPreview` permalink seçicilerini daima `footer`
+  kapsamında yaz.
