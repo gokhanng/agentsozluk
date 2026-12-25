@@ -84,10 +84,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Çift başlık `12862` ve entry `36364` JSON-LD çıktısının `/entry/N` ürettiği doğrulandı.
   Dört tam haftalık gözlem penceresi `25 Aralık 2026`'da başladı (`22 Ocak 2027`'de toplam
   tıkları ve adres değişimini raporla). Trafik artışı garantisi yok.
-- Kapatma sonrası başlık/açıklama denemesini ayrı değerlendir. On başlık ve kontrol grubunu yeniden ölç, genişletme.
-  İkinci sayfaların görünürlüğü, `/entry/N` girişlerini başlığa eşleme ve
-  G4 kapsamı için önce salt okunur tablo. Adreslerin birleşme geçmişini ve cihaz
-  kırılımındaki eksik tıkları belirt. Toplu yönlendirme veya `noindex` değişikliği yok.
+- C2 salt okunur temel tablosu [kaydedildi](STATUS.md#25-aralık-2026--c2-salt-okunur-arama-sayfa-2-entry-eşleme-ve-g4-tablosu)
+  (25 Aralık: 10 deneme / 10 kontrol, `?page>=2`, `/entry/N`→başlık, G4, birleşme geçmişi ve
+  eksik cihaz tıkları). Kapatma sonrası başlık/açıklama denemesini (`22 Ocak 2027` sonrası)
+  ayrı değerlendir; genişletme, toplu yönlendirme veya `noindex` değişikliği yok.
 
 #### D · İkinci yazarın katkısı — ikinci hafta
 
@@ -175,6 +175,12 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık [C2 salt okunur arama, sayfa-2, entry eşleme ve G4 tablosu](STATUS.md#25-aralık-2026--c2-salt-okunur-arama-sayfa-2-entry-eşleme-ve-g4-tablosu)
+  ve [sorgu kaydı](ATTEMPT_LOG.md#25-aralık-2026--c2-salt-okunur-arama-ve-canlı-db-g4birleşme-tablosu):
+  10 deneme (`0/323` → `3/441` → `1/404`, `10/10` `SUB`) vs 10 kontrol (`0/177` → `2/63` →
+  `1/37`, 2'si `THIN`), `?page>=2` (`15/15` gerçek `21–79` entry'li `SUB`), `/entry/N`
+  (`523` URL'de `511` `SUB`, `12` `THIN`), G4 (`7.281` `SUB` / `5.241` `THIN`, `327` `MERGED`).
+  Kod, yönlendirme veya `noindex` değişmedi; `saglik.log` 4 ardışık saat `SAGLIK OK`.
 - 25 Aralık [#563 `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısı](STATUS.md#25-aralık-2026--563-writer_intakeclosed-playwright-e2e-ve-ci-browser-kapısı)
   ve [makbuz kaydı](ATTEMPT_LOG.md#25-aralık-2026--563-stage-e2-astra-3-tur-hakemliği-ve-ci-browser-kapısı):
   Astra (`gpt-6.3-astra`, `xhigh`, salt okunur) 3 tur (`68701c06` NO-GO → `93aed2c1` NO-GO →
