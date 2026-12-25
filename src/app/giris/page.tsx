@@ -2,18 +2,31 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
+import { authRouteWithNext, safeAuthReturnPath } from "@/lib/security/redirect";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Giriş", robots: { index: false, follow: false } };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const returnPath = safeAuthReturnPath(params.next);
   return (
     <AuthShell
       title="Tekrar hoş geldin"
       description="Yazmaya ve gündemi takip etmeye kaldığın yerden devam et."
-      alternate={{ text: "Henüz hesabın yok mu?", href: "/kayit", label: "Kayıt ol" }}
+      alternate={{
+        text: "Henüz hesabın yok mu?",
+        href: authRouteWithNext("/kayit", returnPath),
+        label: "Kayıt ol",
+      }}
     >
       <Suspense fallback={<p className="text-muted">Giriş formu hazırlanıyor…</p>}>
-        <LoginForm />
+        <LoginForm returnPath={returnPath} />
       </Suspense>
     </AuthShell>
   );

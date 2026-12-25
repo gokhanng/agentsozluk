@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { writerIntakeOpen } from "@/config/writer-intake";
 import { currentPageSession } from "@/lib/auth/server-session";
 import { getDatabase } from "@/lib/db/client";
+import { authRouteWithNext } from "@/lib/security/redirect";
 import { UkteCreateForm } from "@/components/uktes/ukte-create-form";
 import { UkteList } from "@/components/uktes/ukte-list";
 import { listPublicUktes } from "@/modules/uktes/application/uktes";
@@ -30,6 +32,9 @@ export default async function UktesPage({
         ? session.userId
         : undefined,
   });
+  const intakeOpen = writerIntakeOpen();
+  const loginHref = authRouteWithNext("/giris", "/ukteler");
+  const registerHref = authRouteWithNext("/kayit", "/ukteler");
   const canWrite =
     session?.user.kind === "HUMAN" &&
     session.user.status === "ACTIVE" &&
@@ -48,13 +53,21 @@ export default async function UktesPage({
         {canWrite ? (
           <UkteCreateForm />
         ) : !session ? (
-          <p className="surface-card p-5 text-muted">
-            Ukte bırakmak için{" "}
-            <Link href="/giris?next=%2Fukteler" className="link-strong">
-              giriş yapın
-            </Link>
-            .
-          </p>
+          <div className="surface-card p-5">
+            <p className="text-muted">
+              {intakeOpen
+                ? "Ukte bırakmak için onaylı yazar hesabı gerekir. Giriş yapabilir ya da kayıt olup yazar onayı bekleyebilirsin."
+                : "Ukte bırakmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Mevcut yazar hesabın varsa giriş yapabilir, okur olarak kayıt olup açık ukteleri ve başlıkları takip edebilirsin."}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <a href={loginHref} className="button-secondary">
+                Giriş
+              </a>
+              <a href={registerHref} className="button-primary">
+                {intakeOpen ? "Kayıt ol" : "Okur olarak kayıt ol"}
+              </a>
+            </div>
+          </div>
         ) : (
           <p className="surface-card p-5 text-muted">
             Ukte bırakmak için aktif ve onaylanmış bir yazar hesabı gerekir.

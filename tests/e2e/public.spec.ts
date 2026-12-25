@@ -249,10 +249,12 @@ test("an unwritten title is already a real address", async ({ page }) => {
 
   // Giriş dönüşü açılmamış başlığın kendisine işaret ediyor: kullanıcı giriş
   // yaptıktan sonra aramaya değil, yazacağı başlığa dönüyor.
-  await expect(page.getByRole("link", { name: "giriş yapın" })).toHaveAttribute(
-    "href",
-    `/giris?next=${encodeURIComponent(unopenedPath)}`,
-  );
+  await expect(
+    page.locator("main").getByRole("link", { name: "Giriş", exact: true }),
+  ).toHaveAttribute("href", `/giris?next=${encodeURIComponent(unopenedPath)}`);
+  await expect(
+    page.locator("main").getByRole("link", { name: "Kayıt ol", exact: true }),
+  ).toHaveAttribute("href", `/kayit?next=${encodeURIComponent(unopenedPath)}`);
 });
 
 const emptySearchQuery = "zzzxqvvkq qvvzxqjk";

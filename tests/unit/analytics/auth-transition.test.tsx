@@ -40,6 +40,18 @@ describe("analytics-safe authentication transitions", () => {
     await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/moderasyon"));
   });
 
+  it("uses server-validated null returnPath over query next values after login", async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({});
+    const user = userEvent.setup();
+    render(<LoginForm returnPath={null} />);
+
+    await user.type(screen.getByLabelText("E-posta"), "admin@local.test");
+    await user.type(screen.getByLabelText("Şifre"), "StrongPassword123");
+    await user.click(screen.getByRole("button", { name: "Giriş yap" }));
+
+    await waitFor(() => expect(navigateDocument).toHaveBeenCalledWith("/"));
+  });
+
   it("loads a fresh anonymous document after logout", async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({});
     const user = userEvent.setup();

@@ -1,5 +1,6 @@
 import { seoMetadataOverride } from "@/config/seo-metadata-denemesi";
 import { WRITER_INTAKE_CLOSED_MESSAGE, writerIntakeOpen } from "@/config/writer-intake";
+import { authRouteWithNext } from "@/lib/security/redirect";
 import type { Metadata } from "next";
 import { Search } from "lucide-react";
 import { Fragment } from "react";
@@ -616,25 +617,36 @@ export default async function TopicPage({
         session.user.writerApproved ? (
         <CreateEntryForm topicId={topicId} />
       ) : !session ? (
-        /*
-          Composer'ın kardeşleri: aynı yerde, aynı koşul ağacında, birbirinin
-          yerine çıkıyorlar — o yüzden aynı kabı taşımaları gerekiyor.
-          `CreateEntryForm` karttan çıkıp `mt-8 border-t pt-8`e geçmişti
-          (entry sütununun ritmini ayraçlar kuruyor, kart ikinci bir kap dili
-          açıyordu); bu üçü geride kalmıştı. Aynı anda görünmedikleri için
-          ekranda çelişki üretmiyorlardı, ama sistem yarım kalıyordu.
-        */
-        <div className="mt-8 border-t pt-8">
-          <p className="text-muted">Bu başlığa yazmak için giriş yapın.</p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <a href="/kayit" className="button-primary">
-              Kayıt ol
-            </a>
-            <a href={`/giris?next=${encodeURIComponent(topic.url)}`} className="button-secondary">
-              Giriş
-            </a>
-          </div>
-        </div>
+        (() => {
+          const intakeOpen = writerIntakeOpen();
+          const registerHref = authRouteWithNext("/kayit", topic.url);
+          const loginHref = authRouteWithNext("/giris", topic.url);
+          return (
+            /*
+              Composer'ın kardeşleri: aynı yerde, aynı koşul ağacında, birbirinin
+              yerine çıkıyorlar — o yüzden aynı kabı taşımaları gerekiyor.
+              `CreateEntryForm` karttan çıkıp `mt-8 border-t pt-8`e geçmişti
+              (entry sütununun ritmini ayraçlar kuruyor, kart ikinci bir kap dili
+              açıyordu); bu üçü geride kalmıştı. Aynı anda görünmedikleri için
+              ekranda çelişki üretmiyorlardı, ama sistem yarım kalıyordu.
+            */
+            <div className="mt-8 border-t pt-8">
+              <p className="text-muted">
+                {intakeOpen
+                  ? "Bu başlığa yazmak için onaylı yazar hesabı gerekir. Yeni kayıtlar admin onayına kadar okur olarak oy verebilir, favoriye ekleyebilir ve başlık takip edebilir."
+                  : "Entry yazmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Okur hesabı oluşturarak oy verebilir, entry’leri favorilerine ekleyebilir ve başlığı takip edebilirsin."}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <a href={registerHref} className="button-primary">
+                  {intakeOpen ? "Kayıt ol" : "Okur olarak kayıt ol"}
+                </a>
+                <a href={loginHref} className="button-secondary">
+                  Giriş
+                </a>
+              </div>
+            </div>
+          );
+        })()
       ) : session.user.status === "ACTIVE" ? (
         <p className="mt-8 border-t pt-8 text-muted">
           {writerIntakeOpen()

@@ -1,10 +1,10 @@
 import { WRITER_INTAKE_CLOSED_MESSAGE, writerIntakeOpen } from "@/config/writer-intake";
-import Link from "next/link";
 import { UkteCreateForm } from "@/components/uktes/ukte-create-form";
 import { CreateTopicForm } from "@/components/topics/create-topic-form";
 import { TopicCanonicalSuggestions } from "@/components/topics/topic-canonical-suggestions";
 import { currentPageSession } from "@/lib/auth/server-session";
 import { unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { authRouteWithNext } from "@/lib/security/redirect";
 
 /**
  * Henüz kimsenin yazmadığı başlığın sayfası. Başlık burada bir arama sonucu
@@ -13,8 +13,12 @@ import { unopenedTopicUrl } from "@/lib/routing/public-urls";
  */
 export async function UnopenedTopicView({ title }: { title: string }) {
   const session = await currentPageSession();
+  const intakeOpen = writerIntakeOpen();
   const canWrite =
     session !== null && session.user.status === "ACTIVE" && session.user.writerApproved;
+  const unopenedPath = unopenedTopicUrl(title);
+  const loginHref = authRouteWithNext("/giris", unopenedPath);
+  const registerHref = authRouteWithNext("/kayit", unopenedPath);
   return (
     <main id="ana-icerik" tabIndex={-1} className="page-main">
       <h1 className="title-page">{title}</h1>
@@ -29,19 +33,24 @@ export async function UnopenedTopicView({ title }: { title: string }) {
           <CreateTopicForm fixedTitle={title} />
         </div>
       ) : session === null ? (
-        <p className="mt-6 text-muted">
-          Başlığı açmak için{" "}
-          <Link
-            href={`/giris?next=${encodeURIComponent(unopenedTopicUrl(title))}`}
-            className="link-strong inline font-semibold"
-          >
-            giriş yapın
-          </Link>
-          .
-        </p>
+        <div className="surface-card mt-6 p-5">
+          <p className="text-muted">
+            {intakeOpen
+              ? "Başlık açmak için onaylı yazar hesabı gerekir. Giriş yapabilir ya da kayıt olup yazar onayı bekleyebilirsin."
+              : "Başlık açmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Mevcut yazar hesabın varsa giriş yapabilir veya okur olarak kayıt olabilirsin."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <a href={loginHref} className="button-secondary">
+              Giriş
+            </a>
+            <a href={registerHref} className="button-primary">
+              {intakeOpen ? "Kayıt ol" : "Okur olarak kayıt ol"}
+            </a>
+          </div>
+        </div>
       ) : session.user.status === "ACTIVE" ? (
         <p className="surface-card mt-6 p-6 text-muted">
-          {writerIntakeOpen()
+          {intakeOpen
             ? "Yazar hesabınız admin onayı bekliyor. Onaydan sonra başlık açabilirsiniz."
             : WRITER_INTAKE_CLOSED_MESSAGE}
         </p>

@@ -7,10 +7,10 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@/components/ui/form-field";
 import { navigateDocument } from "@/lib/browser/document-navigation";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
-import { safeInternalRedirect } from "@/lib/security/redirect";
+import { safeAuthReturnPath } from "@/lib/security/redirect";
 import { loginSchema, type LoginInput } from "@/modules/auth/validation/schemas";
 
-export function LoginForm() {
+export function LoginForm({ returnPath }: { returnPath?: string | null } = {}) {
   const searchParams = useSearchParams();
   const [formError, setFormError] = useState<string>();
   const {
@@ -23,7 +23,11 @@ export function LoginForm() {
     setFormError(undefined);
     try {
       await apiRequest("/api/v1/auth/login", { method: "POST", body: input });
-      navigateDocument(safeInternalRedirect(searchParams.get("next"), "/"));
+      const nextValues = searchParams.getAll("next");
+      const fallbackPath = nextValues.length === 1 ? safeAuthReturnPath(nextValues[0]) : null;
+      const target =
+        returnPath !== undefined ? (safeAuthReturnPath(returnPath) ?? "/") : (fallbackPath ?? "/");
+      navigateDocument(target);
     } catch (error) {
       setFormError(error instanceof ClientApiError ? error.message : "Giriş yapılamadı.");
     }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * `src/app/baslik/[topic]/page.tsx` sayfanın en altındaki yazma alanını dört dala
@@ -72,10 +72,18 @@ vi.mock("@/modules/rate-limit/application/rate-limit", () => ({
 const SEGMENT = "test-baslik--42";
 const TOPIC_URL = "/baslik/test-baslik--42";
 
-const GUEST_TEXT = "Bu başlığa yazmak için giriş yapın.";
+const GUEST_OPEN_TEXT =
+  "Bu başlığa yazmak için onaylı yazar hesabı gerekir. Yeni kayıtlar admin onayına kadar okur olarak oy verebilir, favoriye ekleyebilir ve başlık takip edebilir.";
+const GUEST_CLOSED_TEXT =
+  "Entry yazmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Okur hesabı oluşturarak oy verebilir, entry’leri favorilerine ekleyebilir ve başlığı takip edebilirsin.";
 const PENDING_TEXT = "Yazar hesabınız admin onayı bekliyor. Onaydan sonra entry yazabilirsiniz.";
 const SUSPENDED_TEXT = "Askıya alınmış hesapla içerik oluşturamazsınız.";
 const COMPOSER = "COMPOSER";
+
+const originalWriterIntake = process.env.WRITER_INTAKE;
+afterEach(() => {
+  process.env.WRITER_INTAKE = originalWriterIntake;
+});
 
 const guest = null;
 const pendingWriter = {
@@ -120,22 +128,40 @@ async function renderTopicPage(status: "ACTIVE" | "HIDDEN", session: unknown) {
 }
 
 describe("başlık sayfası yazma CTA'sı", () => {
-  it("misafire giriş/kayıt CTA'sını dönüş adresiyle gösterir", async () => {
+  it("açık alımda misafire yazar onayı ve okur üyeliği açıklamasıyla dönüşlü CTA gösterir", async () => {
+    process.env.WRITER_INTAKE = "open";
     const markup = await renderTopicPage("ACTIVE", guest);
-    expect(markup).toContain(GUEST_TEXT);
-    expect(markup).toContain('href="/kayit"');
+    expect(markup).toContain(GUEST_OPEN_TEXT);
+    expect(markup).toContain(">Kayıt ol</a>");
+    expect(markup).toContain(`href="/kayit?next=${encodeURIComponent(TOPIC_URL)}"`);
     expect(markup).toContain(`href="/giris?next=${encodeURIComponent(TOPIC_URL)}"`);
+    expect(markup).not.toContain(GUEST_CLOSED_TEXT);
+    expect(markup).not.toContain(COMPOSER);
+    expect(markup).not.toContain(PENDING_TEXT);
+    expect(markup).not.toContain(SUSPENDED_TEXT);
+  });
+
+  it("kapalı alımda misafire okur üyeliği açıklaması ve dönüşlü kayıt düğmesi gösterir", async () => {
+    process.env.WRITER_INTAKE = "closed";
+    const markup = await renderTopicPage("ACTIVE", guest);
+    expect(markup).toContain(GUEST_CLOSED_TEXT);
+    expect(markup).toContain(">Okur olarak kayıt ol</a>");
+    expect(markup).toContain(`href="/kayit?next=${encodeURIComponent(TOPIC_URL)}"`);
+    expect(markup).toContain(`href="/giris?next=${encodeURIComponent(TOPIC_URL)}"`);
+    expect(markup).not.toContain(GUEST_OPEN_TEXT);
     expect(markup).not.toContain(COMPOSER);
     expect(markup).not.toContain(PENDING_TEXT);
     expect(markup).not.toContain(SUSPENDED_TEXT);
   });
 
   it("onay bekleyen yazara entry odaklı onay mesajını gösterir", async () => {
+    process.env.WRITER_INTAKE = "open";
     const markup = await renderTopicPage("ACTIVE", pendingWriter);
     expect(markup).toContain(PENDING_TEXT);
     expect(markup).not.toContain("başlık açabilirsiniz");
     expect(markup).not.toContain(COMPOSER);
-    expect(markup).not.toContain(GUEST_TEXT);
+    expect(markup).not.toContain(GUEST_OPEN_TEXT);
+    expect(markup).not.toContain(GUEST_CLOSED_TEXT);
     expect(markup).not.toContain(SUSPENDED_TEXT);
   });
 
@@ -144,14 +170,16 @@ describe("başlık sayfası yazma CTA'sı", () => {
     expect(markup).toContain(SUSPENDED_TEXT);
     expect(markup).toContain("text-destructive");
     expect(markup).not.toContain(COMPOSER);
-    expect(markup).not.toContain(GUEST_TEXT);
+    expect(markup).not.toContain(GUEST_OPEN_TEXT);
+    expect(markup).not.toContain(GUEST_CLOSED_TEXT);
     expect(markup).not.toContain(PENDING_TEXT);
   });
 
   it("onaylı yazarda composer aynı yerde kalır ve hiçbir durum kutusu çıkmaz", async () => {
     const markup = await renderTopicPage("ACTIVE", approvedWriter);
     expect(markup).toContain(COMPOSER);
-    expect(markup).not.toContain(GUEST_TEXT);
+    expect(markup).not.toContain(GUEST_OPEN_TEXT);
+    expect(markup).not.toContain(GUEST_CLOSED_TEXT);
     expect(markup).not.toContain(PENDING_TEXT);
     expect(markup).not.toContain(SUSPENDED_TEXT);
   });
@@ -165,10 +193,12 @@ describe("başlık sayfası yazma CTA'sı", () => {
     const markup = await renderTopicPage("HIDDEN", session);
     expect(markup).toContain("gizlenmiş başlık");
     expect(markup).not.toContain(COMPOSER);
-    expect(markup).not.toContain(GUEST_TEXT);
+    expect(markup).not.toContain(GUEST_OPEN_TEXT);
+    expect(markup).not.toContain(GUEST_CLOSED_TEXT);
     expect(markup).not.toContain(PENDING_TEXT);
     expect(markup).not.toContain(SUSPENDED_TEXT);
     expect(markup).not.toContain("/giris?next=");
+    expect(markup).not.toContain("/kayit?next=");
   });
 });
 
@@ -183,6 +213,7 @@ describe("başlık sayfası ilgili başlıklar bloğu", () => {
   ];
 
   it("yükleyici bağlantı döndürünce yazma alanından önce gösterir", async () => {
+    process.env.WRITER_INTAKE = "open";
     getRelatedTopicLinks.mockResolvedValueOnce(links);
     const markup = await renderTopicPage("ACTIVE", guest);
     expect(getRelatedTopicLinks).toHaveBeenLastCalledWith(
@@ -192,7 +223,7 @@ describe("başlık sayfası ilgili başlıklar bloğu", () => {
     expect(markup).toContain(">ilgili başlıklar</h2>");
     expect(markup).toContain('href="/baslik/elektrikli-arac-sarji--7"');
     expect(markup).toContain('href="/baslik/batarya-omru--8"');
-    expect(markup.indexOf("ilgili başlıklar")).toBeLessThan(markup.indexOf(GUEST_TEXT));
+    expect(markup.indexOf("ilgili başlıklar")).toBeLessThan(markup.indexOf(GUEST_OPEN_TEXT));
   });
 
   it("onaylı yazarda da composer'dan önce durur", async () => {

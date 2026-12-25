@@ -6,6 +6,12 @@ import { topicPublicUrl } from "@/lib/routing/public-urls";
 const CLOSED_MESSAGE = "Yazar alımı şimdilik kapalı.";
 const CLOSED_REGISTRATION_TEXT =
   "Kaydın alındı. Yazar alımı şimdilik kapalı; hesabınla oy verebilir, entry'leri favorilerine ekleyebilir, başlık ve yazar takip edebilirsin.";
+const TOPIC_GUEST_CLOSED_COPY =
+  "Entry yazmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Okur hesabı oluşturarak oy verebilir, entry’leri favorilerine ekleyebilir ve başlığı takip edebilirsin.";
+const UNOPENED_GUEST_CLOSED_COPY =
+  "Başlık açmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Mevcut yazar hesabın varsa giriş yapabilir veya okur olarak kayıt olabilirsin.";
+const UKTE_GUEST_CLOSED_COPY =
+  "Ukte bırakmak için onaylı yazar hesabı gerekir; yazar alımı şimdilik kapalı. Mevcut yazar hesabın varsa giriş yapabilir, okur olarak kayıt olup açık ukteleri ve başlıkları takip edebilirsin.";
 
 interface ApiResponsePayload {
   data?: {
@@ -144,19 +150,49 @@ test.describe("@desktop closed writer intake flow", () => {
 
     const seededTopic = await getFirstSeededTopic(page);
 
-    // 1. Misafir akışı: yazma yüzeyleri gizli ve sunucu 401 dönüyor.
+    // 1. Misafir akışı: yazma yüzeyleri gizli, okur/yazar açıklamaları görünür ve sunucu 401 dönüyor.
     await page.goto(seededTopic.url);
     await expect(page.getByLabel("Yeni entry")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Kayıt ol" }).first()).toBeVisible();
+    await expect(page.locator("main")).toContainText(TOPIC_GUEST_CLOSED_COPY);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Okur olarak kayıt ol", exact: true }),
+    ).toHaveAttribute("href", `/kayit?next=${encodeURIComponent(seededTopic.url)}`);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Giriş", exact: true }),
+    ).toHaveAttribute("href", `/giris?next=${encodeURIComponent(seededTopic.url)}`);
     await assertNoSeriousAccessibilityViolations(page, "guest-topic-closed");
+
+    // 24 saat filtresi korunuyor; menüden tüm zamanlara geçiş çalışıyor.
+    await page.goto(`${seededTopic.url}?window=24h`);
+    const windowMenu = page.getByRole("navigation", { name: "Zaman penceresi" });
+    await windowMenu.locator("summary").filter({ hasText: "son 24 saat" }).click();
+    await windowMenu.getByRole("link", { name: "tümü", exact: true }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
+    );
+    await expect(page.locator("main article").first()).toBeVisible();
 
     await page.goto(unopenedPath);
     await expect(page.getByRole("textbox", { name: "İlk entry", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Ukte bırak" })).toHaveCount(0);
+    await expect(page.locator("main")).toContainText(UNOPENED_GUEST_CLOSED_COPY);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Okur olarak kayıt ol", exact: true }),
+    ).toHaveAttribute("href", `/kayit?next=${encodeURIComponent(unopenedPath)}`);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Giriş", exact: true }),
+    ).toHaveAttribute("href", `/giris?next=${encodeURIComponent(unopenedPath)}`);
     await assertNoSeriousAccessibilityViolations(page, "guest-unopened-closed");
 
     await page.goto("/ukteler");
     await expect(page.getByRole("button", { name: "Ukte bırak" })).toHaveCount(0);
+    await expect(page.locator("main")).toContainText(UKTE_GUEST_CLOSED_COPY);
+    await expect(
+      page.locator("main").getByRole("link", { name: "Okur olarak kayıt ol", exact: true }),
+    ).toHaveAttribute("href", "/kayit?next=%2Fukteler");
+    await expect(
+      page.locator("main").getByRole("link", { name: "Giriş", exact: true }),
+    ).toHaveAttribute("href", "/giris?next=%2Fukteler");
     await assertNoSeriousAccessibilityViolations(page, "guest-ukteler-closed");
 
     const guestTopicPost = await apiJson(page, "/api/v1/topics", {
@@ -188,8 +224,18 @@ test.describe("@desktop closed writer intake flow", () => {
     expect(guestUktePost.status).toBe(401);
     expect(guestUktePost.payload.error?.code).toBe("AUTH_REQUIRED");
 
-    // 2. Yeni okur kaydı ve okuma/etkileşim/yeniden bulma akışı.
-    await page.goto("/kayit");
+    // 2. Başlıktan kayıt akışı, kayıt sonrası aynı başlığa dönüş ve okur etkileşimleri.
+    await page.goto(seededTopic.url);
+    await page
+      .locator("main")
+      .getByRole("link", { name: "Okur olarak kayıt ol", exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/kayit\\?next=${encodeURIComponent(seededTopic.url).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "u",
+      ),
+    );
     await page.getByLabel("E-posta").fill(email);
     await page.getByLabel("Kullanıcı adı").fill(username);
     await page.getByLabel("Görünen ad").fill(displayName);
@@ -204,6 +250,13 @@ test.describe("@desktop closed writer intake flow", () => {
     ).toBeVisible({ timeout: 20_000 });
     await expect(registrationStatus).toContainText(CLOSED_REGISTRATION_TEXT);
     await expect(registrationStatus).not.toContainText("admin onayına gönderildi");
+    await expect(registrationStatus.getByRole("link", { name: "Başlığa dön" })).toHaveAttribute(
+      "href",
+      seededTopic.url,
+    );
+    await expect(
+      registrationStatus.getByRole("link", { name: "Rastgele bir başlığa git" }),
+    ).toHaveAttribute("href", "/rastgele");
 
     const meResponse = await apiJson(page, "/api/v1/me", { method: "GET" });
     expect(meResponse.status).toBe(200);
@@ -211,7 +264,13 @@ test.describe("@desktop closed writer intake flow", () => {
     expect(readerUserId).toBeTruthy();
     expect(meResponse.payload.data?.user?.writerApproved).toBe(false);
 
-    await page.goto(seededTopic.url);
+    await registrationStatus.getByRole("link", { name: "Başlığa dön" }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
+    );
+    await expect(page.getByRole("button", { name: "Hesap menüsünü aç" })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByLabel("Yeni entry")).toHaveCount(0);
     await expect(page.getByText(CLOSED_MESSAGE, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Başlığı takip et" }).click();
@@ -409,6 +468,25 @@ test.describe("@mobile closed writer intake reader journey", () => {
 
     const seededTopic = await getFirstSeededTopic(page);
 
+    await page.goto(`${seededTopic.url}?window=24h`);
+    const windowMenu = page.getByRole("navigation", { name: "Zaman penceresi" });
+    await windowMenu.locator("summary").filter({ hasText: "son 24 saat" }).click();
+    await windowMenu.getByRole("link", { name: "tümü", exact: true }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
+    );
+    await expect(page.locator("main")).toContainText(TOPIC_GUEST_CLOSED_COPY);
+    await page
+      .locator("main")
+      .getByRole("link", { name: "Okur olarak kayıt ol", exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/kayit\\?next=${encodeURIComponent(seededTopic.url).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "u",
+      ),
+    );
+
     await page.getByLabel("E-posta").fill(email);
     await page.getByLabel("Kullanıcı adı").fill(username);
     await page.getByLabel("Görünen ad").fill(displayName);
@@ -419,8 +497,17 @@ test.describe("@mobile closed writer intake reader journey", () => {
 
     const registrationStatus = page.getByRole("status", { name: "Kayıt sonucu" });
     await expect(registrationStatus).toContainText(CLOSED_REGISTRATION_TEXT, { timeout: 20_000 });
-
-    await page.goto(seededTopic.url);
+    await expect(registrationStatus.getByRole("link", { name: "Başlığa dön" })).toHaveAttribute(
+      "href",
+      seededTopic.url,
+    );
+    await registrationStatus.getByRole("link", { name: "Başlığa dön" }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`${seededTopic.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "u"),
+    );
+    await expect(page.getByRole("button", { name: "Hesap menüsünü aç" })).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByLabel("Yeni entry")).toHaveCount(0);
     await expect(page.getByText(CLOSED_MESSAGE, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Başlığı takip et" }).click();

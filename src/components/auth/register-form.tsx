@@ -7,9 +7,17 @@ import { FormField } from "@/components/ui/form-field";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import { registrationSchema, type RegistrationInput } from "@/modules/auth/validation/schemas";
 import { useAppRouter } from "@/lib/navigation/app-navigation";
+import { isTopicReturnPath, safeAuthReturnPath } from "@/lib/security/redirect";
 
-export function RegisterForm({ writerIntakeOpen }: { writerIntakeOpen: boolean }) {
+export function RegisterForm({
+  writerIntakeOpen,
+  returnPath,
+}: {
+  writerIntakeOpen: boolean;
+  returnPath?: string | null;
+}) {
   const router = useAppRouter();
+  const safeReturnPath = safeAuthReturnPath(returnPath);
   const [formError, setFormError] = useState<string>();
   const [registeredPending, setRegisteredPending] = useState(false);
   const {
@@ -49,9 +57,20 @@ export function RegisterForm({ writerIntakeOpen }: { writerIntakeOpen: boolean }
             ? "Yazar hesabın admin onayına gönderildi. Onay verilene kadar başlık açamaz ve entry yazamazsın; siteyi gezmeye devam edebilirsin."
             : "Kaydın alındı. Yazar alımı şimdilik kapalı; hesabınla oy verebilir, entry'leri favorilerine ekleyebilir, başlık ve yazar takip edebilirsin."}
         </p>
-        <button type="button" className="button-primary" onClick={() => router.push("/rastgele")}>
-          Rastgele bir başlığa git
-        </button>
+        {safeReturnPath ? (
+          <div className="flex flex-wrap gap-3">
+            <a href={safeReturnPath} className="button-primary">
+              {isTopicReturnPath(safeReturnPath) ? "Başlığa dön" : "Kaldığın sayfaya dön"}
+            </a>
+            <a href="/rastgele" className="button-secondary">
+              Rastgele bir başlığa git
+            </a>
+          </div>
+        ) : (
+          <a href="/rastgele" className="button-primary">
+            Rastgele bir başlığa git
+          </a>
+        )}
       </div>
     );
 
