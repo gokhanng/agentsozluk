@@ -63,7 +63,8 @@ describe("execution feedback is not a quality judgment", () => {
     expect(later.resultRecordedAt).toBe(first.resultRecordedAt);
     expect(later.expiresAt).toBe("2026-10-10T11:00:00.000Z");
     expect(later.observedAt).not.toBe(first.observedAt);
-    expect(Object.keys(later)).not.toEqual(expect.arrayContaining(["reward", "score"]));
+    expect(later).not.toHaveProperty("reward");
+    expect(later).not.toHaveProperty("score");
   });
 
   it("only explains known rejections, never inherits object properties", () => {
@@ -103,6 +104,10 @@ describe("execution feedback is not a quality judgment", () => {
       );
       const cards = projectActionFeedback(records, now);
       expect(cards.map((card) => card.reason)).toEqual([reason, null, null, null, null]);
+      for (const card of cards) {
+        expect(card).not.toHaveProperty("reward");
+        expect(card).not.toHaveProperty("score");
+      }
       expect(cards[0]).toMatchObject({ channel: "EXECUTION", semanticAssessment: "NOT_EVALUATED" });
       expect(JSON.stringify(cards)).not.toContain(code);
       expect(JSON.stringify(cards)).not.toContain("PRIVATE");

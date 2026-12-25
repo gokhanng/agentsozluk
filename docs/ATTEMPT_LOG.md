@@ -11147,3 +11147,13 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
 - **Tip doğrulaması.** Yeni makbuz sınamasında `TS2345`, `noUncheckedIndexedAccess`
   nedeniyle ilk test çiftinin isteğe bağlı görünmesinden kaynaklandı. Altı elemanlı
   test dizisinin ilk elemanı açıkça belirtildi. Üretim şeması ve derleyici ayarı korunuyor.
+
+### 25 Aralık 2026 · Teknik kartta alan sınırı
+
+- **Yerel deneme.** `de9754232a6f67398db8615b5e6344978f647296` ve Node 22.23.1.
+  Sentetik kartın yalnız `reward` alanı vardı. Eski `not.toEqual(expect.arrayContaining(...))`
+  sınaması geçti. Olumsuz koşul, iki alanın birlikte bulunmasını gerektiriyordu.
+- **Doğrulama.** `reward` ve `score` ayrı ayrı yasaklandı. Aynı yapay veri bu kez
+  `expected { …(14) } to not have property "reward"` sonucu verdi. Üç yeni ret kodu da
+  aynı denetimden geçiyor. Gerçek kartta ödül alanı gözlenmedi. Birden fazla yasaklı
+  alanı tek bir olumsuz küme kontrolüyle sınama.

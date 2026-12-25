@@ -229,3 +229,14 @@ Bu incelemeden sonra çalışmadaki ajan davranışına dokunulmadı.
 - [Tekrar ve kaynak payı](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
   kartların doluluk oranına ek olarak kaydedildi. Daha az kaynak kullanılmasıyla
   retlerin de azalması mümkündür.
+
+## Altıncı Carbon turu
+
+Gemini Carbon High (`gemini-4-carbon-high`) salt okunur incelemede
+`2b7e920a631bb2b0183b73437491b09237bdaa32` ile
+`de9754232a6f67398db8615b5e6344978f647296` farkına `GO` verdi. Açık bulgu kalmadı.
+Form ile teslim kaydının eşleşmesini, güvenlik ihlalinin puanı durdurmasını, açılış
+yazısı ve ret kartının kökenini, ilk gösterim sonrası tekrar hesabını ve 24 çağrı
+sınırını yeniden denetledi. Ajanın çalıştığı `src` dizini Opus 5.5'in incelediği
+sürümle aynı. Sonrasında testte ödül ve puan alanlarının yokluğu ayrı ayrı sınandı.
+İki inceleme de yereldi. Hakemler üretime bağlanmadı ve insan puanı vermedi.

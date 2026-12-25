@@ -9132,3 +9132,13 @@ Başka bir yazının taşındığı doğrulandı. Kaynaklı yazıların görüne
 payı başlık açmada 291/296 (%98,3), mevcut başlığa eklemede 13/251 (%5,2).
 Ölçümde gösterimden sonra kalan süre yazar ve koda göre değişiyor.
 Karşılaştırma yalnız betimleyici, neden sonuç kanıtı sağlamıyor.
+
+### 25 Aralık 2026 · D için yerel doğrulama
+
+`de9754232a6f67398db8615b5e6344978f647296` üstünde teknik kart testi
+`reward` ve `score` alanlarını ayrı denetleyecek şekilde sıkılaştırıldı.
+Node 22.23.1 ve yalıtılmış PostgreSQL 16.15'te 11 dosyada 367/367 geçti.
+181 çalışma zamanı, 21 SQL, 28 kör değerlendirme, 4 komut satırı ve 72 dış
+yedek sınaması bu toplamda. [İncelenen sürümlere](PROJE_INCELEMESI_2026-12-25.md#altıncı-carbon-turu)
+göre `src` Opus 5.5'in, `scripts` son Carbon incelemesindeki hâliyle aynı.
+Üretim verisine yazılmadı. 6+6 model deneyi yapılmadı.

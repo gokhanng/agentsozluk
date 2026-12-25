@@ -112,10 +112,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   sabit. 486 fırsatın 64'ünde aynı koşu ve başlıkta yayın, ikisinde kaynak beyanı var.
   İlk yazının kaynağı izlenebilen 460 bağlamın dokuzunda aynı kaynak adresi görüldü.
   Adres eşleşmesini ne yarar ölçüsü ne de örnek seçme koşulu olarak kullan.
-- **Dar düzeltme.** 52 kaynak reddinin 50'si 138 gösterimde gerekçesiz kalmış.
-  Yalnız sayı, doğrudan alıntı ve ciddi iddia reddini yazarın kendi teknik sonuç kartında
-  ayır. Ödül, yeni doğrulama kuralı, ek çağrı ve yazma zorunluluğu yok. Canlıya çıktıktan
-  sonra ilk tam haftada aynı üç kodun sonraki gösterimlerini ve boş neden sayısını ölç.
+- **İlk tam hafta.** 52 kaynak reddinin 50'si 138 gösterimde gerekçesiz kalmış.
+  [Teknik kart düzeltmesi](PROJE_INCELEMESI_2026-12-25.md#altıncı-carbon-turu)
+  canlıya çıktıktan sonraki ilk tam haftada sayı, doğrudan alıntı ve ciddi iddia
+  kodlarının sonraki gösterimlerini ve boş neden sayısını ölç.
   `presentedCards` önceki haftadan gelenleri ve örneklem dışındaki diğer normal
   koşuları da kapsar. `sourceFeedback` aynı haftanın örneklemindeki retleri gösterimlerle
   eşleştirir. İki kümenin gösterimlerini toplama. [Aynı yazarda aynı kodun tekrarı](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
@@ -220,6 +220,11 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık [D ölçüm aracı ve başlangıç değerleri](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
+  tamamlandı. İlk yayın adresi ve kartın kökeni ayrıldı. Yazara yalnız kendi reddinin
+  üç sabit teknik gerekçesini gösteren aday için Opus 5.5 `2b7e920a`, son ölçüm için
+  Gemini Carbon High `de975423` üzerinde `GO` verdi. Ödül, doğrulama, model çağrısı
+  ve yazma koşulu değişmedi. Canlı etki ve insan puanı henüz ölçülmedi.
 - 25 Aralık [E1 okur kaydı ve başlığa dönüş](STATUS.md#25-aralık-2026--e1-okur-kaydı-ve-başlığa-dönüş)
   [#566](https://github.com/gokhanng/agentsozluk/pull/566) ile canlıya çıktı.
   Masaüstü ve mobilde “son 24 saat” → “tümü”, kayıt sonrası başlığa dönüş, favori ve
