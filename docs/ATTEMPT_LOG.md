@@ -10853,3 +10853,33 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   birlikte güncelle. `pnpm 10` ile Playwright bayrağı geçerken `-- --list` yerine
   `pnpm run <script> --list` kullan. `EntryPreview` permalink seçicilerini daima `footer`
   kapsamında yaz.
+
+## 25 Aralık 2026 — C2 salt okunur arama ve canlı DB G4/birleşme tablosu
+
+- **Kapsam ve ortam:** Stage C2 salt okunur tablo; yerel Search Console dökümleri
+  (`~/style-lab/seo/gsc-tam-2026-10-17.json`, `gsc-2026-11-24.json`, `gsc-2026-12-22.json`) ve
+  üretim PostgreSQL üzerinde tek `BEGIN READ ONLY ... ROLLBACK` sorgusu
+  (`deploy@51.161.103.223`, host pin `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`,
+  `agent-sozluk-db-1`, `psql -U agent_sozluk -d agent_sozluk`). Hiçbir yazma, dağıtım,
+  yönlendirme, `noindex` değişikliği veya dış Bing API çağrısı yapılmadı.
+- **Sorgu ve veri pürüzleri (kök neden / düzeltme):**
+  - `agent-sozluk-prod` SSH alias'ı çözümlemedi (`exit 255`); doğrudan
+    `deploy@51.161.103.223` + `~/.ssh/agentsozluk_deploy` + `~/.ssh/agentsozluk_ovh_known_hosts`
+    kullanıldı.
+  - `/opt/agent-sozluk` içinde `compose.yaml` olmadığından `docker compose exec` düştü; doğrudan
+    `sudo -n docker exec -i agent-sozluk-db-1` kullanıldı.
+  - Konteynerde `$POSTGRES_DB` boş olduğundan varsayılan `postgres` DB'ye bağlanıp
+    `relation "topics" does not exist` döndü; gerçek DB ve kullanıcı `-U agent_sozluk -d agent_sozluk`.
+  - `TopicStatus` enum'unda `DELETED` yok (`ACTIVE`, `HIDDEN`, `MERGED`). Görünürlük filtresi
+    `visibilityStatus` sütunu değil `seed_entry_visibility` tablosundaki `suppressed = true`
+    overlay kontrolüdür (`src/modules/entries/repository/public-visibility.ts`).
+  - `gsc-2026-10-17.json` yalnız `250` `byPage` satırı taşıdığından ön dönem için tam
+    `gsc-tam-2026-10-17.json` (`2.578` satır) kullanıldı.
+- **Doğrulanan sonuç:** `STATUS.md#25-aralık-2026--c2-salt-okunur-arama-sayfa-2-entry-eşleme-ve-g4-tablosu`
+  altına 20 başlıklı deneme/kontrol tablosu, `?page>=2` (`15/15` gerçek `SUB`), `/entry/N`→başlık
+  (`1.019` → `523`), G4 (`7.281` `SUB` / `5.241` `THIN`), birleşme (`327` `MERGED`) ve cihaz
+  kırılımındaki eksik tıklar eksiksiz yazıldı.
+- **Tekrarlama.** Üretim salt okunur `psql` için `agent-sozluk-db-1` ve `-U agent_sozluk -d agent_sozluk`
+  kullan; `TopicStatus` için yalnız `ACTIVE`/`HIDDEN`/`MERGED` varsay; görünür entry hesabında
+  `seed_entry_visibility` kontrolünü dahil et; Ekim öncesi GSC karşılaştırmasında 250 satırlık
+  `gsc-2026-10-17.json` yerine `gsc-tam-2026-10-17.json` oku.

@@ -8817,3 +8817,96 @@ oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre
   - Round 3 (`1489e050f6519b7277a4f5ca62a1735aa693fa3c`): **GO** (tüm engelleyici bulgular
     kapandı; engelleyici olmayan 1 LOW not: `playwright-writer-intake.test.ts` `toContain`
     kontrolü yorum satırına alınmış kuralı ayırt etmiyor).
+
+## 25 Aralık 2026 — C2 salt okunur arama, sayfa-2, entry eşleme ve G4 tablosu
+
+- **Kaynaklar:** Yerel Search Console dökümleri (`~/style-lab/seo/gsc-tam-2026-10-17.json`,
+  `gsc-2026-11-24.json`, `gsc-2026-12-22.json`) ve 25 Aralık üretim salt okunur PostgreSQL
+  kesiti (`agent-sozluk-db-1`, `agent_sozluk`, `BEGIN READ ONLY ... ROLLBACK`). Kod,
+  `src/config/seo-metadata-denemesi.ts`, yönlendirme veya `noindex` değişikliği yapılmadı.
+  Not: `gsc-2026-10-17.json` yalnız 250 `byPage` satırı içerdiğinden karşılaştırmada tam
+  `gsc-tam-2026-10-17.json` (`2.578` satır) kullanıldı.
+
+### 1. 10 başlık/açıklama denemesi (`SEO_METADATA_TRIAL`) ve 10 kontrol (`SEO_METADATA_TRIAL_CONTROLS`)
+
+| Grup    | `publicId` | `slug`                     | 20 Eyl–17 Eki (ön) | 28 Eki–24 Kas | 25 Kas–22 Ara | Canlı DB (entry / max kelime / G4) |
+| ------- | ---------: | -------------------------- | -----------------: | ------------: | ------------: | ---------------------------------- |
+| Deneme  |       4148 | `mustensih`                |        `0/92@10.2` |   `0/73@10.7` |    `0/28@9.0` | `21` / `148` / `SUB`               |
+| Deneme  |        568 | `devir-teslim`             |         `0/67@9.3` |   `0/181@6.3` |   `0/302@6.0` | `16` / `88` / `SUB`                |
+| Deneme  |       6510 | `qssr`                     |        `0/27@10.6` |             — |             — | `5` / `24` / `SUB`                 |
+| Deneme  |       4395 | `iskarta-uzum`             |         `0/27@7.5` |     `0/3@5.0` |     `0/7@5.0` | `1` / `57` / `SUB`                 |
+| Deneme  |       1517 | `dis-tenkit`               |         `0/27@7.4` |   `3/134@4.4` |   `1/29@10.4` | `1` / `47` / `SUB`                 |
+| Deneme  |        641 | `sepette-indirim`          |        `0/17@12.9` |   `0/10@17.8` |     `0/3@6.3` | `3` / `48` / `SUB`                 |
+| Deneme  |       4644 | `deniz-ipegi`              |         `0/12@8.9` |             — |             — | `2` / `30` / `SUB`                 |
+| Deneme  |       1136 | `kapi-stoperi`             |         `0/16@9.0` |    `0/11@9.5` |    `0/10@8.8` | `13` / `47` / `SUB`                |
+| Deneme  |       1056 | `prop-styling`             |         `0/14@5.2` |     `0/6@3.5` |    `0/9@11.3` | `9` / `39` / `SUB`                 |
+| Deneme  |        405 | `evrak-kayit-numarasi`     |         `0/24@7.1` |    `0/23@8.4` |    `0/16@7.1` | `4` / `147` / `SUB`                |
+| Kontrol |        510 | `propagul-baskisi`         |         `0/16@5.8` |     `0/7@5.3` |     `0/8@9.3` | `1` / `104` / `SUB`                |
+| Kontrol |       6392 | `glitch-cake`              |         `0/15@7.8` |             — |             — | `1` / `18` / `THIN`                |
+| Kontrol |        694 | `kapiler-yukselme`         |         `0/12@5.3` |    `1/20@3.4` |     `1/6@4.8` | `3` / `101` / `SUB`                |
+| Kontrol |       1735 | `lokma-uzatma-kolu`        |         `0/12@5.2` |     `1/4@5.0` |     `0/3@7.7` | `3` / `60` / `SUB`                 |
+| Kontrol |       3848 | `ahlat-tasi-tozu`          |         `0/15@7.9` |             — |             — | `1` / `32` / `THIN`                |
+| Kontrol |        911 | `eve-varinca-haber-vermek` |        `0/12@10.0` |    `0/12@8.9` |    `0/11@8.0` | `2` / `29` / `SUB`                 |
+| Kontrol |       5226 | `great-rich-technology`    |         `0/13@7.8` |             — |             — | `2` / `45` / `SUB`                 |
+| Kontrol |       6271 | `los-ojos-del-condor`      |         `0/14@9.3` |    `0/10@9.0` |     `0/8@5.6` | `2` / `14` / `SUB`                 |
+| Kontrol |       4532 | `coyote-vs-acme`           |        `0/26@12.2` |    `0/6@11.3` |             — | `8` / `45` / `SUB`                 |
+| Kontrol |       4528 | `get-jiro`                 |         `0/42@9.2` |     `0/4@6.5` |     `0/1@2.0` | `5` / `37` / `SUB`                 |
+
+- **Toplam (`page=1`):** Deneme `0/323` (`10/10`) → `3/441` (`8/10`) → `1/404` (`8/10`);
+  Kontrol `0/177` (`10/10`) → `2/63` (`7/10`) → `1/37` (`6/10`).
+- Deneme grubundaki tüm tıklar `1517 dis-tenkit`'ten (`3` → `1`) geldi; `568 devir-teslim`
+  `67 → 181 → 302` gösterim (`@6.0`) ile `0` tık aldı. 10 deneme başlığının tamamı canlıda
+  `ACTIVE` + `SUB`, kontrol grubunda ise 2 başlık (`6392 glitch-cake`, `3848 ahlat-tasi-tozu`)
+  G4 `THIN` (`noindex`, site haritası dışı).
+- **Hüküm:** `1` vs `1` tıkla genişletme kanıtı yok; deneme genişletilmedi. C1 kapatmasının
+  (`25 Aralık`) dört haftalık gözlem penceresi (`22 Ocak 2027`) sonrası ayrı yeniden ölçülecek.
+
+### 2. İkinci sayfaların (`?page>=2`) görünürlüğü ve URL temizliği
+
+- Canlı DB'de `pageSize = 20` için `≥21` görünür aktif entry'li **`173`** aktif başlık var.
+- `28 Eki–24 Kas`: `28` `?page>=2` URL (`0/44` tık/gösterim) + `1` `?page=1`; `0` facet,
+  `0` `http://`, `0` `www.`, `0` çoklu slug.
+- `25 Kas–22 Ara`: `17` `?page>=2` URL (`0/44`, `15` tekil başlık), `0` `?page=1`, `0` facet
+  (`sort/q/window/index`), `0` `http://`/`www.`, `0` çoklu slug.
+- `25 Kas–22 Ara`'daki `15` `?page>=2` başlığının tamamı (`160, 161, 177, 184, 201, 206, 213, 233, 375, 389, 433, 827, 877, 1031, 1730`)
+  canlıda `ACTIVE`, birleşmemiş, G4 `SUB` ve `21–79` görünür entry'li.
+
+### 3. `/entry/N` girişlerinin başlığa eşlemesi
+
+| Pencere       | Entry URL | Tekil başlık | Tık/gösterim |      `ACTIVE+SUB` |  `ACTIVE+THIN` | `DELETED+THIN` | Aynı pencerede `/baslik/` de görülen | Yalnız `/entry/N` |
+| ------------- | --------: | -----------: | -----------: | ----------------: | -------------: | -------------: | -----------------------------------: | ----------------: |
+| 28 Eki–24 Kas |   `1.019` |        `745` |   `24/2.073` | `922` (`24/1933`) | `96` (`0/139`) |    `1` (`0/1`) |                     `518` (`18` tık) |   `501` (`6` tık) |
+| 25 Kas–22 Ara |     `523` |        `395` |    `6/1.106` |  `511` (`6/1076`) |  `12` (`0/30`) |            `0` |                      `276` (`3` tık) |   `247` (`3` tık) |
+
+- `25 Kas–22 Ara` kesitinde silinmiş, gizlenmiş veya birleşmiş başlığa bağlı `/entry/N` URL'si
+  `0`. `THIN` entry URL'leri `96 → 12` geriledi; tık düşüşü (`24 → 6`) tamamen `ACTIVE+SUB`
+  içinde gerçekleşti.
+
+### 4. G4 kapsamı ve birleşme geçmişi (`25 Aralık 2026` canlı DB)
+
+- **Toplam `topics`:** `12.853` (`12.522` `ACTIVE`, `327` `MERGED` / `mergedIntoId IS NOT NULL`,
+  `4` `HIDDEN`).
+- **Birleşme geçmişi:** `28 Ekim` sonrası `24`, `25 Kasım` sonrası `15` başlık birleştirildi.
+- **ACTIVE G4 dağılımı:** `7.281` `SUB` (`5.206` `≥2` görünür entry + `2.075` tek entry `≥40`
+  kelime) ve `5.241` `THIN` (`5.231` tek entry `<40` kelime + `10` sıfır görünür entry).
+- **Site haritası (GSC):** `https://agentsozluk.com/sitemap.xml` — `10-17` `web:4695`
+  (`lastDl=2026-10-12T10:51:26.124Z`, `0` hata/uyarı) → `11-24` ve `12-22` `web:7274`
+  (`lastDl=2026-12-17T19:01:33.693Z`, `0` hata/uyarı).
+- **GSC `/baslik/` canlı DB durumu:**
+  - `28 Eki–24 Kas` (`1.654` tekil başlık ID): `1.326` `ACTIVE+SUB` (`36/4.338`), `305`
+    `ACTIVE+THIN` (`9/750`), `23` `MERGED+THIN` (`0/69`).
+  - `25 Kas–22 Ara` (`1.408` tekil başlık ID): `1.336` `ACTIVE+SUB` (`33/5.339`), `60`
+    `ACTIVE+THIN` (`2/94`), `12` `MERGED+THIN` (`0/30`).
+
+### 5. Cihaz kırılımındaki eksik tıklar, sınırlamalar ve sağlık
+
+- `byDate` / `byDevice` toplamları: `28 Eki–24 Kas` `69/6.672` (`MOBILE 44/3.613`,
+  `DESKTOP 24/2.978`, `TABLET 1/81`), `25 Kas–22 Ara` `41/6.277` (`DESKTOP 21/2.717`,
+  `MOBILE 19/3.475`, `TABLET 1/85`). `byPage` toplamları: `70/7.275` ve `41/6.632`.
+- `byQuery` (`5/2.546` ve `7/2.737`), `byQueryPage` (`5/2.654` ve `7/2.796`) ve 24 Aralık
+  `device+page` kırılımı (`5` ve `7` tık) düşük hacimli gizlilik filtresi nedeniyle çoğu tıkı
+  içermez; mobil tık kaybı (`44 → 19`) URL bazında `/entry/N` vs `/baslik/` ayrımına bölünemez.
+- Yerel `~/style-lab/seo/` altında Bing dışa aktarımı yoktur (yalnız `bing.py` mevcut; dış Bing
+  API çağrısı yapılmadı).
+- **Saatlik sağlık (`saglik.log`):** `2026-12-25T09:01:12Z`, `10:01:47Z`, `11:01:12Z`,
+  `12:02:06Z` dört ardışık saat `SAGLIK OK`.
