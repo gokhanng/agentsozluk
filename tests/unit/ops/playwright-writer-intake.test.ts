@@ -51,4 +51,20 @@ describe("resolvePlaywrightWriterIntakeOutputPaths", () => {
     expect(packageScripts["test:agent-e2e"]).toMatch(/^E2E_WRITER_INTAKE=open /u);
     expect(packageScripts["test:e2e:writer-intake-closed"]).toMatch(/^E2E_WRITER_INTAKE=closed /u);
   });
+
+  it("excludes closed-mode Playwright directories from git, prettier, docker, and eslint", () => {
+    const { outputDir, htmlReportFolder } = resolvePlaywrightWriterIntakeOutputPaths("closed");
+    const root = process.cwd();
+    const gitignore = readFileSync(path.join(root, ".gitignore"), "utf8");
+    const prettierignore = readFileSync(path.join(root, ".prettierignore"), "utf8");
+    const dockerignore = readFileSync(path.join(root, ".dockerignore"), "utf8");
+    const eslintConfig = readFileSync(path.join(root, "eslint.config.mjs"), "utf8");
+
+    for (const dir of [outputDir, htmlReportFolder]) {
+      expect(gitignore).toContain(`${dir}/`);
+      expect(prettierignore).toContain(`${dir}/`);
+      expect(dockerignore).toContain(dir);
+      expect(eslintConfig).toContain(`"${dir}/**"`);
+    }
+  });
 });

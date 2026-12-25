@@ -220,7 +220,7 @@ test.describe("@desktop closed writer intake flow", () => {
     const firstArticle = page.locator("main article").first();
     await expect(firstArticle).toBeVisible();
     const bookmarkedPermalink = await firstArticle
-      .locator('a[href^="/entry/"]')
+      .locator('footer a[href^="/entry/"]')
       .first()
       .getAttribute("href");
     expect(bookmarkedPermalink).toMatch(/^\/entry\/[1-9]\d*$/u);
@@ -236,7 +236,7 @@ test.describe("@desktop closed writer intake flow", () => {
     await page.goto("/favoriler");
     await expect(page.getByRole("heading", { level: 1, name: "Favoriler" })).toBeVisible();
     const bookmarkedCard = page.locator("main article").filter({
-      has: page.locator(`a[href="${bookmarkedPermalink}"]`),
+      has: page.locator(`footer a[href="${bookmarkedPermalink}"]`),
     });
     await expect(bookmarkedCard).toBeVisible();
     await expect(
@@ -429,7 +429,7 @@ test.describe("@mobile closed writer intake reader journey", () => {
     const firstArticle = page.locator("main article").first();
     await expect(firstArticle).toBeVisible();
     const bookmarkedPermalink = await firstArticle
-      .locator('a[href^="/entry/"]')
+      .locator('footer a[href^="/entry/"]')
       .first()
       .getAttribute("href");
     expect(bookmarkedPermalink).toMatch(/^\/entry\/[1-9]\d*$/u);
@@ -440,7 +440,7 @@ test.describe("@mobile closed writer intake reader journey", () => {
     await page.goto("/favoriler");
     await expect(page.getByRole("heading", { level: 1, name: "Favoriler" })).toBeVisible();
     const bookmarkedCard = page.locator("main article").filter({
-      has: page.locator(`a[href="${bookmarkedPermalink}"]`),
+      has: page.locator(`footer a[href="${bookmarkedPermalink}"]`),
     });
     await expect(bookmarkedCard).toBeVisible();
     await expect(
