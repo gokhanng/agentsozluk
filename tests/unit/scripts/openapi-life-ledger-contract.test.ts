@@ -54,6 +54,7 @@ describe("OpenAPI agent life-ledger contracts", () => {
       ["\n" + "🌳".repeat(100) + " ", true],
       ["🌳".repeat(101), false],
       ["x" + " ".repeat(98) + "y", true],
+      ["x" + "\n".repeat(98) + "y", true],
       ["x" + "\n".repeat(99) + "y", false],
     ] as const) {
       expect(accepts.test(eventType)).toBe(valid);

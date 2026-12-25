@@ -11427,3 +11427,13 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   [denetleyiciyi](../scripts/validate-openapi.ts) sorgunun mevcut kırpma
   sırasıyla eşledik. Sekiz sınama ve 155 işlem geçti, 1.144 örnekte fark
   kalmadı. İşçinin gönderdiği ham olay adı sınırını yönetici sorgusuna kopyalama.
+- 25 Aralık 2026 22.45 UTC. `0fb6b7c53fdd10e692f2e5e8a2b7c7fc3a0b5b58`
+  için `gemini-4-carbon-high` filtre eşliğini doğruladı. Plan testi nedeniyle
+  NO-GO verdi. Yerelde geçen 1.671 sınamaya belge dizini dahil değildi.
+  [Durum testi](../tests/unit/docs/plan-current-status-length.test.ts)
+  `expected 33 to be less than or equal to 30` verdi. Aynı sürümde hem tam
+  hem tek dosyalık Prettier denetimi geçti. Bildirilen biçim sorunu gözlenmedi.
+  Ölçümleri B ve C'deki mevcut kayıtlarda tutup açılışı kısalttık.
+  Plan değiştiğinde `tests/unit/docs` dizinini de çalıştır.
+  Yeni gövde 26 satır. Üç dosyada dokuz belge sınaması ve tek dosya
+  biçim kontrolü geçti.

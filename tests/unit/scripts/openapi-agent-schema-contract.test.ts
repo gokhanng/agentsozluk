@@ -166,6 +166,12 @@ describe("OpenAPI provider telemetry wire alignment", () => {
     ) as OpenApiSchema & { not: { anyOf: { title: string; pattern: string }[] } };
     const exact = [...agentLifeEventTypes, ...runtimeControlEventTypes, "agent.focus"];
     const prefixes = [...runtimeControlEventPrefixes, "agent.focus.", "agent.focus_"];
+    expect(eventType).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 100,
+      pattern: "\\S",
+    });
     const rules = eventType.not.anyOf;
     expect(rules.map(({ title }) => title)).toEqual([...exact, ...prefixes]);
     const patterns = rules.map(({ pattern }) => new RegExp(pattern, "u"));

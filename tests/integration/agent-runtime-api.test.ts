@@ -673,6 +673,10 @@ describe("internal agent runtime API with PostgreSQL", () => {
       const ok = await post([validEvent], "worker-event-001");
       expect(ok.status).toBe(200);
       expect(await counts()).toEqual([1, 1]);
+      // Aynı anahtarda saklı yanıt olsa bile önce yeni gövde doğrulanır.
+      const forbidden = await post([{ ...validEvent, eventType: reserved }], "worker-event-001");
+      expect(forbidden.status).toBe(422);
+      expect(await counts()).toEqual([1, 1]);
       const replay = await post([validEvent], "worker-event-001");
       expect(replay.status).toBe(200);
       expect(await counts()).toEqual([1, 1]);
