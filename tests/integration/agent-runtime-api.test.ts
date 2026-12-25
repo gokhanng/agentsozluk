@@ -655,6 +655,12 @@ describe("internal agent runtime API with PostgreSQL", () => {
     });
     const validIds = Array.from({ length: 7 }, () => randomUUID());
     const hiddenIds = Array.from({ length: 8 }, () => randomUUID());
+    const ownRejections = [
+      "DUPLICATE_SIMILARITY",
+      "SOURCE_EXACT_NUMBER_UNSUPPORTED",
+      "SOURCE_DIRECT_QUOTE_UNSUPPORTED",
+      "SERIOUS_CLAIM_SOURCE_INSUFFICIENT",
+    ];
     await integrationDatabase.agentAction.createMany({
       data: [
         ...validIds.map((id, index) => ({
@@ -663,8 +669,8 @@ describe("internal agent runtime API with PostgreSQL", () => {
           runId: previousRun.id,
           sequence: index + 1,
           actionType: "CREATE_ENTRY" as const,
-          actionStatus: index === 0 ? ("REJECTED" as const) : ("SUCCEEDED" as const),
-          rejectionCode: index === 0 ? "DUPLICATE_SIMILARITY" : "PRIVATE_CODE",
+          actionStatus: ownRejections[index] ? ("REJECTED" as const) : ("SUCCEEDED" as const),
+          rejectionCode: ownRejections[index] ?? "PRIVATE_CODE",
           rejectionReason: "PRIVATE_REASON",
           input: { body: "PRIVATE_INPUT" },
           result: { detail: "PRIVATE_RESULT" },
@@ -723,6 +729,14 @@ describe("internal agent runtime API with PostgreSQL", () => {
       reason: "SIMILARITY_REVIEW_REQUIRED",
       executionStatus: "REJECTED",
     });
+    expect(cards.map(({ reason }) => reason)).toEqual([
+      "SIMILARITY_REVIEW_REQUIRED",
+      "SOURCE_NUMBER_EVIDENCE_REQUIRED",
+      "SOURCE_QUOTE_EVIDENCE_REQUIRED",
+      "STRONGER_SOURCE_EVIDENCE_REQUIRED",
+      null,
+    ]);
+    for (const code of ownRejections) expect(JSON.stringify(cards)).not.toContain(code);
     expect(JSON.stringify(cards)).not.toMatch(/PRIVATE_|rejectionReason|targetId|body/u);
     for (const id of hiddenIds) expect(JSON.stringify(cards)).not.toContain(id);
 

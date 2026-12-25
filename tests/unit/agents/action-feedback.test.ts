@@ -63,7 +63,8 @@ describe("execution feedback is not a quality judgment", () => {
     expect(later.resultRecordedAt).toBe(first.resultRecordedAt);
     expect(later.expiresAt).toBe("2026-10-10T11:00:00.000Z");
     expect(later.observedAt).not.toBe(first.observedAt);
-    expect(Object.keys(later)).not.toEqual(expect.arrayContaining(["reward", "score"]));
+    expect(later).not.toHaveProperty("reward");
+    expect(later).not.toHaveProperty("score");
   });
 
   it("only explains known rejections, never inherits object properties", () => {
@@ -84,6 +85,36 @@ describe("execution feedback is not a quality judgment", () => {
       null,
     ]);
   });
+
+  it.each([
+    ["SOURCE_EXACT_NUMBER_UNSUPPORTED", "SOURCE_NUMBER_EVIDENCE_REQUIRED"],
+    ["SOURCE_DIRECT_QUOTE_UNSUPPORTED", "SOURCE_QUOTE_EVIDENCE_REQUIRED"],
+    ["SERIOUS_CLAIM_SOURCE_INSUFFICIENT", "STRONGER_SOURCE_EVIDENCE_REQUIRED"],
+  ] as const)(
+    "yalnız reddedilen işlem için sabit bir kaynak nedeni gösterir (%s)",
+    (code, reason) => {
+      const records = ["REJECTED", "SUCCEEDED", "SKIPPED", "FAILED", "REJECTED"].map(
+        (actionStatus, i) => ({
+          ...result,
+          actionStatus,
+          rejectionCode: i === 4 ? code + "_PRIVATE" : code,
+          validationResult: { rejectionDetail: { body: "PRIVATE_BODY", url: "PRIVATE_SOURCE" } },
+          rejectionReason: "PRIVATE_REASON",
+        }),
+      );
+      const cards = projectActionFeedback(records, now);
+      expect(cards.map((card) => card.reason)).toEqual([reason, null, null, null, null]);
+      for (const card of cards) {
+        expect(card).not.toHaveProperty("reward");
+        expect(card).not.toHaveProperty("score");
+      }
+      expect(cards[0]).toMatchObject({ channel: "EXECUTION", semanticAssessment: "NOT_EVALUATED" });
+      expect(JSON.stringify(cards)).not.toContain(code);
+      expect(JSON.stringify(cards)).not.toContain("PRIVATE");
+      const frozen = [{ ...cards[0], reason: null }];
+      expect(refreshFrozenActionFeedback(frozen, now)).toEqual(frozen);
+    },
+  );
 });
 
 describe("proper-noun daily cap feedback (Astra tavan 1. tur P2)", () => {

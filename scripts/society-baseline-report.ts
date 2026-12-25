@@ -21,6 +21,7 @@ import {
   summarizeEntryRejections,
   summarizeProviderFailureCauses,
   summarizeProviderFailureCalls,
+  summarizeRunInterruptions,
   summarizeFreshSourceCoverage,
   ENTRY_REJECTION_THRESHOLD_PERCENT,
   type ContentAttribution,
@@ -861,8 +862,7 @@ async function main(): Promise<void> {
         cancelledRunsWithoutSafeReason += 1;
       }
     }
-    const failedOrTimedOutNaturalRuns =
-      (naturalRunStatusCounts.get("FAILED") ?? 0) + (naturalRunStatusCounts.get("TIMED_OUT") ?? 0);
+    const interruptions = summarizeRunInterruptions(terminalNaturalRuns);
     const episodeDistributionByAgent = distributeEpisodeActions(
       [...coverageCohort],
       terminalNaturalRuns.map((run) => ({
@@ -1440,9 +1440,15 @@ async function main(): Promise<void> {
       `natural_runs.partial_without_safe_reason=${partialRunsWithoutSafeReason}`,
       `natural_runs.cancelled_without_safe_reason=${cancelledRunsWithoutSafeReason}`,
       `natural_runs.failed_or_timed_out_rate=${formatRatio(
-        failedOrTimedOutNaturalRuns,
+        interruptions.failedOrTimedOut,
         terminalNaturalRuns.length,
       )}`,
+      `natural_runs.timeout_code=${interruptions.timeoutCodes}`,
+      `natural_runs.partial_with_timeout_code=${interruptions.partialTimeouts}`,
+      `natural_runs.failed_or_timed_out_with_timeout_code=${interruptions.both}`,
+      `natural_runs.timeout_code_rate=${formatRatio(interruptions.timeoutCodes, terminalNaturalRuns.length)}`,
+      `natural_runs.failure_or_timeout_code=${interruptions.interrupted}`,
+      `natural_runs.failure_or_timeout_code_rate=${formatRatio(interruptions.interrupted, terminalNaturalRuns.length)}`,
       `natural_runs.zero_action=${zeroActionRuns}`,
       `natural_runs.single_action=${singleActionRuns}`,
       `natural_runs.explicit_no_action=${explicitNoActionRuns}`,

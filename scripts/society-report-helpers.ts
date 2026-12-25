@@ -111,6 +111,33 @@ export function isTerminalRunStatus(value: string): boolean {
   return TERMINAL_RUN_STATUSES.has(value);
 }
 
+/** Gate 10 durum payı korunur. Kaydedilmiş bir etki yüzünden PARTIAL olan
+ * zaman aşımlarını ayrıca göster. Çağrı aralıkları aynı koşuyu çoğaltamaz. */
+export function summarizeRunInterruptions(
+  runs: readonly { runStatus: string; errorCode: string | null }[],
+) {
+  let failedOrTimedOut = 0;
+  let timeoutCodes = 0;
+  let partialTimeouts = 0;
+  let both = 0;
+  for (const { runStatus, errorCode } of runs) {
+    if (!isTerminalRunStatus(runStatus)) continue;
+    const failure = runStatus === "FAILED" || runStatus === "TIMED_OUT";
+    if (failure) failedOrTimedOut += 1;
+    if (errorCode !== "CODEX_TIMEOUT" && errorCode !== "RUNTIME_TIMEOUT") continue;
+    timeoutCodes += 1;
+    if (runStatus === "PARTIAL") partialTimeouts += 1;
+    if (failure) both += 1;
+  }
+  return {
+    failedOrTimedOut,
+    timeoutCodes,
+    partialTimeouts,
+    both,
+    interrupted: failedOrTimedOut + timeoutCodes - both,
+  };
+}
+
 const providerFailurePhases = new Map<string, RuntimeCodexPhase>(
   Object.values(runtimeProviderFailureStages).map(({ errorCode, phase }) => [errorCode, phase]),
 );

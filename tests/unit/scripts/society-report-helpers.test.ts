@@ -19,7 +19,49 @@ import {
   summarizeEntryRejections,
   summarizeProviderFailureCauses,
   summarizeProviderFailureCalls,
+  summarizeRunInterruptions,
 } from "../../../scripts/society-report-helpers";
+
+describe("doğal koşularda zaman aşımı ve terminal durumlar", () => {
+  it("17–23 Aralık kesintilerini tek sayar ve Gate 10 durum payını korur", () => {
+    const runs = (count: number, runStatus: string, errorCode: string | null) =>
+      Array.from({ length: count }, () => ({ runStatus, errorCode }));
+    expect(
+      summarizeRunInterruptions([
+        ...runs(934, "SUCCEEDED", null),
+        ...runs(210, "PARTIAL", null),
+        ...runs(129, "PARTIAL", "CODEX_TIMEOUT"),
+        ...runs(4, "PARTIAL", "RUNTIME_TIMEOUT"),
+        ...runs(14, "FAILED", "CONTROL_PLANE_HEARTBEAT_FAILED"),
+        ...runs(3, "TIMED_OUT", "CODEX_TIMEOUT"),
+      ]),
+    ).toEqual({
+      failedOrTimedOut: 17,
+      timeoutCodes: 136,
+      partialTimeouts: 133,
+      both: 3,
+      interrupted: 150,
+    });
+  });
+
+  it("yalnız tam eşleşen üst kodları sayar, durumu koddan türetmez", () => {
+    expect(
+      summarizeRunInterruptions([
+        { runStatus: "RUNNING", errorCode: "CODEX_TIMEOUT" },
+        { runStatus: "PARTIAL", errorCode: "OTHER_TIMEOUT" },
+        { runStatus: "CANCELLED", errorCode: null },
+        { runStatus: "FAILED", errorCode: "RUNTIME_TIMEOUT" },
+        { runStatus: "TIMED_OUT", errorCode: null },
+      ]),
+    ).toEqual({
+      failedOrTimedOut: 2,
+      timeoutCodes: 1,
+      partialTimeouts: 0,
+      both: 1,
+      interrupted: 2,
+    });
+  });
+});
 
 describe("society report window parsing", () => {
   it("accepts split and equals syntax with explicit offsets", () => {
