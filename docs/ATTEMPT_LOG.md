@@ -10960,3 +10960,44 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   denetle. Durum sorgusuna hata kodu eklenirken JavaScript metin ikamesi SQL tırnağını
   bozdu (`syntax error at or near "2026"`). Sabit salt okunur sorguyla yeniden ölçüldü.
   Kayıt sonrası bağlantı kontrolünü gerçek üyelik açma ölçümü olarak raporlama.
+
+## 25 Aralık 2026 · İkinci yazar, kaynak geri bildirimi ve kesinti ölçümü
+
+- **Taban ve kapsam.** `bdbb861a56a30097ae4cb8d765f84eefd7056914` üzerinde Astra yürüttü.
+  Gemini Carbon High (`gemini-4-carbon-high`) içerik ve ürün incelemelerini ayrı salt okunur
+  turlarda yaptı. Üretimde `19360984016ad27bf59672459ac631e3b06a5f55` kimliği ve kilit
+  denetlendi. Kapsam D doğal yayın, son algı, kaynak, ret sayıları ve A disk, yedek, sayaç
+  ölçümüydü. Üretim işlemleri salt okunur yapıldı. Ayar değişmedi, deney çağrısı ve dağıtım yok.
+- **Yerel PG16.** Operatörde özel geçici dizinde PGDG 16.15 sunucu paketi mevcut Packages
+  özetiyle doğrulandı. 16.14 istemciyle yalnız sahip erişimli Unix soketi, TCP kapalı, JIT
+  kapalı. Prisma ile veritabanı adı, soket ve veri dizini doğrulanıp boş
+  `agentsozluk_kalite_test` veritabanına şema kuruldu. Üretim yedeği kullanılmadı.
+  `VALUES lists must all be the same length` iki yapay veri satırının farklı uzunlukta
+  olmasından kaynaklandı. Ayrı ekleme ve test güncellemesiyle SQL sınamaları 6/6 geçti.
+  `unrecognized configuration parameter "lc_ctype"` için PG16'da `pg_database.datctype`
+  okundu. `C.UTF-8` denemesinde `IŞIK` ile `ışık` eşleşmedi.
+- **Kaynak geri bildirimi.** [Ölçümde](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler)
+  50 farklı işlem 138 kez gerekçesiz gösterildi. Kök neden üç ret kodunun kapalı eşlemede
+  bulunmamasıydı. Önce üç birim ve bir entegrasyon sınaması `null` ile beklenen farkı
+  gösterdi. Sabit nedenler eklendikten sonra odaklı 7/7 geçti. Ardından 181 runtime API
+  testi dahil dokuz dosyada 264/264 geçti. `TEST_BULK_HTTP_FAILED` bu pakette geri alma
+  sınamasının kasıtlı veritabanı hatasıydı.
+- **Ölçüm aracı.** Tür denetimi geçti. Hedefli ESLint `no-console` buldu. JSON çıkışı için
+  `process.stdout.write` kullanıldı ve tekrar geçti. Sentetik CLI denemesinde iki ayrı set,
+  yanlış sırada saklı sete erişimin reddi, dosya izinleri, mevcut anahtarın korunması ve
+  24 çağrı bütçe engeli doğrulandı. Okuma formunun puanlama, eksik yazıya dönüş, düzeltme
+  ve kopyalama yedeği sentetik DOM verisiyle sınandı. Sunucudaki T3 görsel önizlemesi
+  başsız tarayıcıyı indiremedi. Bu sınama ekran görüntüsü veya insan puanı sayılmaz.
+- **Ürün karşı örnekleri.** Geçici jsdom sınamalarında çekmecenin yüklenme ve son sayfa
+  geçişi, öneri ve eşleşmesiz seçenek sonrası sorgunun değiştirilmesi, geç gelen 200 ve
+  429 yanıtları olmak üzere altı senaryoda odak veya seçim beklentisi bozuldu. PG16'da
+  tekil yazı görünümünde `blockedByViewer: true` eksikti. Başlık içi aramada `IŞIK` için
+  beklenen tek sonuç gelmedi. `%_` ve `e_i` yanlış eşleşti. `İSTANBUL` ve `%12` geçti.
+  Düzeltmeler ve kalıcı testleri PLAN E3'te ayrı tutuldu.
+- **Kabul sınırı.** `requirements:check` 3/3 geçti. Ayrıca denenen nihai M2 kontrolü
+  `DONE-082 must be PASS for final M2 verification; found BLOCKED.` verdi. Yedi günlük
+  üretim kanıtı kapanmadı. Açık kabul satırları değiştirilmedi.
+- **Tekrarlama.** `PARTIAL` kaydı tek başına sağlayıcı arızası veya başarı sayma.
+  Terminal hatayla zaman aşımı kodunu toplarken kesişimi çıkar. Yazarın kendi teknik
+  sonucunu kalite notu, kaynak adresi eşleşmesini dayanak doğruluğu, sentetik çifti
+  canlı yazı veya okur oyu olarak kaydetme.

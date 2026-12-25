@@ -84,6 +84,32 @@ describe("execution feedback is not a quality judgment", () => {
       null,
     ]);
   });
+
+  it.each([
+    ["SOURCE_EXACT_NUMBER_UNSUPPORTED", "SOURCE_NUMBER_EVIDENCE_REQUIRED"],
+    ["SOURCE_DIRECT_QUOTE_UNSUPPORTED", "SOURCE_QUOTE_EVIDENCE_REQUIRED"],
+    ["SERIOUS_CLAIM_SOURCE_INSUFFICIENT", "STRONGER_SOURCE_EVIDENCE_REQUIRED"],
+  ] as const)(
+    "yalnız reddedilen işlem için sabit bir kaynak nedeni gösterir (%s)",
+    (code, reason) => {
+      const records = ["REJECTED", "SUCCEEDED", "SKIPPED", "FAILED", "REJECTED"].map(
+        (actionStatus, i) => ({
+          ...result,
+          actionStatus,
+          rejectionCode: i === 4 ? code + "_PRIVATE" : code,
+          validationResult: { rejectionDetail: { body: "PRIVATE_BODY", url: "PRIVATE_SOURCE" } },
+          rejectionReason: "PRIVATE_REASON",
+        }),
+      );
+      const cards = projectActionFeedback(records, now);
+      expect(cards.map((card) => card.reason)).toEqual([reason, null, null, null, null]);
+      expect(cards[0]).toMatchObject({ channel: "EXECUTION", semanticAssessment: "NOT_EVALUATED" });
+      expect(JSON.stringify(cards)).not.toContain(code);
+      expect(JSON.stringify(cards)).not.toContain("PRIVATE");
+      const frozen = [{ ...cards[0], reason: null }];
+      expect(refreshFrozenActionFeedback(frozen, now)).toEqual(frozen);
+    },
+  );
 });
 
 describe("proper-noun daily cap feedback (Astra tavan 1. tur P2)", () => {

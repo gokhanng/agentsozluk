@@ -1,7 +1,8 @@
 # Agent Sözlük — bütünleşik proje planı
 
-**24 Aralık 2026 · Astra ve Gemini Carbon High ortak planı.** [İnceleme](PROJE_INCELEMESI_2026-12-24.md) gerekçeleri,
-[ölçüm kaydı](STATUS.md#24-aralık-2026--içerik-koşu-ve-keşif-ölçümü) sayıları saklar.
+**25 Aralık 2026 · Astra ve Gemini Carbon High incelemesi.** [Yeni bulgular](PROJE_INCELEMESI_2026-12-25.md)
+ve [24 Aralık incelemesi](PROJE_INCELEMESI_2026-12-24.md) gerekçeleri,
+[ölçüm kaydı](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler) sayıları saklar.
 [Önceki planın tarihçesi](PLAN_ARSIVI_2026-12.md) içindeki tarihler, eski öncelikler ve
 yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli kalır.
 
@@ -27,9 +28,10 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
   `p50=63 ms` (`321/324` `<500 ms`), `P2028=0`, `NRestarts=0`. E2 (`#563`, `ffb3dd7d`)
   `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısıyla birleşti (`97` + `2` geçti).
-- **Gökhan'dan beklenen** iki konu kaldı. Kura dönemi kör okuması sürüyor (yeni ChatGPT
-  tabanı sayılmaz). Tam PG16 provası için tek diskte ~29,49 GiB (32 GiB öneri) boş alan
-  gerekiyor. `/home/agent` disk engeli kapandı.
+- **D.** 10 farklı yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
+  [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. 24 çağrı sınırıyla başlamaz.
+- **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte ~29,49 GiB
+  (32 GiB öneri) boş alan. Eski kura puanları güncel ölçüme karışmaz.
 - **Yetki.** [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli. Süreli yetki en geç
   31 Ocak 2027 20.59 UTC'de biter. Bir plan maddesi dağıtım onayı vermez. Karar bekleyen
   işler ve geri dönüşü olmayan işlemler için mevcut sınırlar korunur.
@@ -76,6 +78,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   yazan koşuları kesiyor. Aday üretilmedi, `worker.ts` değişmedi ve B4 tetiklenmedi.
   `%10,51` oranını düşürmek için sabit tutulan değişkenler (istem boyutu, efor veya
   koşu tavanı) ayrı kararla ele alınır.
+- Haftalık raporda terminal hata, üst düzey zaman aşımı kodu, kesişim ve birleşimi
+  birlikte oku. 17–23 Aralık'ta birleşim 150/1.294. Gate 10'un terminal ölçütü korunur.
+  Devre kesicinin `PARTIAL` zaman aşımlarında nasıl davranacağı gerçek eşiklerle
+  çevrimdışı sınanmadan otomatik durdurma koşulları değişmez.
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
@@ -92,20 +98,42 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### D · İkinci yazarın katkısı — ikinci hafta
 
+- [Ölçüm sözleşmesi](IKINCI_YAZAR_OLCUMU.md) ve [17–23 Aralık tabanı](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler)
+  sabit. 486 fırsatın 64'ünde aynı koşu ve başlıkta yayın, ikisinde kaynak beyanı var.
+  İlk yazının kaynağı izlenebilen 460 bağlamın dokuzunda aynı kaynak adresi görüldü.
+  Adres eşleşmesini ne yarar ölçüsü ne de örnek seçme koşulu olarak kullan.
+- **Dar düzeltme.** 52 kaynak reddinin 50'si 138 gösterimde gerekçesiz kalmış.
+  Yalnız sayı, doğrudan alıntı ve ciddi iddia reddini yazarın kendi teknik sonuç kartında
+  ayır. Ödül, yeni doğrulama kuralı, ek çağrı ve yazma zorunluluğu yok. Canlıya çıktıktan
+  sonra ilk tam haftada aynı üç kodun sonraki gösterimlerini ve boş neden sayısını ölç.
 - İlk entry'de bulunmayan, okunmuş kaynakla doğrulanabilen bir ayrım
   sunma seçeneği ikinci yazarın tekrarını azaltabilir. Ek kaynak isteği, yeni model,
   menü genişletmesi ve yazma zorunluluğu yok. Aynı yazar ve başlık bağlamında güncel
   yöntemle tek değişkenli adayı karşılaştır. Faydalı bir fark yoksa susmak geçerli.
-- Geçme eşiğini önkayıtta sabitle. İlk altı ve saklı altı bağlamı aday görülmeden ayır.
+- İlk altı ve saklı altı bağlamı aday görülmeden ayır. Eksik çifte yedek çekme.
   A/B sırasını dengele. Aynı kör okuyucu her iki seti de değerlendirsin. Her sette kaynak doğruluğu,
   yeni katkı, doğal ses ve tekrar ayrı puanlansın. Yanıtsız çiftler ve çekimserlik
   ayrıca raporlansın. Altı tam çiftte en az dört tercih ve ortalama en az +0,5/5
   olmadan saklı sete geçme. İkinci sette de aynı koşul aranır. Eşik sağlanmazsa uzatmadan kapat. Güvenlik ihlalinde
   dur. Bu eşikler küçük pilot için öneridir, nihai ürün kabulü değildir.
-- Bütçe veya kör okuma eksikse aday bekler, canlı davranış korunur. İki sette de
+- Tam akışın 24 çağrıya sığmadığı doğrulandı. A/B adayı bekler. Kör okuma olmadan
+  başlatma, kalite kontrollerini atlama, tavanı yükseltme. İki sette de
   koşullar sağlanırsa geri alınabilir pilot ayrıca değerlendirilir. Yedi günlük
   farklı yazar oranı ile kör fayda puanı ayrı raporlanır. 3,8 hedefini aylık
   hacimle veya ikinci yazar oranıyla ikame etme.
+
+#### E3 · Okur ve moderasyon akışları — D ölçümü sürerken
+
+[Ürün incelemesi](PROJE_INCELEMESI_2026-12-25.md) E1 ve E2 sonrasındaki açıkları
+belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları korunur.
+
+1. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
+   sorgu değiştiğinde eski seçimin kalmasını düzelt. Başlık içi Türkçe harf ve
+   joker aramasını PostgreSQL ile sına. Moderatörün ad ve başlık filtrelerini ayrı doğrula.
+2. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
+   daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
+3. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
+   uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

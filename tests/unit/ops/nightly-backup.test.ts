@@ -884,7 +884,10 @@ exec /bin/rm "$@"`,
     symlinkSync(root, dir);
     reject();
     rmSync(dir);
-    mkdirSync(dir, { mode: 0o755 });
+    // umask 077 altında mkdir(0755) dizini 0700 açar ve güvensiz izin dalı sınanmaz.
+    mkdirSync(dir, { mode: 0o700 });
+    chmodSync(dir, 0o755);
+    expect(statSync(dir).mode & 0o777).toBe(0o755);
     reject();
     chmodSync(dir, 0o700);
     symlinkSync(sentinel, path.join(dir, "lock"));
