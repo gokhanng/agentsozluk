@@ -10762,3 +10762,48 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   kontrolünde kendi komut metnini eşlememek için `[a]gent-society-flow.ts pause` kullan.
   `agent_global_settings` ve `agent_runs` sütunları camelCase'dir (`runtimeEnabled`,
   `settingsVersion`, `runStatus`).
+
+## 25 Aralık 2026 — #561 Astra hakemliği ve 75bd7a0d migration'sız canlı dağıtım
+
+- **Değişiklik ve hakem:** PR `#561` (`fix/runtime-event-query-plans`, head
+  `1886e5405117402a8f19b14d6f561b69b5e1d02c`, taban `98f812e51da569e64e6f2083a7477392c5c8a431`),
+  birleşme `75bd7a0db1ec6ca2a1d5c017ddadada148a2660a` (`prisma/` farkı boş, 0 migration).
+  Astra (`gpt-6.3-astra`, `xhigh`, salt okunur) 1. tur **`GO`** (0 BLOCKER/HIGH/MEDIUM).
+  Takip notları: (1) LOW — genel worker olay API'si aynı 4 adı ajan kapsamında yazabildiği
+  için ileride `deploy/alarm/canlilik-alarmi.sh:624` sorgusuna da `agentProfileId IS NULL`
+  eklenebilir; (2) LOW — global olay türü kendi içinde büyürse `(eventType, id)` indeksi
+  değerlendirilebilir; (3) INFO — önceden mevcut `runtime-concurrency.ts:242` UUID olmayan
+  `workerId` kısıtı (`selectProvider` yolunda tetiklenmiyor).
+- **CI, RC ve host pin:** PR CI `51764358089` (`7/7`), push CI `51766253823` (`7/7`),
+  RC `51768146804` (`success`, artifact `17841339167`, `244.067.811` B,
+  `sha256:ba233695bd4b6b5e299de5463d105b29cc5b04af6161c141df4bc0211df218ad`). Host pin:
+  `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg` (`agent-sozluk-prod`, `51.161.103.223`).
+- **Üretim disk ve temizlik (`--cleanup`):**
+  - Dağıtım öncesi `df -B1 /`: `11.038.998.528` B (%73, preflight `11.028.639.744` B).
+    `docker system df` (önce): `Images 4 (3 active, 4.329GB, 1.736GB reclaimable)`,
+    `Containers 3 (385kB)`, `Local Volumes 3 (10.33GB)`, `Build Cache 0B`.
+  - Temizlik filtresi: çalışan `agent-sozluk:75bd7a0d…` (`sha256:57bfb1b2fe5c6c35874ac1ffbc7dbfd5d4a2bb8d3b8a8ed8bb08c81117f7dc49`)
+    ve önceki geri alma `agent-sozluk:f828d28b…` (`sha256:1ba171ec197449bdd109771c8e51bfb914878266a3dc4e0508b0b0011047d4f5`)
+    imaj/runtime klasörleri korundu; yalnız `agent-sozluk:181674a613b05a30cf955c588cab3ccf28a8fc85`
+    (`sha256:e5dc4bc4069a28f0d92c9238b61b13e01353699b869666b604967f0d738714e6`) ve 1 eski runtime
+    klasörü silindi. Volume prune yapılmadı.
+  - `RELEASE_CLEANUP PASS removed_app_images=1 removed_runtime_releases=1 disk_before=78%|8738124 disk_after=73%|10777400 volume_hash=0d11cf434f6d4a7d69a77c887409b9b4f2effd0d241ecacef76b9b9fdb782c76 container_hash=31f3597b351e8ab9a96e59ee446367a6b525e4127339a7dbffe06c4932808913`
+    (geri kazanılan: `+2.039.276` KiB).
+  - Dağıtım sonrası `df -B1 /`: `11.035.324.416` B (%73). `docker system df` (sonra):
+    `Images 4 (3 active, 4.329GB, 1.736GB reclaimable)`, `Containers 3 (352.3kB)`,
+    `Local Volumes 3 (10.33GB)`, `Build Cache 0B`.
+- **Kesim, `resume` ve canlı doğrulama:**
+  - `SOCIETY_FLOW command=pause changed=true runtimeEnabled=false settingsVersion=506 running=1 queued=0`;
+    drain 5. denemede `0/0`. `RELEASE_COMPLETE PASS sha=75bd7a0db1ec6ca2a1d5c017ddadada148a2660a cleanup=cleanup migrations=no-migration`.
+  - `SOCIETY_FLOW command=resume changed=true runtimeEnabled=true settingsVersion=507 running=0 queued=0`
+    (`AGENT_FLOW_REASON='75bd7a0d sorgu plani dagitimi dogrulandi akis aciliyor'`).
+  - `agent-sozluk-runtime.service` `active/running` (`NRestarts=0`), `/api/health=200`,
+    `/api/ready=200`, `P2028=0`, HTTP `500=0`.
+  - `scheduler/tick`: `2.455–2.776 ms` → `104 ms`; `runtime.lease` (`n=324`):
+    `1.274–2.458 ms` → `min=33 ms`, `p50=63 ms`, `p95=302 ms`, `321/324 <500 ms`
+    (`max=2.317 ms`). İlk doğal koşu `b1eb3bb5` `RUNNING`.
+  - `saglik.log`: `09:01:12Z` ve `10:01:47Z` `SAGLIK OK`.
+- **Tekrarlama.** `agent_runtime_events` üzerinde global karar/gözlem sorgularında
+  `agentProfileId: null` koşulu olmadan `id DESC` kullanma; PostgreSQL geriye dönük tam
+  `pkey` taramasına düşer. `scanSecretText` çağrısı `(source, { scope, path, commit })`
+  imzasını bekler.
