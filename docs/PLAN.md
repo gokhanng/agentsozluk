@@ -20,8 +20,8 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   ikinci yazar geldi. Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
   Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
 - **A aşaması.** [#549](https://github.com/gokhanng/agentsozluk/pull/549) canlıda
-  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). Sunucu içi yedek liste kontrolünde
-  aynı boyutlu bozulmayı kaçırdı (yerel PG16 denemesi). Gate 12 kapasite kararı
+  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). Sunucu içi yedek için veri kontrolü
+  PG16'da bozuk kopyaları durdurdu. Kurulum, ilk gece, Gate 12 kapasite kararı
   ve 23–24 Aralık sayaç boşluğunun nedeni açık.
 - **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
   canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
@@ -51,10 +51,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
-- **İç yedek.** [PG16 karşı örneği](STATUS.md#25-aralık-2026--i̇şletim-ve-moderasyon-kontrolleri)
-  sonrası, sağlama toplamı, kalıcı ad ve saklama adımlarından önce süre sınırlı veri
-  bloğu doğrulaması ekle. Hata, eksik aktarım ve zaman aşımında önceki yedekler korunmalı.
-  Sıkıştırma, eşik, saklama süresi ve canlı yedeklere dokunma. Tam geri yükleme ayrıca sınanır.
+- **İç yedek.** [Veri doğrulaması](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+  için yalnız doğrulanmış betiği kur. Önce kurulu özet ve etkin yedek olmadığını
+  doğrula. Ardından ilk zamanlanmış koşunun süresini, kalıcı dosyayı ve SHA-256'yı
+  kontrol et. Saklama, sıkıştırma, zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
   ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.
@@ -220,6 +220,15 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık [iç yedek sınaması ve sayaç](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç)
+  için yalıtılmış PG16'da kesik arşiv, eşit boyutlu bozulma, yanlış katalog,
+  eksik aktarım ve iki süre aşımında eski dosyalar korundu. 17.36 UTC'de üçüncü sayaç
+  karşılaştırmasında günlük artış 2.632 istekle eşleşti. 23–24 Aralık açıklanmadı.
+- 25 Aralık [#568](https://github.com/gokhanng/agentsozluk/pull/568),
+  `72e7aacc` için [yedi kontrol](https://github.com/gokhanng/agentsozluk/actions/runs/51820871927)
+  geçtikten sonra `93062867d63e22e5286cc1e626835f38072f9472` ile birleşti.
+  [Uygulama ve ölçüm](STATUS.md#25-aralık-2026--d-için-yerel-doğrulama)
+  için yerelde 367/367 geçti. Canlı sürüm bu aşamada değişmedi.
 - 25 Aralık [D ölçüm aracı ve başlangıç değerleri](STATUS.md#25-aralık-2026--kart-sonrası-aynı-hatanın-tekrarı)
   tamamlandı. İlk yayın adresi ve kartın kökeni ayrıldı. Yazara yalnız kendi reddinin
   üç sabit teknik gerekçesini gösteren aday için Opus 5.5 `2b7e920a`, son ölçüm için

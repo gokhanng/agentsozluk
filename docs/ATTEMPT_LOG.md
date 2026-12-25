@@ -11157,3 +11157,29 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
   `expected { …(14) } to not have property "reward"` sonucu verdi. Üç yeni ret kodu da
   aynı denetimden geçiyor. Gerçek kartta ödül alanı gözlenmedi. Birden fazla yasaklı
   alanı tek bir olumsuz küme kontrolüyle sınama.
+
+## 25 Aralık 2026 · #568 birleşmesi ve iç yedek sınaması
+
+- **Birleşme.** [#568](https://github.com/gokhanng/agentsozluk/pull/568),
+  `72e7aacce4f845dd92ac9c088b4afab77b8d45dc` üzerinde [7/7](https://github.com/gokhanng/agentsozluk/actions/runs/51820871927).
+  `validate` başarılı, güncel taban `bdbb861a56a30097ae4cb8d765f84eefd7056914`,
+  açık yorum ve inceleme engeli yok. Uzak `main` üzerindeki
+  `93062867d63e22e5286cc1e626835f38072f9472` bu iki sürümün birleşmesi.
+  İki ebeveyn ve dosya eşliği doğrulandı. Üretim sürümü değişmedi.
+- **Hata.** Birleşme sürümünde yerel Node 22.23.1, PG16.15, istemci 16.14 ve
+  GNU coreutils 9.7. Kesilmiş döküm için `expected +0 to be 1`. Aktarım simülasyonu
+  eldeki bozuk dosyanın tam boyunu iletiyor. `pg_restore --list` veri bloklarını
+  açmadığından betik sahte başarılı sonuç verdi. Katalog sonucunu veri kanıtı sayma.
+- **Çözüm.** Katalogdan sonra bütün veri `pg_restore --exit-on-error --file=/dev/null`
+  ile açılıyor. Hatalar sabit iletiyle dönüyor. İlk denemede taklit edilen süre aşımı,
+  ardından gerçek GNU `timeout` ve geciktirilmiş yerel komutla ayrı ayrı sınandı.
+  [Yedi durum](STATUS.md#25-aralık-2026--sunucu-içi-yedek-ve-sayaç) geçti.
+  `bash -n`, altı dosyada 153 test ve `RELEASE_SMOKE PASS static=1`.
+  Deneme verisi, yalnız sınama için oluşturulan tek tablodaydı. Üretim dökümü
+  açılmadı. Önceki kopyaları yeni döküm doğrulanmadan temizleme.
+- **Sayaç.** 17.17 ve 17.40 UTC'de `19360984016ad27bf59672459ac631e3b06a5f55`
+  üzerinde salt okunur karşılaştırma dosya dönüşüne karşın 2.632 isteğin tamamını
+  doğruladı. Elde olmayan günlerin boşluğunu bu sayıdan hareketle doldurma.
+- **Tip denetimi.** Yeni testin alt süreç ortamında `TS2769` ve
+  `Property 'NODE_ENV' is missing` alındı. Sınama için açıkça `NODE_ENV=test`
+  verildi. Betiğe ana sürecin bağlantı bilgilerini taşımak için genel ortamı kopyalama.

@@ -665,6 +665,26 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now agent-sozluk-backup.timer
 ```
 
+**Yedeği yayınlama koşulu.** Sunucuda GNU `timeout` ve mevcut `db` konteynerindeki
+`pg_restore` gerekir. Gönderilen ve alınan bayt sayısı aynı olmalıdır. Katalog
+kontrolünün sınırı 60 saniye, verinin tümünü çözme sınırı 600 saniyedir.
+Süre aşımında 30 saniyelik kapatma payı vardır. Birimin 1.800 saniyelik toplam
+süresi değişmez. İkinci kontrol `--exit-on-error --file=/dev/null` ile çalışır.
+Üretilen SQL veritabanına uygulanmaz, diskte ikinci bir arşiv oluşmaz.
+
+- `pg_restore could not list the custom-format backup catalog` veya
+  `pg_restore could not decode the custom-format backup data` durumunda katalog
+  ya da veri kontrolü bitmemiştir. Zaman aşımı da aynı sonucu verir.
+  Kalıcı ad, SHA-256 ve önceki dökümlerin temizliği bu iki kontrolden sonradır.
+  Hata halinde önceki kopyaları koruyun, bağlantı, disk ve birim süresini inceleyin.
+  Döküm içeriğini veya bağlantı değişkenlerini günlüğe yazmayın.
+- Veri açılabilse de arşivin tüm mantıksal ilişkilerinin geri yükleneceği
+  garanti edilmez. Gate 12 tam geri yükleme ve doğrulama koşulu korunur.
+- Sadece betik değiştiğinde çalışan birimin bitmesini bekleyin. Kurulu kopyanın
+  özetini önceki doğrulanmış Git sürümüyle eşleştirin. Yeni betiği `bash -n` ile
+  sınayın, yukarıdaki dosya kuralına göre kurun ve özetini doğrulayın. Geri dönüş
+  aynı yöntemle önceki betiğin kurulmasıdır. Mevcut dökümleri silmeyin.
+
 Diğer oneshot birimler (`ilgili`, `karagoz`, `indexnow`, `sayac`, `maintenance`,
 `agent-sozluk.service`) değiştiklerinde kendi bölümlerindeki komutla yeniden kurulur.
 

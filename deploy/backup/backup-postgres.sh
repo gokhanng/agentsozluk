@@ -31,7 +31,7 @@ cleanup() {
 trap cleanup EXIT
 
 [[ ${EUID} -ne 0 && $(id -un) == deploy ]] || die 'run as deploy, not root'
-for command_name in awk chmod date df docker find flock grep id mv rm sed sha256sum stat; do
+for command_name in awk chmod date df docker find flock grep id mv rm sed sha256sum stat timeout; do
   command -v "${command_name}" >/dev/null 2>&1 || die "required command is missing: ${command_name}"
 done
 # 17 Ekim 2026: birim `ReadWritePaths=-…` ile eksik dizinde de başlar; eksik dizin burada
@@ -141,9 +141,15 @@ backup_bytes=$(stat -c '%s' "${PART_FILE}")
   || die "backup reached the output limit (${output_limit_bytes} bytes); disk reserve protected"
 # END dump-cap
 (( backup_bytes >= MIN_BACKUP_BYTES )) || die "backup is unexpectedly small (${backup_bytes} bytes)"
-docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
-  pg_restore --list <"${PART_FILE}" >/dev/null \
+timeout --kill-after=30 60 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
+  pg_restore --list <"${PART_FILE}" >/dev/null 2>&1 \
   || die 'pg_restore could not list the custom-format backup catalog'
+# Katalog ve bayt eşliği bozuk bir veri bloğunu yakalayamaz. Kalıcı ad, sağlama
+# toplamı ve eski kopyaların temizliğinden önce aynı PG16 ile bütün blokları çöz.
+# SQL diske veya veritabanına gitmez. Hata ve zaman aşımında EXIT yarım dosyayı kaldırır.
+timeout --kill-after=30 600 docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" exec -T db \
+  pg_restore --exit-on-error --file=/dev/null <"${PART_FILE}" >/dev/null 2>&1 \
+  || die 'pg_restore could not decode the custom-format backup data'
 
 backup_hash=$(sha256sum "${PART_FILE}" | awk '{print $1}')
 [[ ${backup_hash} =~ ^[0-9a-f]{64}$ ]] || die 'could not calculate backup checksum'

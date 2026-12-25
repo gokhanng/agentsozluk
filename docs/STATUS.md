@@ -9142,3 +9142,40 @@ Node 22.23.1 ve yalıtılmış PostgreSQL 16.15'te 11 dosyada 367/367 geçti.
 yedek sınaması bu toplamda. [İncelenen sürümlere](PROJE_INCELEMESI_2026-12-25.md#altıncı-carbon-turu)
 göre `src` Opus 5.5'in, `scripts` son Carbon incelemesindeki hâliyle aynı.
 Üretim verisine yazılmadı. 6+6 model deneyi yapılmadı.
+
+### 25 Aralık 2026 · Sunucu içi yedek ve sayaç
+
+[Kaynak kartı ve ölçüm aracı](https://github.com/gokhanng/agentsozluk/pull/568) için
+`72e7aacce4f845dd92ac9c088b4afab77b8d45dc` sürümünde 7/7 kontrol geçti. Birleşme
+`93062867d63e22e5286cc1e626835f38072f9472` ve PR'ın dosya ağaçları eşit.
+
+**İç yedek.** Aynı tabanda, Node 22.23.1 ve PostgreSQL 16.15 ile yapılan yerel
+[sınama](../tests/integration/internal-backup.test.ts) 10.000 yapay satırı içeren
+tek bir tabloyu kullandı. Gerçek `pg_dump`, `pg_restore` ve GNU `timeout` çalıştı.
+Docker aktarımı ile disk ölçümü yerel olarak taklit edildi. Eski betik son dörtte
+biri eksik arşivi kabul etti. Düzeltilen betiğin sonuçları aşağıdadır.
+
+| Deneme                                      | Sonuç                                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Sağlam arşiv                                | Döküm ve doğrulanan SHA-256 `0600`. Önceki süre aşmış örnek kopya ve özeti temizlendi.        |
+| Son dörtte biri eksik veya tek bit bozuk    | Katalog okundu. Veri çözülemedi, yeni kopya yayınlanmadı.                                     |
+| Gönderilen ve alınan arasında bir bayt fark | Aktarım durdu.                                                                                |
+| Geçersiz katalog                            | Katalog adımı durdu.                                                                          |
+| Katalog veya veri kontrolü yanıt vermedi    | Deneme süresi 250 ms'ye indirilince iki ayrı aşamada da `timeout` kodu `124`, betik kodu `1`. |
+
+Altı hata durumunda da önceki döküm ve özeti değişmedi, yarım dosya kalmadı.
+Üretim için katalog 60 saniye, veri 600 saniye ile sınırlı. Bu yerel deneme
+sunucuya kurulum, zamanlanmış koşu veya Gate 12 tam geri yükleme kanıtı sağlamaz.
+
+**Sayaç.** Üretim `19360984016ad27bf59672459ac631e3b06a5f55`. 17.17 UTC'de salt
+okunur gözlemde aynı Caddy konteynerindeki kayıt dosyası 17.06.05,133 UTC'de
+yenilenmişti. Önceki imleç 16.36.26,385, ilk yeni kayıt 16.36.32,598,
+sonraki imleç 17.36.26,222 UTC. Aralıktaki 2.632 istek ile sayaçtaki artış aynı
+(`94.360 − 91.728 = 2.632`). İki istek arası en büyük fark 18,475 saniye.
+17.36.28'de `Result=success`, `ExecMainStatus=0`. 25 Aralık'ta `bosluk=0`,
+23 ve 24 Aralık'ta `bosluk=1`. Ham istek saklanmadı, kod değişmedi.
+
+**Alan.** 17.40.05 UTC'de kök dosya sistemi %73 dolu, 10.998.370.304 B boştu.
+Önceki en büyük yerel döküm 3.070.942.057 B. Aynı 4.048.394.240 B rezerv ile
+başlangıç eşiğinin 808.091.950 B üzerindeydi. Bu değer gece yeniden ölçülür.
+09–17 UTC arası dokuz saatlik sağlık kaydı da `SAGLIK OK`.
