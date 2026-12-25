@@ -72,8 +72,14 @@ describe("Milestone 2 pull request CI gate", () => {
     for (const command of requiredCommands) expect(allCommands).toContain(command);
     expect(allCommands).toContain("pnpm test:e2e:writer-intake-closed");
     const browserCommands = (jobs.browser?.steps ?? []).flatMap(({ run }) => (run ? [run] : []));
-    expect(browserCommands).toContain("pnpm test:e2e");
-    expect(browserCommands).toContain("pnpm test:e2e:writer-intake-closed");
+    const openIndex = browserCommands.indexOf("pnpm test:e2e");
+    const resetIndex = browserCommands.indexOf(
+      "pnpm exec prisma migrate reset --force --skip-seed",
+    );
+    const closedIndex = browserCommands.indexOf("pnpm test:e2e:writer-intake-closed");
+    expect(openIndex).toBeGreaterThanOrEqual(0);
+    expect(resetIndex).toBeGreaterThan(openIndex);
+    expect(closedIndex).toBeGreaterThan(resetIndex);
     expect(jobs.validate?.needs).toEqual([
       "quality",
       "behavior",
@@ -201,6 +207,8 @@ describe("Milestone 2 pull request CI gate", () => {
     );
     expect(browserArtifact?.if).toBe("failure()");
     expect(browserArtifact?.with?.["retention-days"]).toBe(1);
+    expect(browserArtifact?.with?.path).toContain("playwright-report-writer-intake-closed/");
+    expect(browserArtifact?.with?.path).toContain("test-results-writer-intake-closed/");
   });
 
   it("keeps separate pre-merge and final integrated verifier entrypoints", () => {

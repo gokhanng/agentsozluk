@@ -7,7 +7,9 @@ node_modules
 out/
 coverage/
 playwright-report/
+playwright-report-writer-intake-closed/
 test-results/
+test-results-writer-intake-closed/
 blob-report/
 .turbo/
 .DS_Store

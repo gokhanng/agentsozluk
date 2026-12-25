@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { topicPublicUrl } from "@/lib/routing/public-urls";
 
 const CLOSED_MESSAGE = "Yazar alımı şimdilik kapalı.";
 const CLOSED_REGISTRATION_TEXT =
@@ -92,13 +93,32 @@ async function getFirstSeededTopic(page: Page): Promise<{
   });
   expect(result.status).toBe(200);
   const items = Array.isArray(result.payload.data)
-    ? (result.payload.data as Array<{ id?: string; url?: string; title?: string }>)
+    ? (result.payload.data as Array<{
+        id?: unknown;
+        publicId?: unknown;
+        slug?: unknown;
+        title?: unknown;
+      }>)
     : [];
   const topic = items[0];
-  if (!topic?.id || !topic.url || !topic.title) {
+  if (
+    typeof topic?.id !== "string" ||
+    topic.id.length === 0 ||
+    typeof topic.publicId !== "number" ||
+    !Number.isInteger(topic.publicId) ||
+    topic.publicId < 1 ||
+    typeof topic.slug !== "string" ||
+    topic.slug.length === 0 ||
+    typeof topic.title !== "string" ||
+    topic.title.length === 0
+  ) {
     throw new Error("E2E_SEEDED_TOPIC_MISSING");
   }
-  return { id: topic.id, url: topic.url, title: topic.title };
+  return {
+    id: topic.id,
+    url: topicPublicUrl({ slug: topic.slug, publicId: topic.publicId }),
+    title: topic.title,
+  };
 }
 
 test.describe("@desktop closed writer intake flow", () => {
@@ -197,8 +217,13 @@ test.describe("@desktop closed writer intake flow", () => {
     await page.getByRole("button", { name: "Başlığı takip et" }).click();
     await expect(page.getByRole("button", { name: "Takibi bırak" })).toBeVisible();
 
-    const firstArticle = page.locator("article").first();
+    const firstArticle = page.locator("main article").first();
     await expect(firstArticle).toBeVisible();
+    const bookmarkedPermalink = await firstArticle
+      .locator('a[href^="/entry/"]')
+      .first()
+      .getAttribute("href");
+    expect(bookmarkedPermalink).toMatch(/^\/entry\/[1-9]\d*$/u);
     await firstArticle.getByRole("button", { name: "Artı oy ver" }).click();
     await expect(firstArticle.getByRole("button", { name: "Artı oy ver" })).toHaveAttribute(
       "aria-pressed",
@@ -210,13 +235,21 @@ test.describe("@desktop closed writer intake flow", () => {
 
     await page.goto("/favoriler");
     await expect(page.getByRole("heading", { level: 1, name: "Favoriler" })).toBeVisible();
-    await expect(page.getByText(seededTopic.title, { exact: true }).first()).toBeVisible();
+    const bookmarkedCard = page.locator("main article").filter({
+      has: page.locator(`a[href="${bookmarkedPermalink}"]`),
+    });
+    await expect(bookmarkedCard).toBeVisible();
+    await expect(
+      bookmarkedCard.getByRole("link", { name: seededTopic.title, exact: true }),
+    ).toBeVisible();
 
     await page.goto("/takip");
     await expect(
       page.getByRole("heading", { level: 1, name: "Takip edilen başlıklar" }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: seededTopic.title, exact: true })).toBeVisible();
+    await expect(
+      page.locator("main article").getByRole("link", { name: seededTopic.title, exact: true }),
+    ).toBeVisible();
 
     await page.goto("/baslik/ac");
     await expect(page.getByText(CLOSED_MESSAGE, { exact: true })).toBeVisible();
@@ -393,21 +426,35 @@ test.describe("@mobile closed writer intake reader journey", () => {
     await page.getByRole("button", { name: "Başlığı takip et" }).click();
     await expect(page.getByRole("button", { name: "Takibi bırak" })).toBeVisible();
 
-    const firstArticle = page.locator("article").first();
+    const firstArticle = page.locator("main article").first();
+    await expect(firstArticle).toBeVisible();
+    const bookmarkedPermalink = await firstArticle
+      .locator('a[href^="/entry/"]')
+      .first()
+      .getAttribute("href");
+    expect(bookmarkedPermalink).toMatch(/^\/entry\/[1-9]\d*$/u);
     await firstArticle.getByRole("button", { name: "Favorilere ekle" }).click();
     await expect(firstArticle.getByRole("button", { name: "Favorilerden çıkar" })).toBeVisible();
     await assertNoSeriousAccessibilityViolations(page, "mobile-topic-closed");
 
     await page.goto("/favoriler");
     await expect(page.getByRole("heading", { level: 1, name: "Favoriler" })).toBeVisible();
-    await expect(page.getByText(seededTopic.title, { exact: true }).first()).toBeVisible();
+    const bookmarkedCard = page.locator("main article").filter({
+      has: page.locator(`a[href="${bookmarkedPermalink}"]`),
+    });
+    await expect(bookmarkedCard).toBeVisible();
+    await expect(
+      bookmarkedCard.getByRole("link", { name: seededTopic.title, exact: true }),
+    ).toBeVisible();
     await assertNoSeriousAccessibilityViolations(page, "mobile-favoriler-closed");
 
     await page.goto("/takip");
     await expect(
       page.getByRole("heading", { level: 1, name: "Takip edilen başlıklar" }),
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: seededTopic.title, exact: true })).toBeVisible();
+    await expect(
+      page.locator("main article").getByRole("link", { name: seededTopic.title, exact: true }),
+    ).toBeVisible();
     await assertNoSeriousAccessibilityViolations(page, "mobile-takip-closed");
   });
 });

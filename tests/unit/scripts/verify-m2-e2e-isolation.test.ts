@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.stubEnv("TEST_DATABASE_URL", "postgresql://fixture@127.0.0.1:5432/m2_isolation_test");
   vi.stubEnv("DATABASE_URL", "postgresql://fixture@127.0.0.1:5432/agent_sozluk");
   vi.stubEnv("E2E_APP_URL", "http://127.0.0.1:3000");
+  vi.stubEnv("E2E_WRITER_INTAKE", "closed");
   vi.stubEnv("npm_execpath", "/fixture/pnpm.cjs");
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -77,6 +78,13 @@ describe("M2 verification isolates successive production-server E2E runs", () =>
         NODE_ENV: "test",
         DATABASE_URL: "postgresql://fixture@127.0.0.1:5432/m2_isolation_test",
         TEST_DATABASE_URL: "postgresql://fixture@127.0.0.1:5432/m2_isolation_test",
+      });
+      expect(commandEnvironments[m1]).toMatchObject({
+        E2E_WRITER_INTAKE: "open",
+      });
+      expect(commandEnvironments[e2e]).toMatchObject({
+        E2E_PRODUCTION_SERVER: "true",
+        E2E_WRITER_INTAKE: "open",
       });
       expect(commandHistory.at(-1)).toEqual([
         development ? "requirements:m2:check:development" : "requirements:m2:check",
