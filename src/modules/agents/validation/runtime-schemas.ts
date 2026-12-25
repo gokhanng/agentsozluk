@@ -711,6 +711,54 @@ export const runtimeCompleteSchema = z
     message: "SUCCEEDED run terminal error taşıyamaz.",
   });
 
+// Gezinme kolu çağrıdan önce atanabilir. Kullanım bilgisi veya denenmiş bir
+// faz varsa aynı raporun çağrısız sayılmasına izin verme.
+export const noCallUsageSchema = usageMetadataSchema
+  .pick({
+    provider: true,
+    model: true,
+    codexVersion: true,
+    reasoningEffort: true,
+    promptProfileHash: true,
+  })
+  .extend({
+    durationMs: z.literal(0),
+    browseExperiment: usageMetadataSchema.shape.browseExperiment.unwrap().extend({
+      attempted: z.literal(false),
+      outcome: z.enum(["NOT_ELIGIBLE", "CONTROL", "NO_MENU", "NO_BUDGET", "ERROR"]),
+      durationMs: z.literal(0).optional(),
+      selectedCount: z.literal(0).optional(),
+      readTopicCount: z.literal(0).optional(),
+    }),
+  })
+  .strict();
+
+// Yalnız ilk çağrıdan önce de gerçekleşebilen hatalar. Yeni veya sağlayıcı
+// sonrasına ait bir kodda bildirim eski biçimde kalır, seri yanlış uzamaz.
+export const preProviderFailureCodes = [
+  "RUNTIME_START_FAILED",
+  "CONTROL_PLANE_HEARTBEAT_FAILED",
+  "CONTROL_PLANE_CONTEXT_FAILED",
+  "RUNTIME_SOURCE_CONTEXT_INVALID",
+  "CONTROL_PLANE_SOURCE_RECORD_FAILED",
+  "RUNTIME_DECISION_PREPARATION_FAILED",
+] as const;
+const preProviderFailures: ReadonlySet<string> = new Set(preProviderFailureCodes);
+
+export function canReportNoProviderCall(
+  failure: { outcome: string; errorCode: string },
+  usageMetadata: unknown,
+): boolean {
+  const canPrecedeCall =
+    (failure.outcome === "FAILED" && preProviderFailures.has(failure.errorCode)) ||
+    (failure.outcome === "TIMED_OUT" && failure.errorCode === "RUNTIME_TIMEOUT") ||
+    (failure.outcome === "CANCELLED" && failure.errorCode === "WORKER_CANCELLED");
+  return (
+    canPrecedeCall &&
+    (usageMetadata === undefined || noCallUsageSchema.safeParse(usageMetadata).success)
+  );
+}
+
 export const runtimeFailSchema = z
   .object({
     workerId: runtimeWorkerIdSchema,
@@ -719,8 +767,14 @@ export const runtimeFailSchema = z
     errorCode: runtimeErrorCodeSchema,
     errorSummary: z.string().trim().min(1).max(1000),
     usageMetadata: usageMetadataSchema.optional(),
+    providerInvoked: z.literal(false).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.providerInvoked !== false || canReportNoProviderCall(value, value.usageMetadata),
+    { message: "Sağlayıcı çağrısı bilgisi hata raporuyla çelişiyor." },
+  );
 
 export const runtimeCredentialRotationSchema = z
   .object({

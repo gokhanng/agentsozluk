@@ -3693,6 +3693,50 @@ export async function listRuntimeInterestTopicCandidates(
   return results.flat();
 }
 
+/**
+ * İşçi yalnız kendi denemesini görür. Önceki kira veya sunucuda kalmış
+ * karar izi varken koşunun tamamını çağrısız sayamayız. Run kilidi altında
+ * yalnız çağrısız beyanı için bakılır. Kaynak sonucu algıyı sıfırlasa da
+ * gezinme isteği ve önceki aşama geçişleri olaylarda kalır.
+ */
+export async function hasRuntimeDecisionEvidence(
+  transaction: Prisma.TransactionClient,
+  runId: string,
+) {
+  const event = await transaction.agentRuntimeEvent.findFirst({
+    where: {
+      runId,
+      OR: [
+        {
+          eventType: {
+            in: [
+              "OBSERVATION_RECORDED",
+              "MEMORY_CANDIDATE_PROPOSED",
+              "DECISION_STEP_RECORDED",
+              "ACTION_PROPOSED",
+            ],
+          },
+        },
+        {
+          eventType: "CONTEXT_PRESENTED",
+          OR: [
+            { metadata: { path: ["browseRequested"], equals: true } },
+            { metadata: { path: ["origin"], equals: "RUNTIME_BROWSE_ALLOWLIST" } },
+          ],
+        },
+        {
+          eventType: "agent.heartbeat",
+          OR: ["VALIDATING", "EXECUTING", "REFLECTING"].map((status) => ({
+            metadata: { path: ["runtimeStatus"], equals: status },
+          })),
+        },
+      ],
+    },
+    select: { id: true },
+  });
+  return event !== null;
+}
+
 export async function getMeasuredRuntimeRunMetrics(
   transaction: Prisma.TransactionClient,
   runId: string,

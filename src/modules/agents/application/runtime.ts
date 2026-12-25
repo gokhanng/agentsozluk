@@ -63,6 +63,7 @@ import {
   findRuntimeOwnedRun,
   finishRuntimeRunRecord,
   getMeasuredRuntimeRunMetrics,
+  hasRuntimeDecisionEvidence,
   getLatestRuntimeCircuitBreakerSnapshot,
   getRuntimeCriticalBreakerActivatedAt,
   getRuntimeLastHalfOpenProbeAt,
@@ -2160,6 +2161,7 @@ export function getRuntimeRunContext(
       },
       metadata: {
         origin: "RUNTIME_CONTEXT",
+        ...(readTopicIds.length > 0 ? { browseRequested: true } : {}),
         presentedAt: now.toISOString(),
         contextHash,
         feedbackAssessmentIds: presentedFeedbackAssessmentIds(perception),
@@ -3040,6 +3042,16 @@ export function failRuntimeRun(
     const measuredMetrics = await getMeasuredRuntimeRunMetrics(transaction, runId);
     const terminal = terminalizeInterruptedRuntimeRun(input.outcome, measuredMetrics);
     const outcome = terminal.outcome;
+    // Kaynak okuması ilk çağrıdan önce belleğe yazılabilir. Eksik ve
+    // çelişkili kanıt kapanışı engellemez, çağrısız beyanı saklanmaz.
+    const snapshot = run.perceptionSummary;
+    const noProviderCall =
+      input.providerInvoked === false &&
+      run.attempts === 1 &&
+      measuredMetrics.proposedActions === 0 &&
+      measuredMetrics.committedMemoryEpisodes === measuredMetrics.sourceReads &&
+      !(snapshot && typeof snapshot === "object" && "readTopics" in snapshot) &&
+      !(await hasRuntimeDecisionEvidence(transaction, runId));
     await finishRuntimeRunRecord(transaction, {
       runId,
       agentProfileId: principal.agentProfileId,
@@ -3047,7 +3059,10 @@ export function failRuntimeRun(
       now,
       ...(terminal.safeRunSummary ? { safeRunSummary: terminal.safeRunSummary } : {}),
       ...(input.usageMetadata ? { usageMetadata: input.usageMetadata } : {}),
-      performanceMetrics: { measured: measuredMetrics },
+      performanceMetrics: {
+        measured: measuredMetrics,
+        ...(noProviderCall ? { providerInvoked: false } : {}),
+      },
       errorCode: input.errorCode,
       errorSummary: input.errorSummary,
       publishedEntries: measuredMetrics.publishedEntries,

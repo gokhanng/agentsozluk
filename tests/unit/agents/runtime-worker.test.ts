@@ -35,6 +35,7 @@ import {
 } from "@/runtime/worker";
 import {
   runtimeCodexInvocationLimit,
+  runtimeFailSchema,
   usageMetadataSchema,
   type RuntimeCodexPhase,
 } from "@/modules/agents/validation/runtime-schemas";
@@ -3405,11 +3406,12 @@ describe("long-lived agent runtime worker", () => {
       plane.context = vi.fn().mockRejectedValue(new Error("RAW_CONTEXT_DETAIL"));
     if (stage === "action-record")
       plane.recordActions = vi.fn().mockRejectedValue(new Error("RAW_ACTION_RECORD_DETAIL"));
+    const provider = noActionProvider();
     const worker = new AgentRuntimeWorker({
       workerId: `control-plane-${stage}-worker`,
       credentials: [`agt_${"c".repeat(43)}`],
       controlPlane: plane,
-      provider: noActionProvider(),
+      provider,
     });
 
     await expect(worker.runOnce()).resolves.toBe(1);
@@ -3421,6 +3423,46 @@ describe("long-lived agent runtime worker", () => {
       LEASE_TOKEN,
       expect.objectContaining({ outcome: "FAILED", errorCode: expectedCode }),
     );
+    const [, workerId, , leaseToken, report] = vi.mocked(plane.fail).mock.calls[0]!;
+    const parsed = runtimeFailSchema.parse({ workerId, leaseToken, ...report });
+    if (stage === "action-record") {
+      expect(provider.invoke).toHaveBeenCalled();
+      expect(parsed.providerInvoked).toBeUndefined();
+      expect(parsed.usageMetadata?.codexIntervals?.length).toBeGreaterThan(0);
+    } else {
+      expect(provider.invoke).not.toHaveBeenCalled();
+      expect(parsed.providerInvoked).toBe(false);
+      expect(parsed.usageMetadata).toBeUndefined();
+    }
+  });
+
+  it("çağrıdan önce kalp atışı kesildiğinde atanmış gezinme kolunu ve sıfır denemeyi birlikte bildirir", async () => {
+    const runId = runIdForArm("CONTROL");
+    const plane = controlPlane(runId);
+    const provider = noActionProvider();
+    vi.mocked(plane.heartbeat).mockImplementation(
+      async (_credential, _workerId, _runId, _leaseToken, status) => {
+        if (status === "THINKING") throw new Error("context heartbeat");
+        return { cancelRequested: false };
+      },
+    );
+    const worker = new AgentRuntimeWorker({
+      workerId: "context-heartbeat-worker",
+      credentials: [`agt_${"c".repeat(43)}`],
+      controlPlane: plane,
+      provider,
+    });
+    await expect(worker.runOnce()).resolves.toBe(1);
+    expect(provider.invoke).not.toHaveBeenCalled();
+    const [, workerId, , leaseToken, report] = vi.mocked(plane.fail).mock.calls[0]!;
+    const parsed = runtimeFailSchema.parse({ workerId, leaseToken, ...report });
+    expect(parsed).toMatchObject({
+      outcome: "FAILED",
+      errorCode: "CONTROL_PLANE_HEARTBEAT_FAILED",
+      providerInvoked: false,
+      usageMetadata: { durationMs: 0, browseExperiment: { attempted: false, arm: "CONTROL" } },
+    });
+    expect(parsed.usageMetadata).not.toHaveProperty("codexIntervals");
   });
 
   it("uses its single schema repair when a normal run first returns the legacy extended shape", async () => {

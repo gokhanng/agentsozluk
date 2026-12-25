@@ -1,4 +1,6 @@
 import { logger } from "@/lib/logging/logger";
+import { getRuntimeOperationalMetrics } from "@/modules/agents/repository/capacity";
+import { circuitBreakerConfigSchema } from "@/modules/agents/domain/circuit-breaker";
 import { withAgentContentItemSavepoint } from "@/modules/moderation/repository/agent-content";
 import { POST as bulkHideRoute } from "@/app/api/v1/admin/agent-content/bulk-hide/route";
 import { POST as actionsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/actions/route";
@@ -11661,6 +11663,321 @@ describe("internal agent runtime API with PostgreSQL", () => {
     expect(serializedEvents).not.toContain("safeText");
     expect(serializedEvents).not.toContain("rawBody");
   });
+
+  it.each([
+    "reclaimed",
+    "read",
+    "cleared",
+    "rejected",
+    "journal",
+    "VALIDATING",
+    "EXECUTING",
+    "REFLECTING",
+    "THINKING",
+    "source-timeout",
+    "source-cancel",
+  ] as const)(
+    "çağrısız işçi beyanını önceki deneme ve sunucu izleriyle karşılaştırır (%s)",
+    async (scenario) => {
+      const db = integrationDatabase;
+      const fixture = await createFixture();
+      const profileId = fixture.created.agent.profile.id;
+      const workerId = "reclaim-aware-worker";
+      const lease = await runtimePrincipal(fixture.credential, "runtime:lease");
+      const write = await runtimePrincipal(fixture.credential);
+      const read = await runtimePrincipal(fixture.credential, "runtime:read");
+      const request = { workerId, leaseSeconds: 60 };
+      const leased = await leaseRuntimeRun(db, lease, request);
+      const runId = leased.run!.id;
+      const where = { id: runId };
+      const partial = scenario === "source-timeout" || scenario === "source-cancel";
+      if (scenario === "reclaimed") {
+        await db.agentRun.update({ where, data: { leaseExpiresAt: new Date(Date.now() - 1000) } });
+        const again = await leaseRuntimeRun(db, lease, request);
+        expect(again.run).toMatchObject({ id: runId, attempts: 2 });
+      } else if (scenario === "read" || scenario === "cleared" || scenario === "rejected") {
+        const target = await createTopicWithFirstEntry(db, adminActor(fixture.admin.id), {
+          title: "okuma geçmişi testi",
+          entryBody: "Kaydedilen başlık okuması önceki çağrının izidir.",
+        });
+        const result = await getRuntimeRunContext(db, read, runId, workerId, [
+          scenario === "rejected" ? randomUUID() : target.topic.id,
+        ]);
+        expect(result.perception.readTopics).toHaveLength(scenario === "rejected" ? 0 : 1);
+      } else if (scenario === "journal") {
+        await getRuntimeRunContext(db, read, runId, workerId);
+        const batch = runtimeLifeEventBatchSchema.parse({
+          workerId,
+          leaseToken: leaseTokenForWorker(workerId),
+          payload: {
+            observations: [],
+            memoryCandidates: [],
+            actionIntents: [],
+            decisionJournal: [
+              {
+                seq: 1,
+                kind: "OPTION_CONSIDERED",
+                subject: "Yazmadan geçmek",
+                summary: "Yazar bu turda yazmaktan vazgeçmeyi değerlendirdi.",
+                confidence: 0.6,
+                evidenceIds: [runId],
+                causedBySeqs: [],
+              },
+            ],
+          },
+        });
+        await expect(recordRuntimeLifeEventBatch(db, write, runId, batch)).resolves.toMatchObject({
+          inserted: 1,
+        });
+      } else if (!partial) {
+        await heartbeatRuntimeRun(
+          db,
+          write,
+          runId,
+          runtimeHeartbeatSchema.parse({
+            runId,
+            workerId,
+            runtimeStatus: scenario,
+          }),
+        );
+        // Son görülen durum daha erken bir aşama olsa da geç aşamanın izi kalır.
+        await heartbeatRuntimeRun(
+          db,
+          write,
+          runId,
+          runtimeHeartbeatSchema.parse({
+            runId,
+            workerId,
+            runtimeStatus: "READING",
+          }),
+        );
+      }
+
+      if (scenario === "cleared" || scenario === "rejected" || partial) {
+        const source = await db.agentSource.findFirstOrThrow({
+          where: { agentProfileId: profileId, adminBlocked: false, status: "SEED" },
+        });
+        const target = { workerId, attemptId: randomUUID(), sourceId: source.id };
+        await recordRuntimeSourceAttempt(
+          db,
+          write,
+          runId,
+          runtimeSourceAttemptSchema.parse(target),
+        );
+        await recordRuntimeSourceResult(
+          db,
+          write,
+          runId,
+          runtimeSourceResultSchema.parse({
+            ...target,
+            items: [],
+            errorCode: "SOURCE_HTTP_503",
+          }),
+        );
+        expect(
+          (await db.agentRun.findUniqueOrThrow({ where, select: { perceptionSummary: true } }))
+            .perceptionSummary,
+        ).toBeNull();
+      }
+      if (partial) {
+        // Sınır bire indirilince çağrısız PARTIAL gerçek hatayı dışarı itmemeli.
+        await db.agentRun.create({
+          data: {
+            agentProfileId: profileId,
+            personaVersionId: fixture.created.agent.personaVersion.id,
+            runType: "NORMAL_WAKE",
+            queuePriority: "SCHEDULED_CONTENT",
+            trigger: "STOCHASTIC_TICK",
+            runStatus: "FAILED",
+            finishedAt: new Date(Date.now() - 10000),
+            errorCode: "CODEX_TIMEOUT",
+            timeoutSeconds: 600,
+            desiredEntryMin: 0,
+            desiredEntryMax: 0,
+            idempotencyKey: randomUUID(),
+          },
+        });
+      }
+      const outcome =
+        scenario === "source-cancel"
+          ? "CANCELLED"
+          : partial || scenario === "reclaimed"
+            ? "TIMED_OUT"
+            : "FAILED";
+      const errorCode =
+        outcome === "CANCELLED"
+          ? "WORKER_CANCELLED"
+          : outcome === "TIMED_OUT"
+            ? "RUNTIME_TIMEOUT"
+            : "CONTROL_PLANE_HEARTBEAT_FAILED";
+      const response = await failRoute(
+        new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/fail`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${fixture.credential}`,
+            "content-type": "application/json",
+            "idempotency-key": "verified-no-call",
+          },
+          body: JSON.stringify({
+            workerId,
+            leaseToken: leaseTokenForWorker(workerId),
+            providerInvoked: false,
+            outcome,
+            errorCode,
+            errorSummary: "İşçi hata bildirdi.",
+          }),
+        }),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(response.status).toBe(200);
+      const saved = await db.agentRun.findUniqueOrThrow({
+        where,
+        select: { runStatus: true, performanceMetrics: true },
+      });
+      expect(saved.runStatus).toBe(partial ? "PARTIAL" : outcome);
+      if (scenario === "THINKING" || partial)
+        expect(saved.performanceMetrics).toHaveProperty("providerInvoked", false);
+      else expect(saved.performanceMetrics).not.toHaveProperty("providerInvoked");
+      if (partial) {
+        expect(saved.performanceMetrics).toMatchObject({ measured: { recordedSourceResults: 1 } });
+        const settings = await db.agentGlobalSettings.findUniqueOrThrow({
+          where: { id: "global" },
+          select: { circuitBreakerConfig: true },
+        });
+        const config = circuitBreakerConfigSchema.parse(settings.circuitBreakerConfig);
+        const metrics = await db.$transaction((tx) =>
+          getRuntimeOperationalMetrics(tx, {
+            now: new Date(),
+            concurrency: 1,
+            config: { ...config, consecutiveCodexFailures: 1 },
+          }),
+        );
+        expect(metrics.consecutiveCodexFailures).toBe(1);
+      }
+    },
+  );
+
+  it.each(["no-call", "unknown", "source", "action", "memory"] as const)(
+    "çağrı işaretini eksik veriden ve kalıcı sonuçtan ayırır (%s)",
+    async (scenario) => {
+      const marker = scenario === "unknown" ? undefined : false;
+      const fixture = await createFixture();
+      const principal = await runtimePrincipal(fixture.credential, "runtime:lease");
+      const workerId = "provider-attempt-route-worker";
+      const leased = await leaseRuntimeRun(integrationDatabase, principal, {
+        workerId,
+        leaseSeconds: 60,
+      });
+      const runId = leased.run!.id;
+      const agentProfileId = fixture.created.agent.profile.id;
+      if (scenario === "memory" || scenario === "source") {
+        await integrationDatabase.agentMemoryEpisode.create({
+          data: {
+            agentProfileId,
+            runId,
+            eventType: scenario === "source" ? "SOURCE_READ" : "ACTION_EXECUTED",
+            summary: "Yapay bellek kaydı.",
+            salience: 0.6,
+            provenance: "PLATFORM_EVENT",
+            evidence: {},
+            occurredAt: new Date(),
+          },
+        });
+      }
+      if (scenario === "action")
+        await integrationDatabase.agentAction.create({
+          data: {
+            agentProfileId,
+            runId,
+            sequence: 1,
+            actionType: "CREATE_ENTRY",
+            actionStatus: "PROPOSED",
+            input: {},
+          },
+        });
+      const usageMetadata =
+        scenario === "source"
+          ? {
+              provider: "codex-cli",
+              durationMs: 0,
+              browseExperiment: {
+                version: 1,
+                arm: "CONTROL",
+                attempted: false,
+                eligible: true,
+                outcome: "CONTROL",
+                budgetMs: 25000,
+                remainingBeforeMs: 180000,
+              },
+            }
+          : undefined;
+      const body = {
+        workerId,
+        leaseToken: leased.run!.leaseToken,
+        outcome: "FAILED",
+        errorCode: "CONTROL_PLANE_HEARTBEAT_FAILED",
+        errorSummary: "Bağlantı kesildi.",
+        ...(usageMetadata ? { usageMetadata } : {}),
+        ...(marker === undefined ? {} : { providerInvoked: marker }),
+      };
+      const post = (value: unknown, key: string) =>
+        failRoute(
+          new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/fail`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${fixture.credential}`,
+              "content-type": "application/json",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify(value),
+          }),
+          { params: Promise.resolve({ runId }) },
+        );
+      const invalid = await post(
+        { ...body, providerInvoked: false, errorCode: "CODEX_TIMEOUT" },
+        "invalid-no-call",
+      );
+      expect(invalid.status).toBe(422);
+      if (scenario === "no-call") {
+        const lateFailure = await post(
+          { ...body, errorCode: "CONTROL_PLANE_ACTION_RECORD_FAILED" },
+          "invalid-post-call",
+        );
+        expect(lateFailure.status).toBe(422);
+      }
+      const saved = () =>
+        integrationDatabase.agentRun.findUniqueOrThrow({
+          where: { id: runId },
+          select: {
+            runStatus: true,
+            performanceMetrics: true,
+            usageMetadata: true,
+            finishedAt: true,
+          },
+        });
+      expect((await saved()).runStatus).toBe("RUNNING");
+      const response = await post(body, "context-failure");
+      expect(response.status).toBe(200);
+      const stored = await saved();
+      expect(stored).toMatchObject({
+        runStatus: "FAILED",
+        usageMetadata: usageMetadata ?? null,
+        performanceMetrics: {
+          measured: {
+            proposedActions: scenario === "action" ? 1 : 0,
+            sourceReads: scenario === "source" ? 1 : 0,
+          },
+        },
+      });
+      if (scenario === "source" || scenario === "no-call")
+        expect(stored.performanceMetrics).toHaveProperty("providerInvoked", false);
+      else expect(stored.performanceMetrics).not.toHaveProperty("providerInvoked");
+      const replay = await post(body, "context-failure");
+      expect(replay.status).toBe(200);
+      expect(replay.headers.get("Idempotent-Replay")).toBe("true");
+      expect(await saved()).toEqual(stored);
+    },
+  );
 
   it.each([undefined, "CODEX_RATE_LIMITED" as const])(
     "persists only an optional safe provider cause through the fail route (%s)",

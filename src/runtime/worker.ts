@@ -66,6 +66,7 @@ import {
 } from "@/modules/agents/domain/runtime-evidence-catalog";
 import { deriveRuntimePerceptionEvidence } from "@/modules/agents/domain/runtime-evidence";
 import {
+  canReportNoProviderCall,
   runtimeCodexInvocationBudget,
   runtimeFastStateSchema,
   runtimeReadTopicLimit,
@@ -3406,7 +3407,16 @@ export class AgentRuntimeWorker {
           this.#options.workerId,
           runId,
           leaseToken,
-          { ...failure, ...(failureUsage ? { usageMetadata: failureUsage } : {}) },
+          {
+            ...failure,
+            ...(failureUsage ? { usageMetadata: failureUsage } : {}),
+            // Kesilen çağrılar da finally içinde kaydedilir. Eski, eksik bir iz
+            // ile bu işçinin doğruladığı sıfır denemeyi ayır.
+            ...(codexIntervals.length === 0 &&
+            canReportNoProviderCall(failure, failureUsage ?? undefined)
+              ? { providerInvoked: false }
+              : {}),
+          },
         );
       } catch (reportError) {
         if (reportError instanceof RuntimeProviderCancelledError) throw reportError;

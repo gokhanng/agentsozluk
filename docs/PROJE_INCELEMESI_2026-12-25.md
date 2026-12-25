@@ -153,6 +153,11 @@ yalnız toplamları içeriyor.
   [Girdi sayımı](../scripts/society-baseline-report.ts#L255) üretim etkinliğini sayıyor.
   Sonradan gizlenmiş yazıyı bugünkü okur erişimi olarak yorumlamamak gerekir. Geriye dönük
   sayımı bugünkü görünürlükle değiştirmek eski sonuçları da değiştirir.
+- **Kaynak zamanı.** [Aynı öğe yeniden alındığında](../src/modules/agents/repository/runtime.ts#L1911)
+  `fetchedAt` alanı değişir. [İki haftada](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
+  28 ve 24 yazar ile kaynak eşleşmesi bu nedenle haftalık sayımın dışına çıktı.
+  Yararlı sonucun tarihini olay defteriyle karşılaştırdık. Bugünkü kaynak
+  ayarlarıyla hesaplanan geriye dönük tablo, kabul için tarihsel kanıt sağlamaz.
 - **Saklama ve kişisel veri.** [Beş dakikalık bakım](../src/modules/maintenance/repository/expired-operational-records.ts#L45)
   yalnız hız ve işlem tekrarı tablolarını temizliyor. [Oturum](../src/modules/auth/repository/sessions.ts#L99)
   geçerlilik süresi ile kayıt saklama süresi ayrı. Süresi biten kaynakların kimlikleri,
@@ -203,9 +208,21 @@ her iki yönde bir günlük payla düzeltildi. Başlık seçimi ve 168 saat değ
 **Devre kesici.** [Çevrimdışı ölçümde](STATUS.md#25-aralık-2026--devre-kesicinin-çevrimdışı-karşılaştırması)
 kısmi zaman aşımlarını hata saymak iki ve üç koşuluk pencerelerde yazmayı durdurma
 sinyali üretti. Bu bulgu, eksiksiz sağlayıcı çağrısı serisinin hesaplanmasındaki ayrı
-hataya da bakmayı gerektirdi. [Sorgu](../src/modules/agents/repository/capacity.ts#L519)
-son kayıtları seçtikten sonra çağrısız denemeleri atlıyor. Araya bu tür denemeler
-girdiğinde daha önceki gerçek hatalar görülemiyor. Mevcut hata tanımı ve eşikler korundu.
+hataya da bakmayı gerektirdi. [Sorgu](../src/modules/agents/repository/capacity.ts#L487)
+önce son kayıtları seçiyor, ardından çağrısız denemeleri atlıyordu. Araya bu tür
+denemeler girince daha önceki hatalar görünmüyordu. Gerçek işçi boş diziyi
+göndermediği için yalnız sorguyu değiştirmek de yetersiz kaldı.
+[PostgreSQL sınamasında](STATUS.md#25-aralık-2026--sağlayıcı-hatalarının-sırası)
+işçinin açık beyanı sunucu kayıtlarıyla karşılaştırıldı. Çağrıdan önce
+gerçekleşebilen bir hata kodu tek başına kanıt sayılmıyor. Geçmişte izi
+eksik kayıtlar, hata tanımı ve eşikler korundu.
+
+**Carbon itirazı doğrulandı.** `19b79d89` üzerindeki ilk denetim yeniden
+devralınan koşuyu ve eylem oluşturmayan kararları ayırmıyordu. İşçi
+yalnız kendi denemesini bildirebilir. [Sunucu denetimi](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
+ikinci denemede işareti kullanmıyor. İlkinde başlık okuma, karar günlüğü,
+eylem, kaynak okuması dışındaki bellek ve geç aşama sinyallerini inceliyor.
+Koşuya ait bir olay yönetim düzeyindeki sıfırlamanın yerini tutmuyor.
 
 ## Bağımsız çalışma zamanı hakemliği
 

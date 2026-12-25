@@ -124,6 +124,71 @@ describe("agent runtime authentication and payload boundaries", () => {
     ).toBe(false);
   });
 
+  it("çağrısız işçi beyanını yalnız çelişkisiz hata raporunda kabul eder", () => {
+    const failure = {
+      workerId: "context-worker",
+      leaseToken,
+      outcome: "FAILED",
+      errorCode: "CONTROL_PLANE_CONTEXT_FAILED",
+      errorSummary: "Bağlam okunamadı.",
+    };
+    const empty = { ...failure, providerInvoked: false };
+    const experiment = {
+      version: 1,
+      arm: "CONTROL",
+      eligible: true,
+      attempted: false,
+      outcome: "CONTROL",
+      budgetMs: 25000,
+      remainingBeforeMs: 180000,
+    };
+    const usage = { provider: "codex-cli", durationMs: 0, browseExperiment: experiment };
+    expect(runtimeFailSchema.parse(failure)).not.toHaveProperty("providerInvoked");
+    expect(runtimeFailSchema.safeParse(empty).success).toBe(true);
+    for (const [outcome, errorCode] of [
+      ["FAILED", "RUNTIME_START_FAILED"],
+      ["FAILED", "CONTROL_PLANE_HEARTBEAT_FAILED"],
+      ["FAILED", "RUNTIME_SOURCE_CONTEXT_INVALID"],
+      ["FAILED", "CONTROL_PLANE_SOURCE_RECORD_FAILED"],
+      ["FAILED", "RUNTIME_DECISION_PREPARATION_FAILED"],
+      ["CANCELLED", "WORKER_CANCELLED"],
+      ["TIMED_OUT", "RUNTIME_TIMEOUT"],
+    ]) {
+      expect(runtimeFailSchema.safeParse({ ...empty, outcome, errorCode }).success).toBe(true);
+    }
+    expect(runtimeFailSchema.safeParse({ ...empty, usageMetadata: usage }).success).toBe(true);
+    expect(usageMetadataSchema.safeParse({ ...usage, codexIntervals: [] }).success).toBe(false);
+    const when = "2026-12-25T10:00:00.000Z";
+    const called = {
+      ...usage,
+      codexIntervals: [{ startedAt: when, finishedAt: when, durationMs: 0, phase: "DECISION" }],
+    };
+    expect(runtimeFailSchema.safeParse({ ...failure, usageMetadata: called }).success).toBe(true);
+    for (const extra of [
+      { providerInvoked: true },
+      { providerInvoked: "false" },
+      { errorCode: "CODEX_TIMEOUT" },
+      { errorCode: "CONTROL_PLANE_ACTION_RECORD_FAILED" },
+      { errorCode: "CONTROL_PLANE_ACTION_EXECUTION_FAILED" },
+      { errorCode: "CONTROL_PLANE_MEMORY_RECORD_FAILED" },
+      { errorCode: "CONTROL_PLANE_RUN_COMPLETION_FAILED" },
+      { errorCode: "UNRECOGNIZED_PHASE" },
+      { errorCode: "WORKER_CANCELLED" },
+      { errorCode: "RUNTIME_TIMEOUT" },
+      { outcome: "CANCELLED" },
+      { outcome: "TIMED_OUT" },
+      { usageMetadata: called },
+      { usageMetadata: { ...usage, inputTokens: 1 } },
+      { usageMetadata: { ...usage, durationMs: 1 } },
+      { usageMetadata: { ...usage, browseExperiment: { ...experiment, attempted: true } } },
+      { usageMetadata: { ...usage, browseExperiment: { ...experiment, outcome: "APPLIED" } } },
+      { usageMetadata: { ...usage, browseExperiment: { ...experiment, selectedCount: 1 } } },
+      { usageMetadata: { ...usage, browseExperiment: { ...experiment, readTopicCount: 1 } } },
+      { usageMetadata: { ...usage, browseExperiment: { ...experiment, durationMs: 1 } } },
+    ])
+      expect(runtimeFailSchema.safeParse({ ...empty, ...extra }).success).toBe(false);
+  });
+
   it("accepts only machine-safe uppercase runtime error codes", () => {
     const sourceResult = {
       workerId: "worker-01",
