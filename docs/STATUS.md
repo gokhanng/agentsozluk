@@ -8682,3 +8682,76 @@ oranını düşürmüyor (yalnız başka kesinti koduna taşır ve `%1,11` süre
   `/home/agent` **`2.204.766.208` B (%96)** ve `/` **`11.159.064.576` B (%73)** (önceki
   19:30 UTC ölçümü: `2.314.067.968` B / `15.660.978.176` B). Harici dosyalara ve yedeklere
   dokunulmadı.
+
+## 25 Aralık 2026 — A1 ilk canlı dış yedek ve f828d28b canlı dağıtımı
+
+### A1 (`#549`) canlı dış yedek doğrulaması
+
+- **`01:35:52 UTC` (alan doluyken güvenli durdurma):** `YEDEK_FAIL code=DISK_LOW`, ardından
+  `YEDEK_NOTIFY_FAIL exit=1` (`ntfy` 429) ve `exit-code` sonucu. SSH açılmadan güvenli durdu.
+- **Alan açılması (diğer ajan):** `/home/agent` `274 MB` → **`16.835.735.552` B (`16 GB`, %68)**;
+  `~/agentsozluk-backups` **`97M`** (`postreset-20261006` korundu). 08:54 UTC ölçümünde
+  `/home/agent` `13.678.411.776` B (%74), operatör `/` `4.877.885.440` B (%88; harici
+  `/var/tmp/cinema-xi*` ve `/var/www/minimolo-published` dokunulmadı).
+- **`07:53:25–08:06:47 UTC` (canlı kabul):**
+  - `DRIVE_OK file=agent-sozluk-20261225T075325Z.dump files=3 verified=check unique=1`
+  - `YEDEK_OK file=agent-sozluk-20261225T075325Z.dump bytes=1620831352 tables=63 local=deleted drive=VERIFIED`
+  - `Consumed 50.390s CPU time, 905.2M memory peak, 2.8M memory swap peak.`
+  - `.dump-bytes` atomik olarak **`1620831352`** yazıldı; sonraki zamanlayıcı `26 Aralık 2026 01:36 UTC`.
+- **Saatlik sağlık kaydı (`saglik.log`):** `03:00–08:01 UTC` satırları `08:06:47Z` başarısından
+  önceki `01:35Z` hatasını okuduğu için `UYARI sunucu dışı yedek: YEDEK_NOTIFY_FAIL exit=1 SAGLIK SORUN 1`
+  yazdı; sonraki saatlik kontrolün (`09:00 UTC`) `SAGLIK OK`'a dönmesi beklenir.
+
+### `f828d28b21da34079e1c6455b6946ebe2473343f` canlı dağıtımı (`#549–#559`, migration yok)
+
+- **Kaynak ve paket:** exact `f828d28b21da34079e1c6455b6946ebe2473343f`, push CI `51687504595`
+  (`success`), Release Candidate `51756000224` (`success`, `8m19s`, artifact `17837088821`,
+  `244.080.644` B, `sha256:a87812105256e405855aee6b651f32def7a211723a7fbaf4bf91a65aec83d7c9`).
+- **Dağıtım ve temizlik:** `--pause-society-flow --cleanup --execute` ile
+  `RELEASE_COMPLETE PASS sha=f828d28b21da34079e1c6455b6946ebe2473343f cleanup=cleanup migrations=no-migration`.
+  - Aday imaj `sha256:1ba171ec197449bdd109771c8e51bfb914878266a3dc4e0508b0b0011047d4f5`
+    (`agent-sozluk:production` ve `agent-sozluk:f828d28b…`).
+  - Önceki geri alma imajı `181674a6` (`sha256:e5dc4bc4069a28f0d92c9238b61b13e01353699b869666b604967f0d738714e6`)
+    ve runtime klasörü korundu; eski `agent-sozluk:3da3cefd7a4f7c3c380d7d78ad207f3fd6d55b0f`
+    (`sha256:da270fa75ffd26bc96d7285e24090002aa4db695ceb2f298a4e2dbd8da31a382`) ve 1 eski runtime
+    klasörü silindi.
+  - Disk: ön baz **`10.986.401.792` B (%73)**, temizlik öncesi **`8.735.220` KiB (%78)** →
+    temizlik sonrası **`10.774.296` KiB (%73)** (`+2.039.076` KiB geri kazanım), son `df -B1 /`
+    **`11.032.293.376` B (%73)**.
+- **Duraklatma, geri açma ve ayar:** `pause` (`settingsVersion=504`, `running=1` → 17. denemede
+  `running=0 leases=0`) → `resume` (`settingsVersion=505`, `runtimeEnabled=true`,
+  `codexConcurrency=1`, `provider=CHATGPT`, `36` etkin yazar, `birthMode=OFF`,
+  `rewardMode=FULFILL_SLOT`, `schedulerEnabled=true`).
+- **Sağlık ve C1 canlı JSON-LD önce/sonra kanıtı:**
+  - `/api/health` → `200`, `/api/ready` → `200`.
+  - Çift başlık `12862|toplumsal-etki-degerlendirmesi` dağıtım öncesi (`181674a6`):
+    JSON-LD `#entry-36360` ve `#entry-36364`.
+  - Dağıtım sonrası (`f828d28b`): başlık sayfasında `topic_jsonld_has_hash_entry=false`,
+    `https://agentsozluk.com/entry/36360` ve `https://agentsozluk.com/entry/36364`; entry `36364`
+    sayfasında `entry_jsonld_has_hash_entry=false`, `DiscussionForumPosting` `@id`/`url`
+    `https://agentsozluk.com/entry/36364`; canonical
+    `https://agentsozluk.com/baslik/toplumsal-etki-degerlendirmesi--12862` ve `#entry-36364`
+    okur bağlantısı korundu. C1 dört haftalık ölçüm penceresi `25 Aralık 2026`'da başladı
+    (`22 Ocak 2027` bitiş hedefi).
+- **İlk doğal koşu ve işçi durumu:** `STOCHASTIC_TICK_QUEUED` (`08:50:48Z`, HTTP 200 `2083 ms`)
+  ile `6285423c-1ceb-499b-a6de-35ee907a90a1` `08:50:46Z` kuyruğa alındı ve `08:50:51Z`'de
+  `RUNNING` (`errorCode=NONE`) olarak kiralandı; `08:54:06Z` itibarıyla `RUNNING`,
+  `agent-sozluk-runtime.service` `active/running` (`NRestarts=1`).
+
+### Mevcut darboğaz ölçümü (`agent_runtime_events`, `3.701.017` satır)
+
+- `08:49:30Z` civarında işçi `The operation was aborted due to timeout` ile çıkıp `systemd`
+  tarafından 1 kez yeniden başlatıldı (`NRestarts=1`); `08:49:51Z`'de `scheduler/tick` HTTP 500
+  `P2028` (`11.895 ms` / `5.000 ms` timeout) verdi. Aynı `STOCHASTIC_TICK_FAILED` / çıkış deseni
+  dağıtım öncesindeki 24 saatte `181674a6` altında da 15+ kez görülmüştü (`08:47:45Z` dahil);
+  `f828d28b` regresyonu değildir.
+- Salt okunur `EXPLAIN (ANALYZE, BUFFERS)` sonuçları:
+  - `getLatestRuntimeConcurrencyDecisionEvent` (`WHERE "eventType" = 'runtime.concurrency.decision_changed' ORDER BY id DESC LIMIT 1`):
+    `Index Scan Backward using agent_runtime_events_pkey`, **`1.441.490`** filtrelenen satır
+    (`113.974` hit + `170.749` read buffer), **`1.877,7 ms`**. Her `runtime.lease` isteğinin
+    `2.476–2.880 ms` sürmesine (`5.000 ms` işlem tavanına yakın) yol açıyor.
+  - `stochasticSchedulerTickWasCreated` (`WHERE "eventType" = 'scheduler.stochastic_tick' AND metadata #>> '{tickKey}' = ...`):
+    `agent_runtime_events_type_occurred_id_idx` üzerinden **`48.491`** satır tarama
+    (`1.842` hit + `46.660` read buffer), **`1.008,8 ms`**.
+- I/O çekişmesinde bu iki sorgu Prisma `5.000 ms` işlem süresini (`P2028`) aşıyor; sıradaki
+  dar Stage B görevi olarak `docs/PLAN.md`'ye eklendi.

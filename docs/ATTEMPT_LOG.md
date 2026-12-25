@@ -10704,3 +10704,61 @@ hafif provayı tam geri yükleme, başarılı zamanlayıcıyı eksiksiz sayaç k
 - **Tekrarlama.** Sabit `max` efor ve `480` sn tavan altında `DECISION` sonrası rezerv ekleme;
   mevcut dağılımda yalnız hatayı öne taşıyıp entry üreten koşuları keser. Gelecekte `%10,51`
   oranını düşürmek için istem boyutu, akıl yürütme eforu veya koşu tavanı ayrı kararla sınanmalıdır.
+
+## 25 Aralık 2026 — A1 dış yedek canlı doğrulaması ve f828d28b migration'sız canlı dağıtım
+
+- **Yetki ve kimlik:** Süreli yetki (31 Ocak 2027) + Gökhan'ın 25 Aralık `"sen yönet"` onayı.
+  Hedef exact SHA: `f828d28b21da34079e1c6455b6946ebe2473343f` (`#549–#559`, `prisma/` farkı
+  boş, 0 migration). Push CI: `51687504595` (`success`). RC: `51756000224` (`success`,
+  artifact `17837088821`, `244.080.644` B, `sha256:a87812105256e405855aee6b651f32def7a211723a7fbaf4bf91a65aec83d7c9`).
+  Host pin: `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg` (`agent-sozluk-prod`,
+  `51.161.103.223`).
+- **A1 (`#549`) canlı dış yedek kanıtı:**
+  - `01:35:52Z`: `YEDEK_FAIL code=DISK_LOW`, `YEDEK_NOTIFY_FAIL exit=1` (`ntfy` 429). SSH
+    açılmadan güvenli durdu.
+  - Başka bir ajan `/home/agent` alanını `274 MB` → `16.835.735.552` B (%68) açtı
+    (`~/agentsozluk-backups` `97M`, `postreset-20261006` korundu).
+  - `07:53:25–08:06:47Z`: `DRIVE_OK file=agent-sozluk-20261225T075325Z.dump files=3 verified=check unique=1`
+    ve `YEDEK_OK file=agent-sozluk-20261225T075325Z.dump bytes=1620831352 tables=63 local=deleted drive=VERIFIED`;
+    `.dump-bytes=1620831352`. Yeniden çalıştırılmadı.
+- **Üretim disk ve temizlik kaydı (`--cleanup`):**
+  - Dağıtım öncesi `df -B1 /`: `10.986.401.792` B (%73, preflight `10.983.313.408` B).
+    `docker system df` (önce): `Images 4 (3 active, 4.329GB, 1.736GB reclaimable)`,
+    `Containers 3 (811kB)`, `Local Volumes 3 (10.32GB)`, `Build Cache 0B`.
+  - Temizlik filtresi: çalışan `agent-sozluk:f828d28b…` (`sha256:1ba171ec197449bdd109771c8e51bfb914878266a3dc4e0508b0b0011047d4f5`)
+    ve bir önceki geri alma `agent-sozluk:181674a6…` (`sha256:e5dc4bc4069a28f0d92c9238b61b13e01353699b869666b604967f0d738714e6`)
+    imaj/runtime klasörleri korundu; yalnız `agent-sozluk:3da3cefd7a4f7c3c380d7d78ad207f3fd6d55b0f`
+    (`sha256:da270fa75ffd26bc96d7285e24090002aa4db695ceb2f298a4e2dbd8da31a382`) ve 1 eski runtime
+    klasörü silindi. Volume/named volume prune yapılmadı.
+  - `RELEASE_CLEANUP PASS removed_app_images=1 removed_runtime_releases=1 disk_before=78%|8735220 disk_after=73%|10774296 volume_hash=0d11cf434f6d4a7d69a77c887409b9b4f2effd0d241ecacef76b9b9fdb782c76 container_hash=a1da263bdb85b0fc7de0980d4a93f472c68855ed4278339434f51caa6f6a625e`
+    (geri kazanılan: `+2.039.076` KiB).
+  - Dağıtım sonrası `df -B1 /`: `11.032.293.376` B (%73). `docker system df` (sonra):
+    `Images 4 (3 active, 4.329GB, 1.736GB reclaimable)`, `Containers 3 (352.3kB)`,
+    `Local Volumes 3 (10.32GB)`, `Build Cache 0B`.
+- **Kesim, `resume` ve doğrulama:**
+  - `SOCIETY_FLOW command=pause changed=true runtimeEnabled=false settingsVersion=504 running=1 queued=0`;
+    drain 17. denemede `queued=0 running=0 cancel_requested=0 leases=0`.
+  - `RELEASE_VERIFY PASS`, `RELEASE_BOOT_TAG PASS`, `RELEASE_COMPLETE PASS sha=f828d28b21da34079e1c6455b6946ebe2473343f cleanup=cleanup migrations=no-migration`.
+    Bilinen envanter notu: `drift=4 missing_dirs=0 missing_files=0 unverified=1` (`/etc/agent-sozluk/runtime.env`).
+  - `SOCIETY_FLOW command=resume changed=true runtimeEnabled=true settingsVersion=505 running=0 queued=0`
+    (`AGENT_FLOW_REASON='f828d28b dagitimi dogrulandi akis aciliyor'`).
+  - `agent-sozluk.service` `active/exited`, `agent-sozluk-runtime.service` `active/running`,
+    `/api/health=200`, `/api/ready=200`, C1 canlı çift başlık `12862` ve entry `36364` JSON-LD
+    `#entry-` → `/entry/N` doğrulandı.
+  - İlk doğal koşu `6285423c-1ceb-499b-a6de-35ee907a90a1` `08:50:46Z` kuyruğa alındı,
+    `08:50:51Z` `RUNNING` (`errorCode=NONE`).
+- **Gözlenen mevcut `P2028` / `NRestarts=1` kök nedeni (rollback gerekmedi):**
+  - `08:49:23Z` ve `08:49:51Z` `P2028` (`5.000 ms` timeout, `11.895–22.298 ms`), `08:49:30Z`
+    `The operation was aborted due to timeout` → `NRestarts=1`. Aynı `STOCHASTIC_TICK_FAILED`
+    deseni önceki 24 saatte `181674a6` altında 15+ kez görülmüştü (`08:47:45Z` dahil).
+  - `EXPLAIN (ANALYZE, BUFFERS)`: `getLatestRuntimeConcurrencyDecisionEvent` `1.441.490`
+    filtrelenen satır (`1.877,7 ms`), `stochasticSchedulerTickWasCreated` `48.491` satır
+    (`1.008,8 ms`) on `agent_runtime_events` (`3.701.017` satır). Ayrı dar Stage B PR'ı
+    olarak planlandı.
+- **Tekrarlama.** Linux operatöründe `deploy-production-no-migration.sh` çağrısına
+  `AGENT_SOZLUK_KNOWN_HOSTS="$HOME/.ssh/agentsozluk_ovh_known_hosts"` geç (varsayılan macOS
+  yolu `/private/tmp/agent-sozluk-known_hosts`). `AGENT_FLOW_REASON` içinde 40 haneli SHA
+  kullanma (`>= 24` kesintisiz alfanümerik karakter reddedilir). Uzak `pgrep -f` ile süreç
+  kontrolünde kendi komut metnini eşlememek için `[a]gent-society-flow.ts pause` kullan.
+  `agent_global_settings` ve `agent_runs` sütunları camelCase'dir (`runtimeEnabled`,
+  `settingsVersion`, `runStatus`).
