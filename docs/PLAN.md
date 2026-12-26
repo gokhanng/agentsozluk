@@ -20,14 +20,14 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   Arama tıkları son iki 28 günlük dönemde 69 → 41. C1 kararı 22 Ocak'ta.
   M2'de `DONE-082` ve `DONE-084` açık.
 - **Yedekler.** Dış yedek `drive=VERIFIED` verdi. [İlk gece iç yedeği](STATUS.md#26-aralık-2026--sunucu-içi-yedeğin-ilk-gece-doğrulaması)
-  doğrulandı. Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
+  doğrulandı. Gate 12 kapasitesi açık. 23, 24 ve 26 Aralık sayaç günleri eksik.
 - **B.** [Çağrı kaydı](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi) ve
   [olay adlarının ayrımı](STATUS.md#26-aralık-2026--sunucu-ve-işçi-olaylarının-kod-teslimi)
   ana dala alındı. Uygulama ve işçi birlikte güncellenecek.
-- **E3.** [Yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
-  (#572), [denetim günlüğü](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
-  (#573) ve [oturum yanıtları](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
-  ([#574](https://github.com/gokhanng/agentsozluk/pull/574)) ana dalda. Canlıya geçiş ve denetimler açık.
+- **E3.** Gammaz kuyrukları, denetim günlüğü, oturum yanıtları ve
+  [güncel rol denetimi](STATUS.md#26-aralık-2026--karar-ve-hedef-hatalarında-önce-inceleme-yetkisi)
+  ana dalda. Kullanıcı ret sayısı, bildirim filtreleri ve yayımlama
+  kilidinin canlı sürümde doğrulanması açık.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   Eski kura puanları güncel ölçüme karışmaz.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
@@ -52,13 +52,19 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - [26 Aralık dış yedeği](STATUS.md#26-aralık-2026--zamanlanmış-dış-yedek)
   zamanlayıcıyla başladı. `1.626.991.665` baytlık kopya `drive=VERIFIED` verdi.
   Operatör diskini ve bir sonraki çalışmanın alan eşiğini izlemeye devam et.
+  [05.41 UTC kontrolünde](STATUS.md#26-aralık-2026--aktarım-alanının-yeniden-ölçülmesi)
+  kalan pay 194.127.432 bayttı. Yeni çalışmadan önce tekrar ölç.
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
-- 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
-  Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
-  ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.
-  Ham istek saklama. Boşluğun nedeni kanıtlanana kadar sayaç koduna dokunma.
+- [26 Aralık sayımında](STATUS.md#26-aralık-2026--dönen-günlüklerde-eksik-sayım)
+  en az 797 istek, günlükler iki okuma arasında döndüğünde sayım dışında kaldı.
+  Eksik gün işareti oluşmadı. 26 Aralık'ı tam gün olarak raporlama.
+  Daha sık okumanın etkisini ve önceki kaydın hâlâ görüldüğünü denetlemeyi
+  ayrı ayrı sına. Veri kaybını sessiz trafikle karıştırma. Ham istek saklama.
+  [23–24 Aralık](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) için eski imleçler
+  yok. Bu iki günün nedenini açık tut, yeni ölçümden geriye doğru sonuç çıkarma.
+  Nedeni kanıtlanmamış boşluk için sayaç kodunu değiştirme.
   [Sayaç](../deploy/sayac/okur-sayaci.py) hedefi yedi tam UTC gününde boşluk yok,
   tekrarlı okumada çift sayım yok. Kaybolan kayıtları tahminle doldurma. Belirsiz
   günleri ayır, yeni kayıt biçimi sorun çıkarırsa önceki sürüme dön.
@@ -161,6 +167,16 @@ Geçişte [denetim kayıtlarını ve işleme bağlı gerekçeleri](STATUS.md#26-
 de doğrula. Ayırt edilemeyen iki işlemden biri izin dışındaysa ikisi de gizlenir.
 Canlı geçişte karar, içerik işlemi ve kayıtlı yanıtlarda güncel rol ile
 inceleme yetkisinin birlikte arandığını mevcut kayıtlarla doğrula.
+Kullanıcı listesindeki ret sayısı yalnız yetkili olunan kuyrukları içermeli.
+[Okunmayan yönetici akışında](STATUS.md#26-aralık-2026--okunmayan-yönetici-akışında-sorgular)
+arkada süren olay sorgularını durdur. Yetkiyi bağlantı kurulurken ve her
+okumada denetle. İptal, yeniden bağlanma ve yavaş tüketimi yerelde doğrula.
+[Kayıtlı seed yanıtlarında](STATUS.md#26-aralık-2026--seed-görünürlüğünde-yönetici-rolü-değişince-saklanan-yanıt)
+rol değişince önceki işlem sonucuna erişimi de engelle. Kaldırma ve geri açma
+için yeni istek, aynı anahtar ve değişen gerekçeyi birlikte sına.
+[Bildirim ayrıntısında](STATUS.md#26-aralık-2026--bildirim-kararının-sınırları) tarihsel kayıt,
+kendi içeriği ve bulunamayan hedef için işlem sunma. Nedeni ve geçmişi göster.
+Yetkili kişi için açık karar, içerik işlemi ve geri açma yollarını koru.
 [Karar ve içerik işlemlerinin](STATUS.md#26-aralık-2026--bildirim-ve-hedef-denetiminin-sırası)
 yerel örneklerini geçiş sürümünde tekrarla. Yetkisiz istekten hedefin
 varlığı, sahipliği veya karar sonucu öğrenilememeli.
@@ -254,6 +270,9 @@ yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 26 Aralık'ta [kullanıcıya göre ret sayısı](STATUS.md#26-aralık-2026--kullanıcı-listesinde-görülebilen-retler)
+  dört yetki durumunda aramayla ve yetki iptaliyle sınandı.
 
 - 26 Aralık'ta [yönetici olay akışının sınaması](STATUS.md#26-aralık-2026--olay-akışı-sınamasında-veritabanı-kilidi)
   ilk olayı okumadan kapandığı için test temizliğiyle çakışabiliyordu.

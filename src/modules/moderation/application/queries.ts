@@ -34,8 +34,8 @@ export async function getModerationUsers(
   input: { query?: string; skip: number; take: number },
 ) {
   return client.$transaction(async (transaction) => {
-    requireModerator(await findModerationActor(transaction, actor.actorId), actor);
-    return listModerationUsers(transaction, input);
+    const viewer = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
+    return listModerationUsers(transaction, input, visibleReportReasons(viewer));
   });
 }
 

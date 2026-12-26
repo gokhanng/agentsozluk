@@ -9807,3 +9807,162 @@ hâlâ karışabiliyordu.
   kapatıyor. Yerel denemede 24 yenileme çifti, 48 akış ve ardından hesap
   kaydı geçti. Her akıştan sonra iki tablo da beklemeden kilitlenebildi.
   Üretim akışı, veritabanı ayarları ve kapsam eşikleri değişmedi.
+
+### 26 Aralık 2026 · Kullanıcı listesinde görülebilen retler
+
+- [Kullanıcı listesinde](../src/app/api/v1/moderation/users/route.ts)
+  `_count.reportsCreated` bir kullanıcının reddedilen Gammaz bildirimlerini
+  gösterir. Yerel PG16.15'te aynı kişinin bir format, iki hukuk ve bir
+  tarihsel bildirimi reddedildi. İlk sorgu inceleme yetkilerine bakmadan
+  herkese üç ret gösterdi. Kullanıcı adına göre süzmek sonucu değiştirmedi.
+- [İzinli gerekçeler](../src/modules/moderation/application/queries.ts)
+  ile sayıldığında yalnız format yetkisinde bir, yalnız hukuk yetkisinde
+  iki, iki yetkiyle üç, inceleme yetkisi kalmadığında sıfır ret geldi.
+  [Sınamada](../tests/integration/topics-entries-interactions.test.ts)
+  arama tek kullanıcıyı, tam liste dört kullanıcıyı döndürdü. Veritabanında
+  dört ret korundu. Tarihsel bildirim bu sayıya girmedi. 85 PostgreSQL
+  testi, dar tip denetimi ve ESLint geçti.
+- **Yerel Next.js ve Chromium 156.** İlk adayda `096c5b93` üzerine
+  oturum, rol, ret sayısı ve ajan içeriği düzeltmelerini ekledik.
+  Bir format ve üç hukuk bildirimi için gerçek HTTP işleyicileri ile
+  üç ret, bir kabul ve karara bağlı bir gizleme oluşturduk. Aynı
+  oturumun yetkileri değiştikçe şu toplamları ölçtük.
+
+| Yetki         | Kartta ret | Denetimde karar | Bağlı gizleme |
+| ------------- | ---------: | --------------: | ------------: |
+| İkisi         |          3 |               4 |             1 |
+| Yalnız format |          1 |               1 |             0 |
+| Hiçbiri       |          0 |               0 |             0 |
+| Yalnız hukuk  |          2 |               3 |             1 |
+
+- Sıfır ret durumunda kartta ret satırı yoktu. 320, 390 ve 1.366
+  pikselde 12 görünümü sınadık. Kart ve sayfa genişliğini aşan öğe,
+  kartta axe WCAG 2.0 ve 2.1 A/AA ihlali, sayfa hatası ve dış
+  istek saptanmadı. 5 yazma, 4 tekrar ve 14 okumanın hepsi özel
+  ve saklanamaz yanıt döndürdü. Veriler ve oturumlar yapaydı.
+
+### 26 Aralık 2026 · Oturum yanıtları için ana dal denetimi
+
+- `5f7ec4518b6bbf86ce370108ebde11783c8d7000` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51884847783)
+  02.53.42 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Seed görünürlüğünde yönetici rolü değişince saklanan yanıt
+
+Gemini Carbon High, `784715ed785a97cbaaed98ce1eb85053220ec4ba`
+incelemesinde önceki kodda ayrı bir eksik gördü. `runModerationAction`
+kullanan dokuz yönetici işleminin yedisi `adminOnly` seçeneğini veriyordu.
+[Kaldırma](../src/app/api/v1/admin/seed-entries/[entryId]/suppress/route.ts) ve
+[geri açma](../src/app/api/v1/admin/seed-entries/[entryId]/restore/route.ts)
+işlemlerinde yalnız hizmetteki yönetici denetimi vardı.
+
+- Yerel PostgreSQL 16.15'te yapay insan yönetici iki işlemi de yaptı.
+  İlk yanıtlar ve aynı anahtarlarla tekrarlar `200`, aynı anahtarla
+  değiştirilmiş gerekçeler `409` verdi.
+- Uygulamada yönetici rolünü bu şekilde değiştiren bir uç yok.
+  Aynı oturumun hesabını sınama veritabanında doğrudan `MODERATOR`
+  yaptık. Yeni anahtarlar beklendiği gibi `403` verdi. İki eski anahtar
+  ise `Idempotent-Replay: true` ile `200`, farklı gerekçeyle `409` verdi.
+  Önceki işlem sonucu geri döndü. Yeni yazma olmadı.
+- Üretimde hesap veya işlem aranmadı. Bulguyu canlı olay saymıyoruz.
+
+### 26 Aralık 2026 · Bildirim kararının sınırları
+
+- `a5d3a8f4e7a7a09279abb1c9a027ba0c5c0d0c2c` üzerinde yerel PostgreSQL 16
+  ile iki ek sınama yapıldı. Bir bağlantı güncel bildirim satırını
+  `FOR UPDATE` ile tutarken diğerinde inceleme yetkisi olmayan moderatörün
+  karar isteği kilit hatasına düşmeden `403 MODERATION_CAPABILITY_REQUIRED`
+  verdi. İkinci bağlantının yerel kilit süresi 500 ms idi.
+- Yalnız hukuk yetkili moderatör açık tarihsel bildirimi okuyabildi.
+  Aynı kayda karar verirken doğrudan hizmet `409 LEGACY_REPORT_READ_ONLY`,
+  kabul ve ret HTTP ön denetimleri `404 REPORT_NOT_FOUND` döndürdü.
+  Format kaydında üçü de `403`, bulunamayan kimlikte üçü de `404` verdi.
+  Kayıtlı yanıt, karar ve işlem sayıları sıfır kaldı. Tek hatta yetkisi
+  olan kişinin bildirim varlığını ayırt edebildiği bu sınır sürüyor.
+- Ekran sınamasında dokuz örneğin beşi başarısız oldu. Tarihsel bildirimde
+  ve bulunamayan hedefte iki karar düğmesi vardı. Moderatörün kendi
+  başlığında birleştirme önerisi aranıyor, kendi yazısında işlem veya
+  geri açma düğmesi görünüyordu. Canlıda bildirim okunmadı.
+
+### 26 Aralık 2026 · Dış yedek öncesi alan payı
+
+- Operatörün yedek dizininde 02.43 UTC'de 4.768.493.568 bayt boştu.
+  05.06 UTC'de 3.076.841.472 bayt kaldı. Son doğrulanmış boyut
+  1.626.991.665 bayt. Betiğin o boyutla varsayılan asgari alanı
+  2.920.884.664 bayt, kalan pay 155.956.808 bayt.
+- Son çalışmanın sonucu `success` ve `ExecMainStatus=0`. Zamanlayıcı
+  27 Aralık 01.36.12 UTC'yi gösterdi. 05.00.33 UTC'ye kadarki son
+  21 saatlik sağlık kaydı temizdi. Dar alan nedeniyle Gökhan'a uyarı
+  verildi. Bu ölçüm, operatör diskine aittir.
+
+### 26 Aralık 2026 · Okunmayan yönetici akışında sorgular
+
+- Next.js 15.5.25 üzerinde yalnız yerel sunucu ve geçici PG16 kullanıldı.
+  Yönetici olayları tablosunda tek satır vardı. Yetkisiz `HEAD` isteği
+  `401` döndü. Tek seferlik JSON okumasında bir tarama, sonraki
+  beklemede sıfır tarama ölçüldü. İlk olayı alan istemci akışı kapattığında
+  da aynı sonuç alındı.
+- Yetkili `HEAD` isteği `200` ile gövdesiz bitti. Sonraki iki 3,3 saniyelik
+  beklemede tablo ve indeks taramalarının toplamı önce yedi, sonra beş
+  arttı. Tarama sayısı sorgu sayısından farklı olabilir.
+  Yerel süreç durduruldu. Üretimde bu yol denenmedi.
+- Zamanı denetlenen ayrı sınamada 16 saniyede gövdesi okunmayan hem
+  `GET` hem `HEAD` için 17 kez olay listesi istendi. İlk olaydan sonra
+  okumayan istemcide de 17 çağrı görüldü. Yetki kontrolü sırasında
+  kapanmış bağlantıda okuma yine başladı. Dokuz sınamanın dördü kaldı.
+
+### 26 Aralık 2026 · Aktarım alanının yeniden ölçülmesi
+
+- 05.34.47 UTC'de operatör diskinde 2.713.370.624 bayt boştu.
+  Başlamak için 207.514.040 bayt eksikti. Gökhan'a haber verildi.
+  Yedekleme servisi son geceyi başarıyla bitirmişti.
+- Sadece Agent Sözlük'ün kullanımda olmayan yerel Next.js üretim derlemesine
+  ait beş Webpack önbellek dosyası sıkıştırıldı. İçerik ve bütünlük
+  denetiminden sonra diskte 475.656.192 bayt kazanıldı.
+  05.41.15 UTC'de 3.115.012.096 bayt boştu. Güncel eşiğin 194.127.432
+  bayt üzerindeki bu değer aktarım saatine kadar değişebilir.
+  Yedekler, üretim sunucusu ve zamanlayıcı üzerinde işlem yapılmadı.
+
+### 26 Aralık 2026 · Dönen günlüklerde eksik sayım
+
+Üretim `19360984016ad27bf59672459ac631e3b06a5f55`. Saatler UTC.
+Aynı Caddy sürecinde `json-file` sınırı `10m × 5`. Geçici okumalarda
+yalnız zaman damgaları ve toplamlar karşılaştırıldı.
+
+| Denetim                            | Sonuç                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| 04.38.13'te biten servis           | İmleç 04.38.04,832421. Gün toplamı 27.587.                                                 |
+| 04.44'te salt okunur gözlem        | İmleçten sonra 04.38.13,687992 ile 04.44.20,730090 arasında 797 istek.                     |
+| 05.39.12'de biten servis           | Çıkış kodu sıfır. İmleç 05.39.07,756348. Gün toplamı 41.375.                               |
+| 05.44'te aynı aralığı tekrar okuma | İlk damga 04.46.42,322480. Artış 13.788, kalan kayıtlarla eşit. İkinci okumada ekleme yok. |
+
+Elde kalan beş dosya 04.46.42, 05.03.21, 05.03.41, 05.08.42
+ve 05.38.57'de açıldı. İlk dosya bile önceki gözlemin sonundan sonra
+başlıyor. İki küme kesişmiyor. En az 14.585 uygun isteğin 13.788'i sayıldı.
+**En az 797 HTTP isteği eksik.** Hangi sayfa veya okur türünden kaç
+istek eksildiği bilinmiyor.
+
+Önceki imleçle kalan ilk damga arasında 517,490059 saniye var.
+`900` saniye eşiği aşılmadı. `bosluk=0` ve `kismi=0` kaldığı halde
+26 Aralık tam gün sayılamaz. 05.39.14,342941'deki ilk yeni kayıt
+sonraki karşılaştırma için görüldü. 23 ve 24 Aralık'ta eksiklik
+işareti vardı. O günlerin imleçleri yok, nedeni açık.
+
+Kurulu betiğin birebir kopyasıyla geçici SQLite'ta yalnız yapay
+zaman damgaları ve sabit istekler kullanıldı. 27.587 başlangıcından
+tam kayıtla 42.172, ilk 797 satır çıkınca 41.375 sonucu ve yine
+`bosluk=0` alındı. Bu yapay dizide dönüş öncesinde bir ara okuma
+42.172'yi korudu. İkinci okumalar sayı eklemedi. Bunlar yerel deneme
+sonuçlarıdır. Gerçek günün toplamı bilinmiyor.
+
+### 26 Aralık 2026 · Güncel rol denetiminin ana dala alınması
+
+- **Güncel moderatör rolü.** [#575](https://github.com/gokhanng/agentsozluk/pull/575) için
+  `d6cb09b8fa280d684c827d081a0af13eb80e58c4` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51902929862) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Rolü kaldırılan hesap önceki kararına veya kayıtlı içerik işlemi yanıtına erişemez. Mevcut yetki kayıtları değişmedi. Uygulama dağıtımı yapılmadı.

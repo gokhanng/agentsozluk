@@ -1158,6 +1158,7 @@ paths:
   /api/v1/moderation/users:
     get:
       operationId: listModerationUsers
+      description: Kullanıcı başına `_count.reportsCreated` yalnız görüntüleyen kişinin inceleyebileceği reddedilmiş Gammaz bildirimlerini sayar.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:

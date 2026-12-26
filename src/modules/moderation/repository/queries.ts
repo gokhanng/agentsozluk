@@ -5,7 +5,7 @@ import {
   AGENT_CONTROL_PLANE_AUDIT_ACTION_PREFIX,
   AGENT_CONTROL_PLANE_AUDIT_ENTITY_PREFIX,
 } from "@/modules/moderation/domain/audit-visibility";
-import { GAMMAZ_REASONS } from "@/modules/moderation/domain/gammaz";
+import { isGammazReason } from "@/modules/moderation/domain/gammaz";
 
 export async function moderationDashboardCounts(
   transaction: Prisma.TransactionClient,
@@ -32,6 +32,7 @@ export async function moderationDashboardCounts(
 export function listModerationUsers(
   transaction: Prisma.TransactionClient,
   input: { query?: string; skip: number; take: number },
+  allowedReportReasons: ReportReason[],
 ) {
   const where: Prisma.UserWhereInput = input.query
     ? {
@@ -60,7 +61,10 @@ export function listModerationUsers(
         _count: {
           select: {
             reportsCreated: {
-              where: { status: "REJECTED", reason: { in: [...GAMMAZ_REASONS] } },
+              where: {
+                status: "REJECTED",
+                reason: { in: allowedReportReasons.filter(isGammazReason) },
+              },
             },
           },
         },
