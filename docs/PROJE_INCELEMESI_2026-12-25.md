@@ -124,6 +124,10 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   [Denetim sorgusu](../src/modules/moderation/repository/queries.ts)
   bildirimde geçerli yetkileri hem karar hem bağlı içerik işlemi için
   liste ve toplamda arıyor.
+  [Rol değişikliği denemesinde](STATUS.md#26-aralık-2026--moderatörlüğün-kaldırılması-ve-kayıtlı-yanıt)
+  kalan inceleme yetkisi, görevi kaldırılan birine yeni karar ve eski
+  yanıta erişim sağlıyordu. İlk aşamada yetki yalnız yöneticinin kendi
+  hesabına verilebiliyor. Eski kayıt olasılığı yapay hesaplarla sınandı.
 - **Arama görünürlüğü.** G4'ün [iki yazı veya 40 sözcük](../src/modules/indexing/repository/indexing.ts#L128)
   sınırı indekslenebilirlik kararıdır. Fayda oyu değildir. C1 ölçüm penceresinde canonical,
   JSON-LD, başlık ve `noindex` değişmedi. Etki için dört tam hafta gerekli.

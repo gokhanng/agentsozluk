@@ -9677,3 +9677,80 @@ hâlâ karışabiliyordu.
   operatör diskinde 5.538.594.816 bayt boştu. Güncel varsayılan
   eşik 2.920.884.664 bayt, fark 2.617.710.152 bayt. Bu bir anlık ölçüm.
   Gate 12 tam geri yükleme alanı ayrıca gerekiyor.
+
+### 26 Aralık 2026 · Moderatörlüğün kaldırılması ve kayıtlı yanıt
+
+- **Yerel PG16.15.** Opus 5.5'in [#572](https://github.com/gokhanng/agentsozluk/pull/572)
+  incelemesindeki bulguyu format ve hukuk yetkileriyle ayrı ayrı
+  sınadık. Uygulama yalnız etkin yöneticinin kendisine özel yetki
+  vermesine izin veriyor. Aynı işlem yolları yöneticinin rolünü
+  değiştirmeye izin vermiyor. Testin başlangıcında yapay moderatöre
+  inceleme yetkisini doğrudan ekledik. Canlı hesap incelemedik.
+- **Önce.** [Rolü geri alınan](../tests/integration/moderation-idempotency-preflight.test.ts)
+  hesap hem kayıtlı karar ve gizleme yanıtlarını alabildi hem de yeni
+  karar verebildi ve yeni içerik gizleyebildi. İki hatta da HTTP
+  `200` döndü. Rol değişimini bekleyen üç işlem de tamamlandı.
+- **Sonra.** Etkin inceleme yetkisi dursa bile aynı oturumda ve aynı
+  anahtarla yanıt alınamadı. Yeni istekler ile doğrudan hizmet çağrıları
+  da `403 FORBIDDEN` verdi. İki durumda da kayıtlı yanıt, işlem ve
+  karar sayıları sabit kaldı. Yeni gizleme hedefi etkin kaldı.
+  [Kilit sırası](../tests/integration/topics-entries-interactions.test.ts)
+  için değişimin kullanıcı satırını, diğer işlemin paylaşımlı
+  durum kilidini beklediğini PostgreSQL'de gözledik. Karar, içerik
+  işlemi ve ön denetim rol kaldırıldıktan sonra reddedildi.
+- **Sınır.** Rol değişimi özel yetkiyi kendiliğinden geri almaz.
+  Yönetici o yetkiyi ayrıca geri almadıysa rol yeniden verildiğinde
+  yetki kullanılabilir. Bildirim yapma ve çöp itirazı yetkileri
+  değişmedi. Uygulama içindeki toplu acil müdahale ayrı yönetici
+  denetiminden geçmeye devam ediyor.
+- **Tarayıcı ve API.** Aynı düzeltmeyi, oturum yanıtlarının saklanmasını
+  engelleyen ortak kuralla birlikte yerel Next.js derlemesinde sınadık.
+  Hukuk yetkisi bulunan yapay hesabın rolünü `MODERATOR`
+  yerine `USER` yaptık. Değişiklikten önce aynı anahtarla tekrarlanan
+  karar ve bağlı gizleme için 200 ve `Idempotent-Replay` geldi.
+  Değişiklikten sonra aynı oturumda ve anahtarlarla ikisi de 403 verdi.
+  Önceki yanıt dönmedi. Kullanıcı listesi ve denetim günlüğü de 403
+  verdi. Dört karar ve üç ret korundu.
+- **Gizlenen yazı.** Opus 5.5'in #573'te belirttiği eksik örneği
+  [denetim listesinde](../tests/integration/topics-entries-interactions.test.ts)
+  doğrudan sınadık. #572'de yalnız format yetkili yönetici, hukuk kararıyla
+  gizlenen bir yazının denetim satırını ve toplamı gördü. #573'ü içeren
+  yerel adayda aynı sorgu boş ve toplam sıfır. Hukuk yetkisi verilince
+  yönetici aynı satırı gördü. Rolü kaldırılan moderatörün eski bağlamı
+  `403 FORBIDDEN` verdi.
+
+### 26 Aralık 2026 · Denetim günlüğü için ana dal denetimi
+
+- `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51878496228)
+  01.49.02 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Geçersiz API yollarının yanıtı
+
+- Carbon, [#574](https://github.com/gokhanng/agentsozluk/pull/574) için
+  `a15a75420dfa3513c6ac7d5fb04189af4d5df263` sürümünde 53 işleyicinin
+  yol parametresini ortak hata yanıtı üretilmeden önce okuduğunu belirtti.
+  Sözdizimi ağacı taraması 51 rota dosyasında 53 işleyici buldu. Beşi
+  doğrudan `runApi`, 48'i yedi yardımcı üzerinden çağrı yapıyordu.
+- **Yerel ölçüm.** Next.js 15.5.25, yapay PostgreSQL 16.15 ve
+  yalnız yerel ağ arayüzünde dinleyen bir deneme derlemesi kullandık.
+  UUID isteyen 75 işlemde her yol alanını tek başına geçersiz kıldık.
+  Dört işlemde ikinci alan da vardı. Oturumsuz 79 isteğin 57'si
+  `500` verdi. Bu 57 yanıtta JSON, istek kimliği ve saklama yasağı
+  yoktu. 18 istek `401 AUTH_REQUIRED`, dördü `422 VALIDATION_ERROR`
+  verdi. Hiçbiri çerez yazmadı.
+- [API sözleşmesi](API.md) bozuk UUID için veri tabanından önce
+  `422` gerektiriyor. Geçerli kimlikle denenen aynı üç örnek
+  oturumsuzken `401` verdi. Ölçüm üretimde yapılmadı.
+
+### 26 Aralık 2026 · Oturum yanıtlarının ana dala alınması
+
+- **Oturum yanıtları.** [#574](https://github.com/gokhanng/agentsozluk/pull/574) için
+  `a15a75420dfa3513c6ac7d5fb04189af4d5df263` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51883101999) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `5f7ec4518b6bbf86ce370108ebde11783c8d7000` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Hatalar ve çerez yazan yanıtlar için saklama yasağı uygulandı. Arama önerileri çerez yenilemediğinde kısa süre korunur. Uygulama dağıtımı yapılmadı.

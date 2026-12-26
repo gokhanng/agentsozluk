@@ -125,7 +125,7 @@ async function requireContentActionPermission(
     actionType: string;
   },
 ): Promise<{ reportId?: string; decisionId?: string }> {
-  const principal = await findModerationActor(transaction, actor.actorId);
+  const principal = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
   const target = await findReportTarget(transaction, input.targetType, input.targetId);
   if (
     target &&

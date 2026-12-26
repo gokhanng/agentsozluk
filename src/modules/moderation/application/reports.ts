@@ -229,6 +229,10 @@ export async function decideReport(
   return inTransaction(client, async (transaction) => {
     const outcome: GammazDecisionOutcome =
       requestedOutcome === "RESOLVED" ? "ACCEPTED" : requestedOutcome;
+    const principal = requireModerator(
+      await findModerationActor(transaction, actor.actorId),
+      actor,
+    );
     await lockReportForDecision(transaction, reportId);
     const report = await findReportDetail(transaction, reportId);
     if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");
@@ -241,11 +245,7 @@ export async function decideReport(
         "Tarihsel bildirim yalnız okunabilir; anayasal Gammaz kararı verilemez.",
       );
     const reviewTrack = reviewTrackForGammazReason(report.reason);
-    requireModerationCapability(
-      await findModerationActor(transaction, actor.actorId),
-      actor,
-      capabilityForReviewTrack(reviewTrack),
-    );
+    requireModerationCapability(principal, actor, capabilityForReviewTrack(reviewTrack));
     const target = await findReportTarget(transaction, report.targetType, report.targetId);
     if (
       !target ||

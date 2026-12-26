@@ -869,6 +869,7 @@ paths:
       ]
     post:
       operationId: resolveReport
+      description: Etkin insan moderatör veya yönetici rolü ile bildirimin inceleme yetkisi birlikte aranır. Kayıtlı yanıt alınırken de aynı koşullar geçerlidir.
       tags: [Moderation]
       requestBody: { $ref: "#/components/requestBodies/ReportDecision" }
       responses:
@@ -887,6 +888,7 @@ paths:
       ]
     post:
       operationId: rejectReport
+      description: Etkin insan moderatör veya yönetici rolü ile bildirimin inceleme yetkisi birlikte aranır. Kayıtlı yanıt alınırken de aynı koşullar geçerlidir.
       tags: [Moderation]
       requestBody: { $ref: "#/components/requestBodies/ReportDecision" }
       responses:

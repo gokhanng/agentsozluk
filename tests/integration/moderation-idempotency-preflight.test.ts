@@ -2,10 +2,14 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as approveWriter } from "@/app/api/v1/admin/users/[userId]/approve-writer/route";
+import { POST as resolveReport } from "@/app/api/v1/moderation/reports/[reportId]/resolve/route";
 import { POST as hideTopic } from "@/app/api/v1/moderation/topics/[topicId]/hide/route";
 import { POST as suspendUser } from "@/app/api/v1/moderation/users/[userId]/suspend/route";
 import { CSRF_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/config/app";
 import { sha256 } from "@/lib/security/crypto";
+import type { ActorContext } from "@/modules/auth/domain/actor";
+import { setModeratorRole, setTopicVisibility } from "@/modules/moderation/application/actions";
+import { decideReport } from "@/modules/moderation/application/reports";
 import { RATE_LIMIT_RULES } from "@/modules/rate-limit/domain/rules";
 import {
   closeIntegrationDatabase,
@@ -15,7 +19,7 @@ import {
 
 const passwordHash = "moderation-idempotency-test-password-hash";
 
-async function createUser(username: string, role: "USER" | "MODERATOR" = "USER") {
+async function createUser(username: string, role: "USER" | "MODERATOR" | "ADMIN" = "USER") {
   return integrationDatabase.user.create({
     data: {
       kind: "HUMAN",
@@ -61,13 +65,14 @@ function applicationOrigin(): string {
   return new URL(process.env.APP_URL ?? "http://localhost:3000").origin;
 }
 
-function hideRequest(
-  topicId: string,
+function moderationRequest(
+  path: string,
   session: { token: string; csrfToken: string },
   idempotencyKey: string,
+  body: object,
 ): NextRequest {
   const origin = applicationOrigin();
-  return new NextRequest(`${origin}/api/v1/moderation/topics/${topicId}/hide`, {
+  return new NextRequest(`${origin}/api/v1/moderation/${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -79,7 +84,7 @@ function hideRequest(
       "X-CSRF-Token": session.csrfToken,
       "Idempotency-Key": idempotencyKey,
     },
-    body: JSON.stringify({ reason: "Idempotency preflight doğrulaması için yeterli açıklama." }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -88,9 +93,14 @@ async function callHide(
   session: { token: string; csrfToken: string },
   idempotencyKey: string,
 ) {
-  return hideTopic(hideRequest(topicId, session, idempotencyKey), {
-    params: Promise.resolve({ topicId }),
-  });
+  return hideTopic(
+    moderationRequest(`topics/${topicId}/hide`, session, idempotencyKey, {
+      reason: "Idempotency preflight doğrulaması için yeterli açıklama.",
+    }),
+    {
+      params: Promise.resolve({ topicId }),
+    },
+  );
 }
 
 function suspendRequest(
@@ -288,6 +298,133 @@ describe("moderation idempotency preflight", () => {
     expect(await integrationDatabase.moderationAction.count()).toBe(1);
     expect(await integrationDatabase.rateLimitBucket.findFirst()).toMatchObject({ count: 2 });
   });
+
+  it.each(["FORMAT_MODERATOR", "LEGAL_REVIEWER"] as const)(
+    "rolü geri alınan kişinin %s kaydı yeni işleme veya kayıtlı yanıta yetmez",
+    async (capability) => {
+      const db = integrationDatabase;
+      const admin = await createUser("role_admin", "ADMIN");
+      const reviewer = await createUser("role_reviewer", "MODERATOR");
+      const owner = await createUser("role_owner");
+      const reporter = await createUser("role_reporter");
+      const actor: ActorContext = {
+        actorId: reviewer.id,
+        actorKind: "HUMAN",
+        actorRole: "MODERATOR",
+        origin: "API",
+        requestId: randomUUID(),
+      };
+      await db.userModerationCapability.create({
+        data: { userId: reviewer.id, grantedById: reviewer.id, capability },
+      });
+      async function fixture(suffix: string) {
+        const title = `inceleme ${suffix}`;
+        const topic = await db.topic.create({
+          data: {
+            title,
+            normalizedTitle: title,
+            slug: `inceleme-${suffix}`,
+            createdById: owner.id,
+          },
+        });
+        const report = await db.report.create({
+          data: {
+            reporterId: reporter.id,
+            targetType: "TOPIC",
+            targetId: topic.id,
+            ...(capability === "LEGAL_REVIEWER"
+              ? {
+                  reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK" as const,
+                  evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+                }
+              : {
+                  reason: "TOPIC_CANONICALIZATION_REQUEST" as const,
+                  evidence: { suggestedTitle: "Önerilen başlık" },
+                }),
+          },
+        });
+        return { topicId: topic.id, reportId: report.id };
+      }
+      const session = await createPersistedSession(reviewer.id);
+      const reason = "Örnek bildirimin inceleme sonucu.";
+      const decision = { resolutionNote: reason };
+      const first = await fixture("ilk");
+      const next = await fixture("sonra");
+      const direct = await fixture("servis");
+      const command = await fixture("gizleme");
+      if (capability === "LEGAL_REVIEWER")
+        await decideReport(db, actor, command.reportId, "ACCEPTED", decision);
+      const decide = (reportId: string, key: string) =>
+        resolveReport(moderationRequest(`reports/${reportId}/resolve`, session, key, decision), {
+          params: Promise.resolve({ reportId }),
+        });
+      const actionFor = (reportId: string) =>
+        capability === "LEGAL_REVIEWER" ? { reason, sourceReportId: reportId } : { reason };
+      const action = actionFor(first.reportId);
+      const hide = (key: string) =>
+        hideTopic(moderationRequest(`topics/${first.topicId}/hide`, session, key, action), {
+          params: Promise.resolve({ topicId: first.topicId }),
+        });
+      const resolveKey = randomUUID();
+      const hideKey = randomUUID();
+      expect((await decide(first.reportId, resolveKey)).status).toBe(200);
+      expect((await hide(hideKey)).status).toBe(200);
+      expect((await decide(first.reportId, resolveKey)).headers.get("Idempotent-Replay")).toBe(
+        "true",
+      );
+      expect((await hide(hideKey)).headers.get("Idempotent-Replay")).toBe("true");
+      await setModeratorRole(
+        db,
+        { ...actor, actorId: admin.id, actorRole: "ADMIN" },
+        reviewer.id,
+        false,
+        { reason },
+      );
+      expect(
+        await db.userModerationCapability.count({
+          where: { userId: reviewer.id, revokedAt: null },
+        }),
+      ).toBe(1);
+      const before = await db.moderationAction.count();
+      const decisions = await db.gammazDecision.count();
+      const hideNew = () =>
+        hideTopic(
+          moderationRequest(
+            `topics/${command.topicId}/hide`,
+            session,
+            randomUUID(),
+            actionFor(command.reportId),
+          ),
+          { params: Promise.resolve({ topicId: command.topicId }) },
+        );
+      for (const response of [
+        await decide(first.reportId, resolveKey),
+        await hide(hideKey),
+        await decide(next.reportId, randomUUID()),
+        await hideNew(),
+      ]) {
+        expect.soft(response.status).toBe(403);
+        expect.soft(response.headers.get("Idempotent-Replay")).toBeNull();
+        const reply = (await response.json()) as { error?: { code: string } };
+        expect.soft(reply.error?.code).toBe("FORBIDDEN");
+      }
+      // Servis doğrudan da çağrılabilir. Eski ActorContext rolü kararı etkilememeli.
+      await expect
+        .soft(decideReport(db, actor, direct.reportId, "ACCEPTED", decision))
+        .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+      await expect
+        .soft(setTopicVisibility(db, actor, first.topicId, true, action))
+        .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+      expect.soft(await db.idempotencyRecord.count()).toBe(2);
+      expect.soft(await db.moderationAction.count()).toBe(before);
+      expect.soft(await db.gammazDecision.count()).toBe(decisions);
+      expect
+        .soft(
+          await db.topic.findUnique({ where: { id: command.topicId }, select: { status: true } }),
+        )
+        .toEqual({ status: "ACTIVE" });
+    },
+  );
 
   it("rejects a stored user-action replay after the target is reactivated and promoted", async () => {
     const moderator = await createUser("replay_target_moderator", "MODERATOR");

@@ -70,6 +70,12 @@ export function authorizeModerationCommand(
           )
         : Promise.resolve(null),
     ]);
+    // Kayıtlı karar ve içerik yanıtı da güncel moderatör rolünü gerektirir.
+    const moderator = requireModerator(
+      principal,
+      actor,
+      options.adminOnly === undefined ? {} : { adminOnly: options.adminOnly },
+    );
     if (options.contentAction) {
       if (!contentTarget) throw new AppError("REPORT_NOT_FOUND", 404, "İçerik bulunamadı.");
       if (!options.contentAction.sourceReportId) {
@@ -151,11 +157,6 @@ export function authorizeModerationCommand(
         );
       return;
     }
-    const moderator = requireModerator(
-      principal,
-      actor,
-      options.adminOnly === undefined ? {} : { adminOnly: options.adminOnly },
-    );
     if (!options.targetUserId) return;
     if (!target) throw new AppError("USER_NOT_FOUND", 404, "Kullanıcı bulunamadı.");
     if (options.allowSelfAdminTarget) {

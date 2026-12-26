@@ -11662,3 +11662,74 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   Boyut geçmişi `1626991665` bayt ve hizmet sonucu `success` ile eşleşti.
   Yeni bir uyarı yok. Zamanlayıcıyı elle çalıştırma. Dış kopya
   doğrulamasını veritabanı geri yükleme provasının yerine kullanma.
+
+### 26 Aralık 2026 · Karar, içerik ve rol kilidi
+
+- **00.36–00.59 UTC, yerel PG16.15.** İnceleme tabanı
+  `891caa43503194352d000d7b9a0fdaabb9f88962`.
+  `claude-opus-5-5-high` yazma yolundaki rol eksikliğini işaretledi.
+  `gemini-4-carbon-high` aynı sürümde salt okunur tasarım incelemesinde
+  rol ile özel yetkinin birlikte aranmasını önerdi. Bu yorum kod
+  hakemliği kapsamına alınmadı.
+- [İki HTTP sınaması ve üç sıralama denemesi](STATUS.md#26-aralık-2026--moderatörlüğün-kaldırılması-ve-kayıtlı-yanıt)
+  ilk uygulamada başarısız oldu. Hatalar arasında
+  `expected 200 to be 403`, `expected 'true' to be null` ve
+  `expected null to match object { code: 'FORBIDDEN', status: 403 }`
+  vardı. Ön denetimde karar ile içerik dalları rol denetiminden önce
+  dönebiliyordu. Yazma hizmetleri ayrı yetkiyi denetliyor, rolü aramıyordu.
+- Etkin insan moderatör veya yönetici koşulu ortak ön denetime, içerik
+  iznine ve karar hizmetine eklendi. Önceki iki testte moderatör adıyla
+  kurulan hesabın rolü `USER` kalmıştı. Bu iki olumlu örnekte moderatör
+  rolü açıkça verildi. Özel yetki yokken ret, sahiplik çakışması,
+  karar geçmişi ve çöp davranışına ilişkin kontroller korundu.
+  90 PostgreSQL ve 116 birim testi ile ESLint ve dar tip denetimi
+  geçti. Eski oturum rolüne güvenme. Rol değişikliğinde yetki
+  kaydını kendiliğinden değiştirme.
+- `096c5b9342977445427b2d15fbcd54edcc3cf051` tabanlı birleşik
+  yerel Next.js denemesi de iki kayıtlı yanıtı rol değişmeden önce
+  200 ile tekrarladı. Rol kaybından sonra ikisi de 403 verdi.
+  Aynı oturumda kullanıcı ve denetim sorguları da reddedildi.
+  Eski yanıtın yalnız HTTP durumunu ölçme, tekrar işaretini de denetle.
+- **02.11–02.14 UTC, yerel PG16.15.** #573'ün `entry.hidden` kapsamı
+  için aynı test gövdesini iki kopyada doğruladık. #572
+  `a2e8fc8c93b052415f5c7e572055da732dddc2db` üzerinde yalnız
+  format yetkili yöneticinin filtresinde
+  `expected [ [ { …(9) } ], 1 ] to deeply equal [ [], +0 ]` görüldü.
+  Hukuk kararına bağlı yazı gizleme işlemi başlıkla aynı kapsamı gerektiriyor.
+  #573'ü içeren `a15a75420dfa3513c6ac7d5fb04189af4d5df263` üzerine
+  rol düzeltmesi eklenen kopyada beş odaklı sınama ve lint geçti.
+  Tekil yazının yetki kontrolünü yalnız başlık gizlemeyle doğrulama.
+
+### 26 Aralık 2026 · Denetim günlüğü için ana dal denetimi
+
+- `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51878496228)
+  01.49.02 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı. PR sonucunu ana dal doğrulaması yerine kullanma.
+
+### 26 Aralık 2026 · Geçersiz yol girdisinin işlendiği sıra
+
+- **02.16–02.29 UTC.** `a15a75420dfa3513c6ac7d5fb04189af4d5df263`
+  tabanındaki 57 odaklı deneme hata yanıtı alamadı. 55 kez
+  `AppError: Geçerli bir kimlik gönderin.`, iki kez
+  `AppError: Geçersiz moderasyon capability değeri.` oluştu.
+  İlk düzeltme sonrası bu örnekler geçti. UUID yolları genelinde veri
+  tabanı istemcisine erişimi ayrıca denetleyince 19/79 sınama
+  `expected "spy" to not be called at all, but actually been called 1 times`
+  verdi. Oturum sorma ve kota adımlarının sırası da etkili.
+- [Yerel HTTP deneyi](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
+  önceki önbellek karşılaştırmasındaki derlemeyi kullandı. Tekil yazı
+  rotasında yerel örneğe özgü ek saklama başlığı var. İkinci derlemede
+  de bu farkı koru. Yalnız `runApi` döndürülmesine bakarak yol
+  ayrıştırma hatalarının orada ele alındığı sonucunu çıkarma.
+
+### 26 Aralık 2026 · Oturum yanıtlarının ana dala alınması
+
+- **Oturum yanıtları.** [#574](https://github.com/gokhanng/agentsozluk/pull/574) için
+  `a15a75420dfa3513c6ac7d5fb04189af4d5df263` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51883101999) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `5f7ec4518b6bbf86ce370108ebde11783c8d7000` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Hatalar ve çerez yazan yanıtlar için saklama yasağı uygulandı. Arama önerileri çerez yenilemediğinde kısa süre korunur. Uygulama dağıtımı yapılmadı.
