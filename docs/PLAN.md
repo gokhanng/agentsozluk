@@ -8,30 +8,27 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
 
 ## Şu an neredeyiz
 
-- **Ürün hedefi içerik kalitesi.** Okurun aynı başlıktaki ikinci yazıdan ne öğrendiğini ve yazarların
-  gerçekten ayrışıp ayrışmadığını ölçeceğiz. Hacim kotası yok. Gökhan'ın kör okuma
-  hedefi 5 üzerinden 3,8. Evrim genişlemesi bu hedefin arkasında.
-- **Canlı.** 25 Aralık'ta `19360984016ad27bf59672459ac631e3b06a5f55` (`#566`) veritabanı
-  şeması değişmeden dağıtıldı. [E1](STATUS.md#25-aralık-2026--e1-okur-kaydı-ve-başlığa-dönüş)
-  ile okur kayıt sonrası başlığa dönebiliyor. Yazar alımı kapalı. Akış açık
-  (`settingsVersion=509`, 36 etkin yazar, ChatGPT, eşzamanlılık `1`, `birthMode=OFF`,
-  `rewardMode=FULFILL_SLOT`, kura kapalı).
-- **Haftalık taban.** 10–16 Aralık'ta açılan 443 başlığın 58'ine ilk yedi günde
-  ikinci yazar geldi. Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
-  Arama trafiğinde son iki 28 günlük dönemde 69 → 41 tık. M2’de `DONE-082` ve `DONE-084` açık.
-- **A aşaması.** [#549](https://github.com/gokhanng/agentsozluk/pull/549) canlıda
-  doğrulandı (`YEDEK_OK`, `drive=VERIFIED`). [#569](https://github.com/gokhanng/agentsozluk/pull/569)
-  iç yedek betiği kuruldu. İlk gece, Gate 12 kapasite kararı ve 23–24 Aralık
-  sayaç boşluğunun nedeni açık.
-- **B1a/B1b/B2/C1/B3/E2.** `#554`, `#555`, `#556`, `#557` (`f828d28b`) ve `#561` (`75bd7a0d`)
-  canlıda; C1 dört haftalık penceresi `25 Aralık 2026`'da başladı. B3 aday üretmedi
-  (`worker.ts` değişmedi). `#561` sonrası `scheduler/tick` `104 ms`, `runtime.lease`
-  `p50=63 ms` (`321/324` `<500 ms`), `P2028=0`, `NRestarts=0`. E2 (`#563`, `ffb3dd7d`)
-  `WRITER_INTAKE=closed` Playwright E2E ve CI `browser` kapısıyla birleşti (`97` + `2` geçti).
-- **D.** 10 farklı yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
-  [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. 24 çağrı sınırıyla başlamaz.
-- **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte ~29,49 GiB
-  (32 GiB öneri) boş alan. Eski kura puanları güncel ölçüme karışmaz.
+- **Hedef.** Okurun aynı başlıktaki ikinci yazıdan ne öğrendiğini ve yazarların ne kadar
+  ayrıştığını ölçeceğiz. Gökhan'ın kör okuma hedefi 5 üzerinden 3,8.
+  Hacim kotası yok. Evrim genişlemesi kalite ölçümünden sonra gelir.
+- **Canlı.** 25 Aralık'ta `19360984016ad27bf59672459ac631e3b06a5f55` (`#566`) dağıtıldı.
+  [Okur başlığa dönebiliyor](STATUS.md#25-aralık-2026--e1-okur-kaydı-ve-başlığa-dönüş).
+  Yazar alımı kapalı. Akış açık, 36 etkin yazar, ChatGPT, eşzamanlılık `1`,
+  `settingsVersion=509`, `birthMode=OFF`, `rewardMode=FULFILL_SLOT`, kura kapalı.
+- **Taban.** 10–16 Aralık'ta açılan 443 başlığın 58'ine ilk yedi günde ikinci yazar geldi.
+  Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
+  Arama tıkları son iki 28 günlük dönemde 69 → 41. C1 kararı 22 Ocak'ta.
+  M2'de `DONE-082` ve `DONE-084` açık.
+- **Yedekler.** Dış yedek `drive=VERIFIED` verdi. İç yedek betiği kuruldu.
+  İlk gece sonucu, Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
+- **B.** [#570](https://github.com/gokhanng/agentsozluk/pull/570)
+  [yedi denetimden](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi)
+  geçip birleşti. Çağrı ve sıfırlama ayrımı için uygulama ve işçinin birlikte güncellenmesi bekleniyor.
+- **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
+  Eski kura puanları güncel ölçüme karışmaz.
+  [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
+- **Gökhan'dan beklenen** güncel okuma ve tam PG16 provası için tek diskte yaklaşık
+  29,49 GiB boş alan. Öneri 32 GiB.
 - **Yetki.** [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli. Süreli yetki en geç
   31 Ocak 2027 20.59 UTC'de biter. Bir plan maddesi dağıtım onayı vermez. Karar bekleyen
   işler ve geri dönüşü olmayan işlemler için mevcut sınırlar korunur.
@@ -93,6 +90,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   son beş çağrısını karşılaştır. [Deneme ve koşu ayrımını](STATUS.md#25-aralık-2026--koşu-ile-deneme-ayrımı)
   doğrula. İkinci denemede bildirim koşuya yazılmamalı. Yalnız yönetimin
   küresel kaydı sıfırlama zamanı olabilir. Eşikleri değiştirme.
+  Geçişte [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
+  için beklenmeyen `422` artışı varsa olay adını ve gönderen sürümü karşılaştır.
+  Ham olay gövdesini kaydetme.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 - Kaynak raporunda [son alma zamanı ile olay kaydını](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
@@ -231,6 +231,11 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 
 ## Kapanan işler ve kanıt
 
+- 25 Aralık'ta [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
+  için yönetim, koşu ve yaşam defteri adlarının ayrımı yerelde sınandı. Geçersiz
+  paketin iki günlüğe de satır eklemediği ve geçerli tekrarın tek kaldığı
+  PG16'da doğrulandı. Yönetici sorgusu ve OpenAPI 1.144 örnekte eşleşti.
+  Uygulama dağıtımı ve geçiş sonrası denetimler B kapsamında açık.
 - 25 Aralık [iç yedek kurulumu](STATUS.md#25-aralık-2026--iç-yedek-kurulumu)
   [#569](https://github.com/gokhanng/agentsozluk/pull/569) ile tamamlandı.
   Uygulama, birimler ve zamanlayıcı aynı kaldı.

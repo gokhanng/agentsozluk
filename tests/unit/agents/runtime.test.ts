@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  agentLifeEventTypes,
+  agentLifeQuerySchema,
+} from "@/modules/agents/validation/life-schemas";
 import { assertRuntimeCredential, parseRuntimeBearer } from "@/modules/agents/domain/runtime-auth";
 import { relationshipProvenanceIsVisible } from "@/modules/agents/domain/provenance";
 import {
@@ -98,6 +102,100 @@ describe("agent runtime authentication and payload boundaries", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+
+  it.each([
+    ["breaker.reset", false],
+    [" BrEaKer.ReSeT ", false],
+    ["runtime.global.paused", false],
+    ["runtime.global.changed", false],
+    ["runtime.circuit_breaker.snapshot", false],
+    [" RUNTIME.CIRCUIT_BREAKER.half_open_probe ", false],
+    ["runtime.production.rollout_attempt.started", false],
+    ["agent.heartbeat", false],
+    [" AGENT.HEARTBEAT ", false],
+    ["run.started", false],
+    ["run.failed", false],
+    ["run.completed", false],
+    ["run.expired_finalized", false],
+    ["run.bulk_pending_cancelled", false],
+    [" Run.Bulk_Stop_Requested ", false],
+    ["run.leased", false],
+    ["run.queued", false],
+    ["run.bulk_queued", false],
+    ["run.step.changed", true],
+    ["agent.heartbeat_observed", true],
+    ["runtime.reading.completed", true],
+    ["phase.changed", true],
+    ["runtime.globalization.completed", true],
+    ["breakerless.worker", true],
+    ["runtime.circuit_breakerish.worker", true],
+    ["CONTENT_MODERATED", false],
+    ["CONTENT_RESTORED", false],
+    ["DICTIONARY_LINK_TRAVERSED", false],
+    ["agent.capacity.measured", false],
+    ["agent.credential.rotated", false],
+    ["agent.status.changed", false],
+    ["content.bulk-hidden", false],
+    ["content.bulk-restored", false],
+    ["persona.version.created", false],
+    ["runtime.concurrency.decision_changed", false],
+    ["runtime.fingerprint.observed", false],
+    ["runtime.queue.orphans_recovered", false],
+    ["scheduler.daily_planning.retired", false],
+    ["scheduler.stochastic_tick", false],
+    ["topic.agent-write-locked", false],
+    ["topic.agent-write-unlocked", false],
+    ["CONTENT_RESTORED_PREVIEW", true],
+    ["agent.status.worker", true],
+    ["dictionary_link_traversed_step", true],
+    ["topic.agent-write-locked.local", true],
+    ["scheduler.tick", true],
+    ["runtime.concurrency.changed", true],
+    ["runtime.fingerprint.observed.local", true],
+    ["content.bulk-reading", true],
+    ["runtime.queue.idle", true],
+    ["a".repeat(100), true],
+    [" " + "a".repeat(98) + " ", true],
+    [" " + "a".repeat(100) + " ", false],
+    ["a".repeat(101), false],
+    [" " + "\u{10400}".repeat(98) + " ", true],
+    [" " + "\u{10400}".repeat(99) + " ", false],
+    ["  ", false],
+  ] as const)("işçi olayının ad alanını ayırır (%s)", (eventType, allowed) => {
+    expect(
+      runtimeEventsSchema.safeParse({
+        workerId: "worker-01",
+        leaseToken,
+        events: [{ eventType, safeMessage: "İşçi evresi." }],
+      }).success,
+    ).toBe(allowed);
+  });
+
+  it.each([51, 100, 101])("olay yazma ve filtrelemede %i Unicode kod noktası sayar", (size) => {
+    const eventType = "\u{10400}".repeat(size);
+    const payload = {
+      workerId: "worker-01",
+      leaseToken,
+      events: [{ eventType, safeMessage: "İşçi evresi." }],
+    };
+    expect(runtimeEventsSchema.safeParse(payload).success).toBe(size <= 100);
+    expect(agentLifeQuerySchema.safeParse({ eventType }).success).toBe(size <= 100);
+  });
+
+  it("işçi olayının ad alanını ayırırken yaşam defterindeki bütün olayları korur", () => {
+    for (const name of agentLifeEventTypes) {
+      for (const eventType of [name, " " + name.toLowerCase() + " "]) {
+        expect(
+          runtimeEventsSchema.safeParse({
+            workerId: "worker-01",
+            leaseToken,
+            events: [{ eventType, safeMessage: "İşçi evresi." }],
+          }).success,
+          eventType,
+        ).toBe(false);
+      }
+    }
   });
 
   it("reserves context presentation and its feedback proof for the server", () => {

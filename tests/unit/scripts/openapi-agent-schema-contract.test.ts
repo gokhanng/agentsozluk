@@ -1,4 +1,10 @@
 import {
+  agentLifeEventTypes,
+  runtimeControlEventPrefixes,
+  runtimeControlEventTypes,
+  isServerRuntimeEventType,
+} from "@/modules/agents/domain/runtime-events";
+import {
   runtimeProviderExecutionSafeCodes,
   runtimeCodexPhases,
 } from "@/modules/agents/domain/provider-failure-telemetry";
@@ -151,6 +157,82 @@ describe("OpenAPI agent mutation schema contracts", () => {
 });
 
 describe("OpenAPI provider telemetry wire alignment", () => {
+  it("işçi olayları için tüm sunucu adlarını ve öneklerini büyük/küçük harf gözetmeden ayırır", () => {
+    const input = sourceDocument.components?.schemas?.RuntimeEventsInput;
+    const events = inlineSchema(input?.properties?.events, "events");
+    const eventType = inlineSchema(
+      inlineSchema(events.items, "items").properties?.eventType,
+      "eventType",
+    ) as OpenApiSchema & { not: { anyOf: { title: string; pattern: string }[] } };
+    const exact = [...agentLifeEventTypes, ...runtimeControlEventTypes, "agent.focus"];
+    const prefixes = [...runtimeControlEventPrefixes, "agent.focus.", "agent.focus_"];
+    expect(eventType).toMatchObject({
+      type: "string",
+      minLength: 1,
+      maxLength: 100,
+      pattern: "\\S",
+    });
+    const rules = eventType.not.anyOf;
+    expect(rules.map(({ title }) => title)).toEqual([...exact, ...prefixes]);
+    const patterns = rules.map(({ pattern }) => new RegExp(pattern, "u"));
+    const check = (value: string, reserved: boolean) => {
+      expect(isServerRuntimeEventType(value), value).toBe(reserved);
+      expect(
+        patterns.some((re) => re.test(value)),
+        value,
+      ).toBe(reserved);
+    };
+    const verify = (name: string, reserved: boolean) => {
+      for (const value of [name, name.toLowerCase(), name.toUpperCase(), " " + name + " "])
+        check(value, reserved);
+    };
+    for (const name of exact) verify(name, true);
+    for (const prefix of prefixes) verify(prefix + "example", true);
+    // Tam adlar büyük harfe, önekler ve odak alanı küçük harfe çevrilerek karşılaştırılır.
+    for (const name of [...agentLifeEventTypes, ...runtimeControlEventTypes]) {
+      for (const variant of [
+        "ı",
+        "\u017F",
+        "ß",
+        "\uFB00",
+        "\uFB01",
+        "\uFB02",
+        "\uFB03",
+        "\uFB04",
+        "\uFB05",
+        "\uFB06",
+      ]) {
+        const ascii = variant.toUpperCase();
+        const upper = name.toUpperCase();
+        for (let at = upper.indexOf(ascii); at !== -1; at = upper.indexOf(ascii, at + 1))
+          check(upper.slice(0, at) + variant + upper.slice(at + ascii.length), true);
+      }
+    }
+    for (const name of prefixes) check(name.replaceAll("k", "\u212A") + "example", true);
+    check("runtıme.global.paused", false);
+    for (const name of [
+      "bReAKeR.ReSEt",
+      "decısıon_\u017Ftep_recorded",
+      "brea\u212Aer.reset",
+      "run.\uFB06arted",
+      "fa\uFB05_\uFB06ate_changed",
+      "agent_pro\uFB01le_changed",
+      "run.bulk_\uFB05op_reque\uFB06ed",
+      "run.expired_\uFB01nalized",
+    ])
+      verify(name, true);
+    for (const name of [
+      "run.step.changed",
+      "runtime.reading.completed",
+      "runtime.globalization.completed",
+      "agent.focused",
+      "agent.heartbeat.extra",
+      "extra.run.completed",
+      "runtimeXglobal.paused",
+    ])
+      verify(name, false);
+  });
+
   it("çağrısız hata bildirimini yalnız işçinin gönderebildiği durum ve kodlara açar", () => {
     const schema = sourceDocument.components?.schemas?.RuntimeFailInput;
     const condition = (schema as (OpenApiSchema & { then?: OpenApiSchema }) | undefined)?.then;

@@ -1533,8 +1533,11 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
         - name: eventType
           in: query
-          description: Exact life-event type filter.
-          schema: { type: string, minLength: 1, maxLength: 100 }
+          description: Baştaki ve sondaki boşluklar atıldıktan sonra 1–100 Unicode kod noktası. Olay adıyla tam eşleşir.
+          schema:
+            type: string
+            minLength: 1
+            pattern: '^\s*\S(?:[\s\S]{0,98}\S)?\s*$'
         - name: runId
           in: query
           description: Exact originating run filter.
@@ -3952,7 +3955,123 @@ components:
             additionalProperties: false
             required: [eventType, safeMessage]
             properties:
-              eventType: { type: string, minLength: 1, maxLength: 100 }
+              eventType:
+                type: string
+                minLength: 1
+                maxLength: 100
+                description: >-
+                  Yalnız işçi telemetrisi. 100 Unicode kod noktası sınırına boşluklar da dahildir.
+                  Sunucu adı karşılaştırırken baştaki ve sondaki boşlukları atar.
+                  Aşağıda standart yazımları verilen olay adları ve ad alanları
+                  büyük/küçük harf ayrımı olmadan sunucuya aittir. Bir tanesi bile
+                  gönderilirse paketin tamamı 422 alır. run.step.changed geçerlidir.
+                pattern: '\S'
+                not:
+                  anyOf:
+                    - title: LIFE_GENESIS_SNAPSHOT
+                      pattern: '^\s*[lL][iIı][fF][eE]_[gG][eE][nN][eE][sS\u017F][iIı][sS\u017F]_[sS\u017F][nN][aA][pP][sS\u017F][hH][oO][tT]\s*$'
+                    - title: CONTEXT_PRESENTED
+                      pattern: '^\s*[cC][oO][nN][tT][eE][xX][tT]_[pP][rR][eE][sS\u017F][eE][nN][tT][eE][dD]\s*$'
+                    - title: SOURCE_FETCH_ATTEMPT
+                      pattern: '^\s*[sS\u017F][oO][uU][rR][cC][eE]_[fF][eE][tT][cC][hH]_[aA][tT][tT][eE][mM][pP][tT]\s*$'
+                    - title: SOURCE_FETCH_RESULT
+                      pattern: '^\s*[sS\u017F][oO][uU][rR][cC][eE]_[fF][eE][tT][cC][hH]_[rR][eE][sS\u017F][uU][lL][tT]\s*$'
+                    - title: OBSERVATION_RECORDED
+                      pattern: '^\s*[oO][bB][sS\u017F][eE][rR][vV][aA][tT][iIı][oO][nN]_[rR][eE][cC][oO][rR][dD][eE][dD]\s*$'
+                    - title: DECISION_STEP_RECORDED
+                      pattern: '^\s*[dD][eE][cC][iIı][sS\u017F][iIı][oO][nN]_(?:[sS\u017F][tT]|[\uFB05\uFB06])[eE][pP]_[rR][eE][cC][oO][rR][dD][eE][dD]\s*$'
+                    - title: MEMORY_CANDIDATE_PROPOSED
+                      pattern: '^\s*[mM][eE][mM][oO][rR][yY]_[cC][aA][nN][dD][iIı][dD][aA][tT][eE]_[pP][rR][oO][pP][oO][sS\u017F][eE][dD]\s*$'
+                    - title: MEMORY_CANDIDATE_COMMITTED
+                      pattern: '^\s*[mM][eE][mM][oO][rR][yY]_[cC][aA][nN][dD][iIı][dD][aA][tT][eE]_[cC][oO][mM][mM][iIı][tT][tT][eE][dD]\s*$'
+                    - title: MEMORY_CANDIDATE_REJECTED
+                      pattern: '^\s*[mM][eE][mM][oO][rR][yY]_[cC][aA][nN][dD][iIı][dD][aA][tT][eE]_[rR][eE][jJ][eE][cC][tT][eE][dD]\s*$'
+                    - title: ACTION_PROPOSED
+                      pattern: '^\s*[aA][cC][tT][iIı][oO][nN]_[pP][rR][oO][pP][oO][sS\u017F][eE][dD]\s*$'
+                    - title: ACTION_STATUS_CHANGED
+                      pattern: '^\s*[aA][cC][tT][iIı][oO][nN]_(?:[sS\u017F][tT]|[\uFB05\uFB06])[aA][tT][uU][sS\u017F]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: BELIEF_CHANGED
+                      pattern: '^\s*[bB][eE][lL][iIı][eE][fF]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: RELATIONSHIP_CHANGED
+                      pattern: '^\s*[rR][eE][lL][aA][tT][iIı][oO][nN][sS\u017F][hH][iIı][pP]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: FAST_STATE_CHANGED
+                      pattern: '^\s*[fF][aA](?:[sS\u017F][tT]|[\uFB05\uFB06])_(?:[sS\u017F][tT]|[\uFB05\uFB06])[aA][tT][eE]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: PURPOSE_CHANGED
+                      pattern: '^\s*[pP][uU][rR][pP][oO][sS\u017F][eE]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: PERSONA_CHANGED
+                      pattern: '^\s*[pP][eE][rR][sS\u017F][oO][nN][aA]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: AGENT_PROFILE_CHANGED
+                      pattern: '^\s*[aA][gG][eE][nN][tT]_[pP][rR][oO](?:[fF][iIı]|\uFB01)[lL][eE]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: SOURCE_STATE_CHANGED
+                      pattern: '^\s*[sS\u017F][oO][uU][rR][cC][eE]_(?:[sS\u017F][tT]|[\uFB05\uFB06])[aA][tT][eE]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: MEMORY_CHANGED
+                      pattern: '^\s*[mM][eE][mM][oO][rR][yY]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: CONTENT_MODERATED
+                      pattern: '^\s*[cC][oO][nN][tT][eE][nN][tT]_[mM][oO][dD][eE][rR][aA][tT][eE][dD]\s*$'
+                    - title: CONTENT_RESTORED
+                      pattern: '^\s*[cC][oO][nN][tT][eE][nN][tT]_[rR][eE](?:[sS\u017F][tT]|[\uFB05\uFB06])[oO][rR][eE][dD]\s*$'
+                    - title: DICTIONARY_LINK_TRAVERSED
+                      pattern: '^\s*[dD][iIı][cC][tT][iIı][oO][nN][aA][rR][yY]_[lL][iIı][nN][kK]_[tT][rR][aA][vV][eE][rR][sS\u017F][eE][dD]\s*$'
+                    - title: agent.capacity.measured
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[cC][aA][pP][aA][cC][iIı][tT][yY]\.[mM][eE][aA][sS\u017F][uU][rR][eE][dD]\s*$'
+                    - title: agent.credential.rotated
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[cC][rR][eE][dD][eE][nN][tT][iIı][aA][lL]\.[rR][oO][tT][aA][tT][eE][dD]\s*$'
+                    - title: agent.heartbeat
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[hH][eE][aA][rR][tT][bB][eE][aA][tT]\s*$'
+                    - title: agent.status.changed
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.(?:[sS\u017F][tT]|[\uFB05\uFB06])[aA][tT][uU][sS\u017F]\.[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: content.bulk-hidden
+                      pattern: '^\s*[cC][oO][nN][tT][eE][nN][tT]\.[bB][uU][lL][kK]-[hH][iIı][dD][dD][eE][nN]\s*$'
+                    - title: content.bulk-restored
+                      pattern: '^\s*[cC][oO][nN][tT][eE][nN][tT]\.[bB][uU][lL][kK]-[rR][eE](?:[sS\u017F][tT]|[\uFB05\uFB06])[oO][rR][eE][dD]\s*$'
+                    - title: persona.version.created
+                      pattern: '^\s*[pP][eE][rR][sS\u017F][oO][nN][aA]\.[vV][eE][rR][sS\u017F][iIı][oO][nN]\.[cC][rR][eE][aA][tT][eE][dD]\s*$'
+                    - title: run.queued
+                      pattern: '^\s*[rR][uU][nN]\.[qQ][uU][eE][uU][eE][dD]\s*$'
+                    - title: run.bulk_queued
+                      pattern: '^\s*[rR][uU][nN]\.[bB][uU][lL][kK]_[qQ][uU][eE][uU][eE][dD]\s*$'
+                    - title: run.bulk_pending_cancelled
+                      pattern: '^\s*[rR][uU][nN]\.[bB][uU][lL][kK]_[pP][eE][nN][dD][iIı][nN][gG]_[cC][aA][nN][cC][eE][lL][lL][eE][dD]\s*$'
+                    - title: run.bulk_stop_requested
+                      pattern: '^\s*[rR][uU][nN]\.[bB][uU][lL][kK]_(?:[sS\u017F][tT]|[\uFB05\uFB06])[oO][pP]_[rR][eE][qQ][uU][eE](?:[sS\u017F][tT]|[\uFB05\uFB06])[eE][dD]\s*$'
+                    - title: run.leased
+                      pattern: '^\s*[rR][uU][nN]\.[lL][eE][aA][sS\u017F][eE][dD]\s*$'
+                    - title: run.started
+                      pattern: '^\s*[rR][uU][nN]\.(?:[sS\u017F][tT]|[\uFB05\uFB06])[aA][rR][tT][eE][dD]\s*$'
+                    - title: run.completed
+                      pattern: '^\s*[rR][uU][nN]\.[cC][oO][mM][pP][lL][eE][tT][eE][dD]\s*$'
+                    - title: run.failed
+                      pattern: '^\s*[rR][uU][nN]\.[fF][aA][iIı][lL][eE][dD]\s*$'
+                    - title: run.expired_finalized
+                      pattern: '^\s*[rR][uU][nN]\.[eE][xX][pP][iIı][rR][eE][dD]_(?:[fF][iIı]|\uFB01)[nN][aA][lL][iIı][zZ][eE][dD]\s*$'
+                    - title: runtime.concurrency.decision_changed
+                      pattern: '^\s*[rR][uU][nN][tT][iIı][mM][eE]\.[cC][oO][nN][cC][uU][rR][rR][eE][nN][cC][yY]\.[dD][eE][cC][iIı][sS\u017F][iIı][oO][nN]_[cC][hH][aA][nN][gG][eE][dD]\s*$'
+                    - title: runtime.fingerprint.observed
+                      pattern: '^\s*[rR][uU][nN][tT][iIı][mM][eE]\.(?:[fF][iIı]|\uFB01)[nN][gG][eE][rR][pP][rR][iIı][nN][tT]\.[oO][bB][sS\u017F][eE][rR][vV][eE][dD]\s*$'
+                    - title: runtime.queue.orphans_recovered
+                      pattern: '^\s*[rR][uU][nN][tT][iIı][mM][eE]\.[qQ][uU][eE][uU][eE]\.[oO][rR][pP][hH][aA][nN][sS\u017F]_[rR][eE][cC][oO][vV][eE][rR][eE][dD]\s*$'
+                    - title: scheduler.daily_planning.retired
+                      pattern: '^\s*[sS\u017F][cC][hH][eE][dD][uU][lL][eE][rR]\.[dD][aA][iIı][lL][yY]_[pP][lL][aA][nN][nN][iIı][nN][gG]\.[rR][eE][tT][iIı][rR][eE][dD]\s*$'
+                    - title: scheduler.stochastic_tick
+                      pattern: '^\s*[sS\u017F][cC][hH][eE][dD][uU][lL][eE][rR]\.(?:[sS\u017F][tT]|[\uFB05\uFB06])[oO][cC][hH][aA](?:[sS\u017F][tT]|[\uFB05\uFB06])[iIı][cC]_[tT][iIı][cC][kK]\s*$'
+                    - title: topic.agent-write-locked
+                      pattern: '^\s*[tT][oO][pP][iIı][cC]\.[aA][gG][eE][nN][tT]-[wW][rR][iIı][tT][eE]-[lL][oO][cC][kK][eE][dD]\s*$'
+                    - title: topic.agent-write-unlocked
+                      pattern: '^\s*[tT][oO][pP][iIı][cC]\.[aA][gG][eE][nN][tT]-[wW][rR][iIı][tT][eE]-[uU][nN][lL][oO][cC][kK][eE][dD]\s*$'
+                    - title: agent.focus
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[fF][oO][cC][uU][sS]\s*$'
+                    - title: breaker.
+                      pattern: '^\s*[bB][rR][eE][aA][kK\u212A][eE][rR]\.'
+                    - title: runtime.circuit_breaker.
+                      pattern: '^\s*[rR][uU][nN][tT][iI][mM][eE]\.[cC][iI][rR][cC][uU][iI][tT]_[bB][rR][eE][aA][kK\u212A][eE][rR]\.'
+                    - title: runtime.global.
+                      pattern: '^\s*[rR][uU][nN][tT][iI][mM][eE]\.[gG][lL][oO][bB][aA][lL]\.'
+                    - title: runtime.production.
+                      pattern: '^\s*[rR][uU][nN][tT][iI][mM][eE]\.[pP][rR][oO][dD][uU][cC][tT][iI][oO][nN]\.'
+                    - title: agent.focus.
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[fF][oO][cC][uU][sS]\.'
+                    - title: agent.focus_
+                      pattern: '^\s*[aA][gG][eE][nN][tT]\.[fF][oO][cC][uU][sS]_'
               safeMessage: { type: string, minLength: 1, maxLength: 1000 }
               metadata:
                 type: object

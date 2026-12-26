@@ -803,7 +803,13 @@ export function assertAgentLifeLedgerContracts(document: OpenApiDocument): void 
     throw new Error("Agent life limit must match the 1..500 Zod contract with default 100");
   }
   const eventType = queryParameterSchema(adminParameters, "eventType");
-  if (eventType.type !== "string" || eventType.minLength !== 1 || eventType.maxLength !== 100) {
+  // Yönetici sorgusu önce kırpılır. maxLength ham metni sınırlayıp geçerli istekleri eler.
+  if (
+    eventType.type !== "string" ||
+    eventType.minLength !== 1 ||
+    eventType.maxLength !== undefined ||
+    eventType.pattern !== String.raw`^\s*\S(?:[\s\S]{0,98}\S)?\s*$`
+  ) {
     throw new Error("Agent life eventType must match the bounded exact filter");
   }
   if (queryParameterSchema(adminParameters, "runId").format !== "uuid") {

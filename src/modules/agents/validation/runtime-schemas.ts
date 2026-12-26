@@ -4,7 +4,10 @@ import {
 } from "@/modules/agents/domain/provider-failure-telemetry";
 import { runtimePurposeChangesSchema } from "@/modules/agents/validation/purpose-schemas";
 import { z } from "zod";
-import { isReservedFocusEventType } from "@/modules/agents/domain/focus-list";
+import {
+  isServerRuntimeEventType,
+  runtimeEventTypeLengthPattern,
+} from "@/modules/agents/domain/runtime-events";
 import { isSafeLifeLedgerText } from "@/modules/agents/domain/life-ledger-safety";
 import { weeklyPersonaEvolutionDeltaSchema } from "@/modules/agents/domain/persona-evolution";
 import { operatorReasonSchema } from "@/modules/agents/validation/schemas";
@@ -97,18 +100,12 @@ const safeRuntimeMetadataSchema = z
 
 const runtimeWorkerEventTypeSchema = z
   .string()
+  // OpenAPI sınırı, baştaki ve sondaki boşluklar atılmadan önce uygulanır.
+  .regex(runtimeEventTypeLengthPattern)
   .trim()
   .min(1)
-  .max(100)
-  .refine((value) => value.toUpperCase() !== "CONTEXT_PRESENTED", {
-    message: "Bağlam sunumu yalnız control plane tarafından kaydedilebilir.",
-  })
-  .refine((value) => !value.toLowerCase().startsWith("runtime.production."), {
-    message: "Worker event type production control-plane namespace kullanamaz.",
-  })
-  // Süreli odak listesi telemetrisi yalnız sunucunundur (Sol 6.1, 1. tur).
-  .refine((value) => !isReservedFocusEventType(value), {
-    message: "Worker event type odak listesi namespace'ini kullanamaz.",
+  .refine((value) => !isServerRuntimeEventType(value), {
+    message: "Bu olay türünü yalnız sunucu kaydedebilir.",
   });
 
 export const runtimeEventsSchema = z
