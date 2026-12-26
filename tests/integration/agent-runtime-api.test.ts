@@ -37,6 +37,7 @@ import { appendRuntimeEvent, lockAgentProfile } from "@/modules/agents/repositor
 import { lockAgentLifeLedger } from "@/modules/agents/repository/life-ledger";
 import { lockTopicState } from "@/modules/topics/repository/topics";
 import { setAgentEntryVisibility } from "@/modules/moderation/application/actions";
+import { decideReport } from "@/modules/moderation/application/reports";
 import { randomUUID } from "node:crypto";
 import { verifiedSourcePool } from "@/modules/agents/personas/verified-source-pool";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -13536,14 +13537,17 @@ describe("internal agent runtime API with PostgreSQL", () => {
         expiresAt: new Date(Date.now() + 3600000),
       },
     });
-    const list = async (filter = "") => {
+    const requestList = (filter = "") => {
       const request = new NextRequest(
         new URL("/api/v1/admin/agent-content?runId=" + runId + filter, getEnvironment().APP_URL),
         {
           headers: { cookie: `${SESSION_COOKIE_NAME}=${token}; ${CSRF_COOKIE_NAME}=${csrf}` },
         },
       );
-      const response = await adminContentRoute(request);
+      return adminContentRoute(request);
+    };
+    const list = async (filter = "") => {
+      const response = await requestList(filter);
       expect(response.status).toBe(200);
       return (await response.json()) as {
         data: { entry: { id: string }; reports: { id: string; reason: string }[] }[];
@@ -13575,7 +13579,7 @@ describe("internal agent runtime API with PostgreSQL", () => {
     await check([format.id], [first]);
     const empty = await list("&reportStatus=OPEN&page=2&pageSize=1");
     expect.soft([empty.data.length, empty.meta.totalItems]).toEqual([0, 1]);
-    await grant("LEGAL_REVIEWER");
+    const legalPermission = await grant("LEGAL_REVIEWER");
     await check([format.id, ...legal.map((row) => row.id)], [first, second]);
     await db.userModerationCapability.update({
       where: { id: permission.id },
@@ -13589,6 +13593,41 @@ describe("internal agent runtime API with PostgreSQL", () => {
       legal.map((row) => row.id),
       [first, second],
     );
+
+    await decideReport(db, adminActor(adminId), legal[0]!.id, "ACCEPTED", {
+      resolutionNote: "Sınamada ilk yazı hakkındaki bildirim kabul edildi.",
+    });
+    await decideReport(db, adminActor(adminId), legal[1]!.id, "REJECTED", {
+      resolutionNote: "Sınamada ikinci yazı hakkındaki bildirim reddedildi.",
+    });
+    const checkDecisions = async (mayReadLegal: boolean) => {
+      for (const [status, entryId, reportId] of [
+        ["RESOLVED", first, legal[0]!.id],
+        ["REJECTED", second, legal[1]!.id],
+      ] as const) {
+        const page = await list("&reportStatus=" + status);
+        expect(page.meta.totalItems).toBe(mayReadLegal ? 1 : 0);
+        expect(page.data.map((record) => record.entry.id)).toEqual(mayReadLegal ? [entryId] : []);
+        expect(page.data.flatMap((record) => record.reports.map((report) => report.id))).toEqual(
+          mayReadLegal ? [reportId] : [],
+        );
+      }
+    };
+    await checkDecisions(true);
+    await db.userModerationCapability.update({
+      where: { id: legalPermission.id },
+      data: {
+        revokedById: adminId,
+        revokedAt: new Date(),
+        revocationReason: "Denemede hukuk incelemesi sona erdi.",
+      },
+    });
+    await checkDecisions(false);
+    await grant("FORMAT_MODERATOR");
+    await checkDecisions(false);
+    await check([format.id], [first]);
+    await db.user.update({ where: { id: adminId }, data: { role: "MODERATOR" } });
+    expect((await requestList()).status).toBe(403);
     expect(await db.report.count()).toBe(3);
   });
 
