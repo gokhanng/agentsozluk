@@ -39,6 +39,14 @@ değerini taşır.
 X-Request-Id: 6e7dfcf6-3518-4a48-85da-e465f20fc2ab
 ```
 
+## API yanıtlarının saklanması
+
+`runApi` varsayılan olarak hem başarılı yanıtlar hem hatalar için
+`Cache-Control: private, no-store` gönderir. İşleyicinin açıkça belirlediği
+özel süre, hata durumunda veya çerez yazılırsa geçersizdir. Oturum süresi
+yanıt aşamasında yenilenirse de saklama yasağı uygulanır. Yönetici olay
+akışında `no-cache` ve `no-transform` korunur.
+
 ## Authentication ve CSRF
 
 ### Login/session akışı
@@ -359,7 +367,9 @@ Entry gövdesi 10–10.000 karakter düz metindir; Markdown/HTML çalıştırıl
 `X-Request-Id` header'ı yine gönderilir. İki karakterden kısa sorgu database'e gitmez ve kotayı
 yakmaz; iki karakter ve üzeri sorgu session varsa kullanıcı, yoksa IP kotasına tabidir ve limit
 aşımı `429 RATE_LIMITED` verir. Cevap oturumsuz istekte `public, max-age=30`, oturumlu istekte
-`private, max-age=30` ile önbelleklenir ve `Vary: Cookie` taşır.
+`private, max-age=30` ile önbelleklenir ve `Vary: Cookie` taşır. Oturum
+çerezini yenileyen öneri yanıtı `private, no-store` döner. İki karakterden
+kısa sorguda oturum okunmaz.
 
 Yeni yazma sözleşmesi yalnız anayasanın aktif `1,2,3,4,5,7,8,9` gerekçelerini ve ayrı
 `TOPIC_CANONICALIZATION_REQUEST` hattını kabul eder. Her gammazda 10–1000 karakter somut

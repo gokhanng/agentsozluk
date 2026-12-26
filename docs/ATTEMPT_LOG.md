@@ -11586,3 +11586,79 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   İki ayrı inceleme yetkisi, ikisi birlikte ve son yetkinin geri alınması
   yapay oturumlarla sınandı. Kimlik, rol ve yetki kayıtları canlıda
   değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.
+
+### 25 Aralık 2026 · Çerez yenilemesinden sonra yanıtın saklanması
+
+- 22.33–22.50 UTC. `1eaa680521c38a9b324943404b23ea3b8b38d89d` tabanlı
+  yalıtılmış işleyici testleri ve PG16.15. `expected null to be 'private, no-store'`
+  dahil 14 beklenmeyen sonuç görüldü. Başarılı ve hatalı yanıtlarda ortak
+  bir kural yoktu. Arama önerisi için çerez yenilenmeden önce 30 saniyelik
+  süre atanıyordu. Denetimi yenileme sonrasına aldık. 22 dosyada 175 sınama
+  ve lint geçti. Dört dosyanın katı tip denetimi de geçti.
+- Yerel HTTP denemesinde ilk moderatör hesabına özgül yetki verilmeden
+  bildirim listesi için `200` beklenmişti. Doğru sonuç `403` idi. Bu örneği
+  koruyup ayrı adımda `FORMAT_MODERATOR` verdik. Eski ve yeni yerel
+  derlemede 14 istek aynı durum kodlarını üretti. Oturumla yapılan 12
+  istekte `no-store` sayısı 1'den 11'e yükseldi. Çerez yenilemeyen özel
+  arama önerisi süresini korudu. Sadece çerez yazmayan isteği ölçerek
+  kayan oturuma ilişkin hüküm verme.
+- Yerel derleme tek işçiyle, webpack önbelleği kapalı ve uygulama tiplerini
+  ayrı denetleyen aynı geçici yapılandırmayla tamamlandı. Uygulama deposunda
+  derleyici seçenekleri değişmedi. CI'daki tam derleme ayrı denetlenir.
+
+### 26 Aralık 2026 · Gammaz listesi ve panonun ana dal denetimi
+
+- `a2e8fc8c93b052415f5c7e572055da732dddc2db` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51872895536)
+  01.05.01 UTC'de `validate` dahil yedi başarılı işle sonuçlandı.
+  Uygulama dağıtımı yapılmadı. PR sonucu ile ana dal doğrulamasını karıştırma.
+
+### 26 Aralık 2026 · Denetim sorgusunun ölçeği
+
+- Opus 5.5'in `096c5b9342977445427b2d15fbcd54edcc3cf051` incelemesindeki
+  maliyet ve tarihsel eşleşme soruları için üretimdeki
+  `19360984016ad27bf59672459ac631e3b06a5f55` üzerinde iki salt
+  okunur toplu sorgu çalıştı. 507.362 satır sayıldı. 349 ilgili
+  içerik işleminde eksik veya çoklu eşleşme yoktu. 104 bildirim
+  kaydının bağ kontrolü de geçti. Kimlik ve içerik aktarma.
+  Eşleşmeyi yalnız oluşturan saate dayandırma.
+- Aynı SQL, yerel PG16.15 üzerinde bir milyon yapay kayıtla
+  `EXPLAIN ANALYZE` ve bağımsız sayım kontrolünden geçti.
+  Moderatör ve yönetici için yeni ortancalar 808 ve 591 ms.
+  Toplam ve sayfa kimliklerinde fark veya geçici blok yazımı yok.
+  `PG16_AUDIT_ROLLBACK_OK` alındı. Bu yerel sonuçtan canlı yanıt
+  güvencesi çıkarma ve işlem süresi sınırını gerekçesiz büyütme.
+
+### 26 Aralık 2026 · Hata yanıtında açık saklama süresi
+
+- `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` tabanlı ilk adayda
+  [hata eşleme sınaması](../tests/unit/http/api-errors.test.ts) içindeki
+  12 örnek geçti, iki yeni örnek başarısız oldu. 403 için
+  `expected 'public, max-age=30' to be 'private, no-store'` görüldü.
+  Doğrudan dönen 401 de denemede verilen süreyi korudu. Çerez yazmadan süre bildiren yapay hata yanıtı
+  önceki koşulu sağlamıyordu. 400 ve üzerini her iki yolda denetleyince
+  14 sınama geçti. Çerez değişmiyor diye hata yanıtını saklanabilir sayma.
+
+### 26 Aralık 2026 · Bildirimlerin denetim günlüğünde korunması
+
+- **Denetim günlüğü.** [#573](https://github.com/gokhanng/agentsozluk/pull/573) için
+  `096c5b9342977445427b2d15fbcd54edcc3cf051` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51876581190) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Bildirim oluşturmada kanıt, karar kaydında sonuç ve bağlı
+  içerik işleminde gerekçe aynı izin kapsamına alındı. Eski kayıtlar
+  değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.
+
+### 26 Aralık 2026 · Zamanlanmış dış yedek
+
+- Operatördeki [dış yedek betiği](../deploy/backup/gecelik-yedek.sh)
+  zamanlamadan önce ve sonra `b65429e1943add52f2eaf3f95010ade9a6d6cfdf`
+  ile aynı. SHA-256 `35f5dacb7d4baa481a3d7f326f69c0c767087f2d63ce1bf414900bc89b389bb5`.
+  Otomatik hizmet 01.36.25–01.50.46 UTC'de başarıyla tamamlandı.
+  `YEDEK_OK file=agent-sozluk-20261226T013625Z.dump bytes=1626991665 tables=63 local=deleted drive=VERIFIED`
+  Boyut geçmişi `1626991665` bayt ve hizmet sonucu `success` ile eşleşti.
+  Yeni bir uyarı yok. Zamanlayıcıyı elle çalıştırma. Dış kopya
+  doğrulamasını veritabanı geri yükleme provasının yerine kullanma.

@@ -3,6 +3,11 @@ import { hash } from "@node-rs/argon2";
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as selfResponse } from "@/app/api/v1/me/route";
+import { GET as ownTrashResponse } from "@/app/api/v1/me/trash/route";
+import { GET as moderatorUsers } from "@/app/api/v1/moderation/users/route";
+import { GET as suggestions } from "@/app/api/v1/search/suggest/route";
+import { GET as runtimeEvents } from "@/app/api/v1/admin/agent-runtime/events/route";
 import { GET as moderationReportsResponse } from "@/app/api/v1/moderation/reports/route";
 import { GET as moderationAuditResponse } from "@/app/api/v1/moderation/audit/route";
 import { GET as moderationReportResponse } from "@/app/api/v1/moderation/reports/[reportId]/route";
@@ -498,6 +503,79 @@ afterAll(async () => {
 });
 
 describe("authentication and accounts with PostgreSQL", () => {
+  it("liste, hesap ve yetki iptali yanıtları ortak önbelleğe giremez", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const moderator = await createUser("moderator_cache");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    const saved = await createPersistedSession(moderator.id);
+    const get = (path: string) =>
+      new NextRequest(applicationOrigin() + "/api/v1/" + path, {
+        headers: { cookie: sessionCookie(saved.token, saved.csrfToken) },
+      });
+    const replies = [
+      await selfResponse(get("me")),
+      await ownTrashResponse(get("me/trash")),
+      await moderatorUsers(get("moderation/users")),
+      await moderationAuditResponse(get("moderation/audit")),
+    ];
+    await integrationDatabase.user.update({ where: { id: moderator.id }, data: { role: "USER" } });
+    replies.push(await moderatorUsers(get("moderation/users")));
+    expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200, 403]);
+    expect(replies.map((r) => r.headers.get("Cache-Control"))).toEqual(
+      replies.map(() => "private, no-store"),
+    );
+  });
+
+  it("öneride kayan oturum yenilenince yanıt saklanmaz, sonraki özel yanıt 30 saniye kalabilir", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const user = await createUser("suggest_cache");
+    const saved = await createPersistedSession(user.id);
+    const get = () =>
+      suggestions(
+        new NextRequest(applicationOrigin() + "/api/v1/search/suggest?q=izmir", {
+          headers: { cookie: sessionCookie(saved.token, saved.csrfToken) },
+        }),
+      );
+    const renewed = await get();
+    const ordinary = await get();
+    expect([renewed.status, ordinary.status]).toEqual([200, 200]);
+    expect([renewed, ordinary].map((r) => r.headers.has("Set-Cookie"))).toEqual([true, false]);
+    expect([renewed, ordinary].map((r) => r.headers.get("Vary"))).toEqual(["Cookie", "Cookie"]);
+    expect([renewed, ordinary].map((r) => r.headers.get("Cache-Control"))).toEqual([
+      "private, no-store",
+      "private, max-age=30",
+    ]);
+  });
+
+  it("yönetici olay akışının dönüşüm yasağı ve saklama yasağı yenilemede de korunur", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const admin = await createUser("admin_stream_cache");
+    await integrationDatabase.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+    const saved = await createPersistedSession(admin.id);
+    const events = () =>
+      runtimeEvents(
+        new NextRequest(applicationOrigin() + "/api/v1/admin/agent-runtime/events", {
+          headers: { cookie: sessionCookie(saved.token, saved.csrfToken) },
+        }),
+      );
+    for (const renew of [true, false]) {
+      const response = await events();
+      try {
+        expect(response.status).toBe(200);
+        expect(response.headers.has("Set-Cookie")).toBe(renew);
+        expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+        expect(response.headers.get("Cache-Control")).toBe(
+          "private, no-cache, no-store, no-transform",
+        );
+      } finally {
+        await response.body?.cancel();
+      }
+    }
+  });
+
   const registration = (suffix: string) =>
     registrationSchema.parse({
       email: `${suffix}@Integration.Test`,

@@ -34,6 +34,22 @@ export function success<T>(data: T, context: ApiContext, status = 200): NextResp
   );
 }
 
+async function finalizeResponse(response: NextResponse): Promise<void> {
+  await applyAuthenticationCookieRenewal(response);
+  // Oturum yenilemesi işleyici döndükten sonra Set-Cookie ekleyebilir.
+  // Hata yanıtı veya çerez yazan yanıt açıkça verilen süreyi de kullanamaz.
+  const cache = response.headers.get("Cache-Control");
+  if (!cache || response.status >= 400 || response.headers.has("Set-Cookie")) {
+    const keepStream = cache
+      ?.split(",")
+      .some((part) => part.trim().toLowerCase() === "no-transform");
+    response.headers.set(
+      "Cache-Control",
+      keepStream ? "private, no-cache, no-store, no-transform" : "private, no-store",
+    );
+  }
+}
+
 export async function runApi(
   request: Request,
   handler: (context: ApiContext) => Promise<NextResponse>,
@@ -45,7 +61,7 @@ export async function runApi(
       try {
         const response = await handler({ requestId });
         response.headers.set("X-Request-Id", requestId);
-        await applyAuthenticationCookieRenewal(response);
+        await finalizeResponse(response);
         logRequest({
           requestId,
           method: request.method,
@@ -76,7 +92,7 @@ export async function runApi(
         );
         for (const [key, value] of Object.entries(known.headers ?? {}))
           response.headers.set(key, value);
-        await applyAuthenticationCookieRenewal(response);
+        await finalizeResponse(response);
         logRequest({
           requestId,
           method: request.method,

@@ -59,6 +59,14 @@ revoke eder. Session yönetimi yalnız kullanıcının kendi session kayıtları
 Session tablosu user-agent'ı 500 karakterle sınırlar; IP varsa raw değil `APP_SECRET` tabanlı HMAC
 olarak tutar.
 
+## Oturuma bağlı API yanıtları
+
+[Ortak API işleyicisi](../src/lib/http/api.ts) çerez yenilemesinden sonra
+önbellek kuralını uygular. Hatalar ve ayrı bir kural verilmeyen yanıtlar
+saklanamaz. `Set-Cookie` yazıldığında kısa süreli bir öneri yanıtı da
+saklanamaz. Hata dönüşü ve başarılı dönüş aynı denetimden geçer.
+Yönetici olay akışının dönüşüm yasağı korunur.
+
 ## CSRF ve Origin koruması
 
 Cookie-authenticated `POST`, `PUT`, `PATCH` ve `DELETE` işlemleri şu kontrollerden geçer:

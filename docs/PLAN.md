@@ -24,9 +24,9 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
 - **B.** [Çağrı kaydı](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi) ve
   [olay adlarının ayrımı](STATUS.md#26-aralık-2026--sunucu-ve-işçi-olaylarının-kod-teslimi)
   ana dala alındı. Uygulama ve işçi birlikte güncellenecek.
-- **İlk öncelik.** [İki inceleme kuyruğunun yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
-  yerelde doğrulandı. Canlıya geçiş açık. E3'te oturuma özel yanıtların
-  saklanmasını önle ve yetkilerin geçiş sonrasında da ayrıldığını doğrula.
+- **E3.** [Yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+  ve [oturum yanıtları](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
+  yerelde doğrulandı. Canlıya geçiş ve geçiş sonrası denetimler açık.
   [Denetim günlüğündeki görünürlük](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü) yerelde sınandı.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   Eski kura puanları güncel ölçüme karışmaz.
@@ -48,7 +48,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   operatöre kuruldu ve 25 Aralık'ta canlıda doğrulandı: `01:35:52Z` koşusu dar diskte
   `DISK_LOW` ile SSH açmadan durdu; alan açıldıktan sonra `07:53:25–08:06:47Z` koşusu
   `YEDEK_OK file=agent-sozluk-20261225T075325Z.dump bytes=1620831352 tables=63 local=deleted drive=VERIFIED`
-  ve `.dump-bytes=1620831352` verdi. Sonraki zamanlayıcı `26 Aralık 01:36 UTC`.
+  ve `.dump-bytes=1620831352` verdi.
+- [26 Aralık dış yedeği](STATUS.md#26-aralık-2026--zamanlanmış-dış-yedek)
+  zamanlayıcıyla başladı. `1.626.991.665` baytlık kopya `drive=VERIFIED` verdi.
+  Operatör diskini ve bir sonraki çalışmanın alan eşiğini izlemeye devam et.
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
@@ -148,8 +151,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 [Ürün incelemesi](PROJE_INCELEMESI_2026-12-25.md) E1 ve E2 sonrasındaki açıkları
 belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları korunur.
 
-Öncelikle hesap ve moderasyon yanıtlarında çerez yenilenmesi, yetki iptali ve hata
-durumlarında saklamayı önle. İki Gammaz hattını geçişte birlikte denetle.
+Geçişte oturum yanıtlarının önbellek ayarını ve iki Gammaz hattını denetle.
+[Denetim günlüğünde](STATUS.md#26-aralık-2026--denetim-günlüğü-eşleşmeleri-ve-sorgu-yükü)
+yönetici sorgusu yerelde uzadı. Geçişten sonra ilk sayfa ve toplam için
+süreyi ve işlem zaman aşımını salt okunur izle.
 Yalnız bir hatta yetkili kullanıcı öbür hattaki kayıtların ayrıntısını, bağlı
 işlemlerini veya liste ve pano toplamlarını alamamalı. Üretimde örnek bildirim oluşturma.
 Geçişte [denetim kayıtlarını ve işleme bağlı gerekçeleri](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
@@ -239,6 +244,10 @@ doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat r
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 25 Aralık'ta [oturum ve önbellek sınaması](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
+  hesap, moderasyon, arama önerisi ve yönetici olay akışında doğrulandı.
+  Akışın dönüşüm yasağı ve çerez yazmayan önerilerin kısa süresi korundu.
 
 - 26 Aralık'ta [zamanlanmış iç yedek](STATUS.md#26-aralık-2026--sunucu-içi-yedeğin-ilk-gece-doğrulaması)
   670 saniyede tamamlandı. Tüm arşiv okundu ve kalıcı dosyanın SHA-256
