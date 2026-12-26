@@ -410,11 +410,25 @@ karara bağlanır ve aynı karar için ikinci içerik işlemi reddedilir. Modera
 karar veya işlem yapamaz. Admin-only agent-content emergency takedown hattı bu anayasal kuyruğun
 dışında kalır ve her entry işleminde admin kimliğini yeniden doğrular.
 
-Report listesi `status=OPEN|RESOLVED|REJECTED`, `targetType=TOPIC|ENTRY|USER`, `reason`, `reporter`,
-`from`, `to`; user listesi `q`; audit listesi `actorId`, `action`, `entityType`, `requestId`, `from`,
-`to` filtrelerini kabul eder. `from` ve `to` ISO 8601 date-time değerleridir; tüm listelerde `page`
-ve `pageSize` kullanılabilir. Moderation user listesi ADMIN'in bekleyen kayıtları ayırt edebilmesi
-için `writerApproved` ve aktif moderation capability değerlerini içerir.
+Bildirim listesi için etkin insan moderatör veya yönetici rolü ve en az bir
+inceleme yetkisi gerekir. `FORMAT_MODERATOR` format, `LEGAL_REVIEWER` hukuk
+bildirimlerini görür. İkisine de sahip olan kişi iki hattı birlikte görebilir.
+Liste ve `meta.totalItems` yalnız izin verilen gerekçeleri kapsar. `reason`
+bu kümeyi daraltır. Başka bir hatta ait gerekçe seçilirse liste boş kalır.
+Tekil Gammaz bildiriminde ilgili yetki yoksa `403` döner. Bağlı açık bildirimler
+ve bildirimden doğan içerik işlemleri de aynı yetki sınırında kalır.
+Panoda `openReports` ve `reports24h` yalnız görülebilen bildirimleri sayar.
+`actions24h` yalnız bu bildirimlerin işlemlerini ve bildirimden bağımsız
+işlemleri sayar. Gizli içerik ve askıdaki kullanıcı sayılarının kapsamı aynıdır.
+Anayasal inceleme öncesinden kalan tarihsel bildirimler, yetkili moderatör
+ve yöneticilerin salt okunur erişimine açıktır.
+
+Bildirim listesi `status=OPEN|RESOLVED|REJECTED`, `targetType=TOPIC|ENTRY|USER`,
+`reason`, `reporter`, `from` ve `to` filtrelerini kabul eder. Kullanıcı listesinde
+`q`, denetim listesinde `actorId`, `action`, `entityType`, `requestId`, `from`
+ve `to` kullanılabilir. `from` ve `to` ISO 8601 tarih ve saat değerleridir.
+Tüm listelerde `page` ve `pageSize` kullanılabilir. Kullanıcı listesinde
+`writerApproved` ve etkin moderasyon yetkileri yer alır.
 
 ### Admin
 

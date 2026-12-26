@@ -8,7 +8,6 @@ import type {
   ReportTargetType,
 } from "@prisma/client";
 import { lockUserStateForMutation } from "@/modules/auth/repository/users";
-import { GAMMAZ_REASONS } from "@/modules/moderation/domain/gammaz";
 
 export function findReportTarget(
   transaction: Prisma.TransactionClient,
@@ -127,24 +126,15 @@ export function listReports(
     createdFrom?: Date;
     createdTo?: Date;
     reporterUsername?: string;
-    reviewTrack?: "FORMAT" | "LEGAL";
     skip: number;
     take: number;
   },
+  allowedReasons: ReportReason[],
 ) {
   const where: Prisma.ReportWhereInput = {
     ...(input.status ? { status: input.status } : {}),
     ...(input.targetType ? { targetType: input.targetType } : {}),
-    ...(input.reason ? { reason: input.reason } : {}),
-    ...(input.reviewTrack === "LEGAL"
-      ? { reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK" }
-      : input.reviewTrack === "FORMAT"
-        ? {
-            reason: {
-              in: GAMMAZ_REASONS.filter((reason) => reason !== "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK"),
-            },
-          }
-        : {}),
+    reason: { in: allowedReasons, ...(input.reason ? { equals: input.reason } : {}) },
     ...(input.createdFrom || input.createdTo
       ? {
           createdAt: {
@@ -190,22 +180,34 @@ export function listRelatedReports(
   transaction: Prisma.TransactionClient,
   targetType: ReportTargetType,
   targetId: string,
+  allowedReasons: ReportReason[],
 ) {
   return transaction.report.findMany({
-    where: { targetType, targetId, status: "OPEN" },
+    where: { targetType, targetId, status: "OPEN", reason: { in: allowedReasons } },
     include: { reporter: { select: { id: true, username: true, displayName: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: 20,
   });
 }
 
+export function visibleModerationActions(
+  allowedReasons: ReportReason[],
+): Prisma.ModerationActionWhereInput {
+  return { OR: [{ reportId: null }, { report: { reason: { in: allowedReasons } } }] };
+}
+
 export function listTargetModerationHistory(
   transaction: Prisma.TransactionClient,
   targetType: ReportTargetType,
   targetId: string,
+  allowedReasons: ReportReason[],
 ) {
   return transaction.moderationAction.findMany({
-    where: { targetType, targetId },
+    where: {
+      targetType,
+      targetId,
+      ...visibleModerationActions(allowedReasons),
+    },
     include: { moderator: { select: { id: true, username: true, displayName: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 20,

@@ -1,6 +1,15 @@
 import { AppError } from "@/lib/http/errors";
 import type { ActorContext } from "@/modules/auth/domain/actor";
-import type { ModerationCapabilityName } from "@/modules/moderation/domain/gammaz";
+import {
+  ALL_REPORT_REASONS,
+  isGammazReason,
+  type ModerationCapabilityName,
+} from "@/modules/moderation/domain/gammaz";
+import {
+  capabilityForReviewTrack,
+  reviewTrackForGammazReason,
+  type ModerationReviewTrack,
+} from "@/modules/moderation/domain/constitutional-moderation";
 
 interface ModerationPrincipal {
   id: string;
@@ -24,6 +33,17 @@ export function requireModerator(
       : user.role === "MODERATOR" || user.role === "ADMIN");
   if (!permitted) throw new AppError("FORBIDDEN", 403, "Bu işlem için yetkiniz yok.");
   return user;
+}
+
+// Kayıtlar ve sayılar aynı yetki kümesine göre sorgulanır. Geçmiş bildirimler
+// belirli bir anayasal hatta girmez, moderatörün salt okunur erişimi korunur.
+export function visibleReportReasons(viewer: ModerationPrincipal, track?: ModerationReviewTrack) {
+  const permissions = new Set(viewer.moderationCapabilities?.map((row) => row.capability));
+  return ALL_REPORT_REASONS.filter((reason) => {
+    if (!isGammazReason(reason)) return track === undefined;
+    const required = reviewTrackForGammazReason(reason);
+    return (!track || track === required) && permissions.has(capabilityForReviewTrack(required));
+  });
 }
 
 export function requireModerationCapability(

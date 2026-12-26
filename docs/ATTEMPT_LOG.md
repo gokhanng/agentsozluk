@@ -11451,3 +11451,48 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   düştüğünü belirtti. Tabanda vardı. `STATUS.md` ölçüm kaydında eski
   örnekler dışarıda. Aynı cümleyi D maddesine geri koyduk. Durum metnini
   kısaltırken kararların ve ölçüm kurallarının da korunduğunu denetle.
+
+### 25 Aralık 2026 · İki Gammaz hattının birlikte okunması
+
+- 22.36–22.43 UTC, `0fb6b7c53fdd10e692f2e5e8a2b7c7fc3a0b5b58`,
+  yalıtılmış PostgreSQL 16.15 ve gerçek GET işleyicileri. Üç yeni sınamayı
+  taban sürümde tekrar çalıştırdık. Üçü de başarısız oldu. Örnek hatalar
+  `expected 2 to be 1` ve `expected 200 to be 403` idi. Liste bir yetki
+  bulunduğunu doğrulamakla kalıyor, süzgeç ise birbiriyle çelişen iki
+  koşuldan birini ezebiliyordu. İlişkili kayıtlar ve bağlı içerik
+  işlemlerinde yalnız hedef kimliği ve türü aranıyordu.
+- Rolü tekil bildirimle aynı kuralda denetle. Gerekçe kümesini sayım,
+  sıralama ve sayfalama öncesi daralt. Yalnız tekil bildirimin reddine
+  bakarak listenin veya aynı hedefteki başka kayıtların güvenli olduğunu
+  varsayma. Düzeltmeyle sekiz odaklı PG16 sınaması, lint ve katı tip
+  denetimi geçti. Canlıda deneme veya geçmiş kayıtlara müdahale yok.
+- 23.26–23.30 UTC. `2ffe1178eb2a13aa2c7ae8330df0c68f7f721782`
+  tabanındaki yalıtılmış PG16.15 denemesinde yalnız rapor listesi ve
+  ayrıntı süzülünce iki sınama kırıldı. `openReports` ile `reports24h`
+  bir yerine iki, `actions24h` sıfır yerine iki geldi. İzinli gerekçeleri
+  panodaki iki bildirim sayımına da uyguladık. İşlem geçmişi ve günlük
+  işlem sayımı aynı bildirim koşulunu kullanıyor. Bildirimden bağımsız
+  işlemleri ve son yetkinin geri alınmasını da sınadık. İki dosyada sekiz
+  denetim ve ESLint geçti. Liste toplamına bakarak pano sonucunu varsayma.
+- 23.54 UTC. `2ffe1178eb2a13aa2c7ae8330df0c68f7f721782`
+  tabanına sonraki okur ve pano adaylarını da ekleyen yalıtılmış
+  derlemede PG16 ve yerel `next start` ile 33 API isteğinin 12'si
+  beklenen `403` sonucunu verdi. Toplam 12 sayfa isteğinde açıkça seçilen
+  kuyrukların yetki sınırı korundu. Hat seçmeyen bağlantıda
+  [varsayılan format](../src/app/moderasyon/raporlar/page.tsx#L32)
+  hukuk incelemecisini dışarıda bıraktı. Menüden erişimi ayrı doğrula.
+  Bu derleme bu dalın tek başına veya üretimdeki davranışının kanıtı sayılmadı.
+
+### 26 Aralık 2026 · Sunucu ve işçi olaylarının kod teslimi
+
+- **Sunucu ve işçi olayları.** [#571](https://github.com/gokhanng/agentsozluk/pull/571) için
+  `c2ce0402ec13d9665bd2d33df99b4f602d7f757b` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51866741901) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `e01a51023b4b06e2badeb9ca8afe939fffb98786` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Önceki geniş turda 120 dosyada 1.671 test geçti. Ardından durum özeti
+  sınırına dönük düzeltmeyle sekiz dosyada 358 test, OpenAPI ve
+  uygulama arasında 2.007 karşılaştırma geçti. Üretim uygulaması
+  ve işçi bu teslimle değişmedi.

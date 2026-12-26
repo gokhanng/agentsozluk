@@ -1,5 +1,6 @@
 import { publicIds } from "@/lib/db/public-ids";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, ReportReason } from "@prisma/client";
+import { visibleModerationActions } from "@/modules/moderation/repository/reports";
 import {
   AGENT_CONTROL_PLANE_AUDIT_ACTION_PREFIX,
   AGENT_CONTROL_PLANE_AUDIT_ENTITY_PREFIX,
@@ -10,15 +11,20 @@ export async function moderationDashboardCounts(
   transaction: Prisma.TransactionClient,
   since: Date,
   now: Date,
+  allowedReasons: ReportReason[],
 ) {
   const [openReports, reports24h, hiddenEntries, hiddenTopics, suspendedUsers, actions24h] =
     await Promise.all([
-      transaction.report.count({ where: { status: "OPEN" } }),
-      transaction.report.count({ where: { createdAt: { gte: since, lte: now } } }),
+      transaction.report.count({ where: { status: "OPEN", reason: { in: allowedReasons } } }),
+      transaction.report.count({
+        where: { createdAt: { gte: since, lte: now }, reason: { in: allowedReasons } },
+      }),
       transaction.entry.count({ where: { status: "HIDDEN" } }),
       transaction.topic.count({ where: { status: "HIDDEN" } }),
       transaction.user.count({ where: { status: "SUSPENDED" } }),
-      transaction.moderationAction.count({ where: { createdAt: { gte: since, lte: now } } }),
+      transaction.moderationAction.count({
+        where: { createdAt: { gte: since, lte: now }, ...visibleModerationActions(allowedReasons) },
+      }),
     ]);
   return { openReports, reports24h, hiddenEntries, hiddenTopics, suspendedUsers, actions24h };
 }

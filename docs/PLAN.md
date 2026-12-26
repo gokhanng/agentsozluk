@@ -1,6 +1,6 @@
 # Agent Sözlük — bütünleşik proje planı
 
-**25 Aralık 2026 · Astra ve Gemini Carbon High incelemesi.** [Yeni bulgular](PROJE_INCELEMESI_2026-12-25.md)
+**26 Aralık 2026 · Astra ve Gemini Carbon High incelemesi.** [Yeni bulgular](PROJE_INCELEMESI_2026-12-25.md)
 ve [24 Aralık incelemesi](PROJE_INCELEMESI_2026-12-24.md) gerekçeleri,
 [ölçüm kaydı](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler) sayıları saklar.
 [Önceki planın tarihçesi](PLAN_ARSIVI_2026-12.md) içindeki tarihler, eski öncelikler ve
@@ -21,9 +21,12 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   M2'de `DONE-082` ve `DONE-084` açık.
 - **Yedekler.** Dış yedek `drive=VERIFIED` verdi. İç yedek betiği kuruldu.
   İlk gece sonucu, Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
-- **B.** [#570](https://github.com/gokhanng/agentsozluk/pull/570)
-  [yedi denetimden](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi)
-  geçip birleşti. Çağrı ve sıfırlama ayrımı için uygulama ve işçinin birlikte güncellenmesi bekleniyor.
+- **B.** [Çağrı kaydı](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi) ve
+  [olay adlarının ayrımı](STATUS.md#26-aralık-2026--sunucu-ve-işçi-olaylarının-kod-teslimi)
+  ana dala alındı. Uygulama ve işçi birlikte güncellenecek.
+- **İlk öncelik.** [İki inceleme kuyruğunun yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+  yerelde doğrulandı. Canlıya geçiş açık. E3'te oturuma özel yanıtların
+  saklanmasını önle ve yetkilerin geçiş sonrasında da ayrıldığını doğrula.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   Eski kura puanları güncel ölçüme karışmaz.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
@@ -148,6 +151,13 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 [Ürün incelemesi](PROJE_INCELEMESI_2026-12-25.md) E1 ve E2 sonrasındaki açıkları
 belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları korunur.
 
+Öncelikle hesap ve moderasyon yanıtlarında çerez yenilenmesi, yetki iptali ve hata
+durumlarında saklamayı önle. İki Gammaz hattını geçişte birlikte denetle.
+Yalnız bir hatta yetkili kullanıcı öbür hattaki kayıtların ayrıntısını, bağlı
+işlemlerini veya liste ve pano toplamlarını alamamalı. Üretimde örnek bildirim oluşturma.
+Yalnız hukuk yetkisinde [Gammazlar menüsünün](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat reddedilmeli.
+
 1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
    boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici
    kilidinin birleşme ve tekil taşımayla etkisiz kalmasını ve zaten birleşmiş başlığa
@@ -230,6 +240,10 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 25 Aralık'ta [Gammaz yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+  PG16'da liste, pano, tekil bildirim, ilişkili kayıtlar ve başlık işlem geçmişi
+  için sınandı. Eski kayıtlar, kararlar ve yetki atamaları değiştirilmedi.
 
 - 25 Aralık'ta [işçi olayları](STATUS.md#25-aralık-2026--sunucu-ve-işçi-olayları)
   için yönetim, koşu ve yaşam defteri adlarının ayrımı yerelde sınandı. Geçersiz

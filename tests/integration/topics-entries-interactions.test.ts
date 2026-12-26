@@ -3,9 +3,12 @@ import { hash } from "@node-rs/argon2";
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as moderationReportsResponse } from "@/app/api/v1/moderation/reports/route";
+import { GET as moderationReportResponse } from "@/app/api/v1/moderation/reports/[reportId]/route";
 import { GET as getHealth } from "@/app/api/health/route";
 import { GET as getReady } from "@/app/api/ready/route";
 import { GET as getSessionResponse } from "@/app/api/v1/auth/session/route";
+import { GET as getDashboardResponse } from "@/app/api/v1/moderation/dashboard/route";
 import { PUT as putVoteResponse } from "@/app/api/v1/entries/[entryId]/vote/route";
 import { CSRF_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/config/app";
 import { tokenizeEntryBody } from "@/modules/entries/domain/renderer";
@@ -3898,6 +3901,251 @@ describe("reports and moderation with PostgreSQL", () => {
         resolutionNote: "Hedef sahibi kendi içeriği hakkında karar veremez.",
       }),
     ).rejects.toMatchObject({ code: "MODERATION_CONFLICT_OF_INTEREST", status: 403 });
+  });
+
+  it("format ve hukuk kayıtları liste, süzgeç, toplam, ilişkili kayıt ve işlem geçmişinde aynı yetkiyi arar", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const formatReviewer = await createUser("review_format");
+    const legalReviewer = await createUser("review_legal");
+    const both = await createUser("review_both");
+    const reporter = await createUser("reporter_track");
+    const other = await createUser("reporter_legal");
+    const owner = await createUser("owner_track");
+    await integrationDatabase.user.updateMany({
+      where: { id: { in: [formatReviewer.id, legalReviewer.id, both.id] } },
+      data: { role: "ADMIN" },
+    });
+    for (const user of [formatReviewer, legalReviewer, both, reporter, other]) {
+      if (user.id === reporter.id || user.id === other.id)
+        await grantGammazCapability(user.id, both.id);
+      else {
+        if (user.id !== legalReviewer.id) await grantReviewCapability(user.id, "FORMAT_MODERATOR");
+        if (user.id !== formatReviewer.id) await grantReviewCapability(user.id, "LEGAL_REVIEWER");
+      }
+    }
+    const topic = await createTopic(owner.id, "İnceleme hattı örneği");
+    const format = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: topic.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Bu başlık için önerilen asıl ad farklı.",
+      evidence: { suggestedTitle: "Ana başlık örneği" },
+    });
+    const legal = await createReport(integrationDatabase, actor(other.id), {
+      targetType: "TOPIC",
+      targetId: topic.topic.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Bu konunun ilgili değerlendirme kuyruğuna alınması gerekiyor.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+    async function client(userId: string) {
+      const session = await createPersistedSession(userId);
+      const get = (p: string) =>
+        new NextRequest(applicationOrigin() + "/api/v1/moderation/reports" + p, {
+          headers: { cookie: sessionCookie(session.token, session.csrfToken) },
+        });
+      return {
+        counts: async (openReports: number, reports24h: number, actions24h = 0) => {
+          const response = await getDashboardResponse(
+            new NextRequest(applicationOrigin() + "/api/v1/moderation/dashboard", {
+              headers: { cookie: sessionCookie(session.token, session.csrfToken) },
+            }),
+          );
+          expect(response.status).toBe(200);
+          expect
+            .soft((await response.json()).data)
+            .toMatchObject({ openReports, reports24h, actions24h });
+        },
+        list: async (q = "") => moderationReportsResponse(get(q)),
+        detail: async (id: string) =>
+          moderationReportResponse(get("/" + id), { params: Promise.resolve({ reportId: id }) }),
+      };
+    }
+    const f = await client(formatReviewer.id),
+      l = await client(legalReviewer.id),
+      all = await client(both.id);
+    async function checkRows(response: Response, ids: string[], total = ids.length) {
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        data: { id: string }[];
+        meta: { totalItems: number };
+      };
+      expect.soft(body.data.map((row) => row.id).sort()).toEqual([...ids].sort());
+      expect.soft(body.meta.totalItems).toBe(total);
+    }
+    for (const [view, own, otherTrack] of [
+      [f, format, legal],
+      [l, legal, format],
+    ] as const) {
+      await checkRows(await view.list(), [own.id]);
+      await view.counts(1, 1);
+      await checkRows(await view.list("?reason=" + own.reason), [own.id]);
+      await checkRows(await view.list("?reason=" + otherTrack.reason), []);
+      await checkRows(await view.list("?page=2&pageSize=1"), [], 1);
+      expect((await view.detail(otherTrack.id)).status).toBe(403);
+      const response = await view.detail(own.id);
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as { data: { relatedReports: { id: string }[] } };
+      expect.soft(payload.data.relatedReports.map((r) => r.id)).toEqual([own.id]);
+    }
+    await checkRows(await all.list(), [format.id, legal.id]);
+    await all.counts(2, 2);
+    const bothData = (await (await all.detail(format.id)).json()) as {
+      data: { relatedReports: { id: string }[] };
+    };
+    expect(bothData.data.relatedReports.map((row) => row.id).sort()).toEqual(
+      [format.id, legal.id].sort(),
+    );
+    await expect(
+      getModerationReports(integrationDatabase, actor(formatReviewer.id), {
+        reviewTrack: "LEGAL",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    const [without, count] = await getModerationReports(integrationDatabase, actor(both.id), {
+      reviewTrack: "LEGAL",
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      skip: 0,
+      take: 20,
+    });
+    expect.soft([without.length, count]).toEqual([0, 0]);
+    await decideReport(integrationDatabase, actor(legalReviewer.id), legal.id, "ACCEPTED", {
+      resolutionNote: "Yetkili inceleme sonrasında gerekçe kabul edildi.",
+    });
+    await setTopicVisibility(integrationDatabase, actor(legalReviewer.id), topic.topic.id, true, {
+      reason: "İnceleme kararı gereğince başlık gizlendi.",
+      sourceReportId: legal.id,
+    });
+    const history = async (view: typeof f) => {
+      const response = await view.detail(format.id);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        data: { moderationActions: { reportId: string | null }[] };
+      };
+      return body.data.moderationActions.map((item) => item.reportId);
+    };
+    expect.soft(await history(f)).toEqual([]);
+    expect(await history(all)).toEqual([legal.id]);
+    await f.counts(1, 1);
+    await all.counts(1, 2, 2);
+    await checkRows(await f.list("?status=RESOLVED"), []);
+    await checkRows(await l.list("?status=RESOLVED"), [legal.id]);
+    await integrationDatabase.userModerationCapability.updateMany({
+      where: { userId: both.id, capability: "LEGAL_REVIEWER" },
+      data: {
+        revokedById: both.id,
+        revokedAt: new Date(),
+        revocationReason: "Deneme yetkisinin süresi doldu.",
+      },
+    });
+    await checkRows(await all.list(), [format.id]);
+    await all.counts(1, 1);
+    await l.counts(0, 1, 2);
+    expect.soft(await history(all)).toEqual([]);
+    expect((await all.detail(legal.id)).status).toBe(403);
+    // Bildirimsiz işlem her iki hesap için geçmişte ve panoda sayılmaya devam eder.
+    await setTopicVisibility(integrationDatabase, actor(formatReviewer.id), topic.topic.id, false, {
+      reason: "Bağımsız bir işlemle başlık tekrar açıldı.",
+    });
+    expect(await history(all)).toEqual([null]);
+    await all.counts(1, 1, 1);
+    await l.counts(0, 1, 3);
+    await integrationDatabase.userModerationCapability.updateMany({
+      where: { userId: both.id, capability: "FORMAT_MODERATOR", revokedAt: null },
+      data: {
+        revokedById: both.id,
+        revokedAt: new Date(),
+        revocationReason: "İkinci deneme yetkisi de kaldırıldı.",
+      },
+    });
+    expect((await all.list()).status).toBe(403);
+    await all.counts(0, 0, 1);
+  });
+
+  it("görevi kaldırılan kişi eski oturum ve kalan yetkiyle rapor listesine erişemez", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const reviewer = await createUser("review_role_change");
+    await integrationDatabase.user.update({ where: { id: reviewer.id }, data: { role: "ADMIN" } });
+    await grantReviewCapability(reviewer.id, "FORMAT_MODERATOR");
+    const saved = await createPersistedSession(reviewer.id);
+    const list = () =>
+      moderationReportsResponse(
+        new NextRequest(applicationOrigin() + "/api/v1/moderation/reports", {
+          headers: { cookie: sessionCookie(saved.token, saved.csrfToken) },
+        }),
+      );
+    expect((await list()).status).toBe(200);
+    await integrationDatabase.user.update({ where: { id: reviewer.id }, data: { role: "USER" } });
+    expect((await list()).status).toBe(403);
+    await expect(
+      getModerationReports(integrationDatabase, actor(reviewer.id), {
+        reviewTrack: "FORMAT",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("tarihsel bildirime salt okunur erişim korunur ve ek yetkisi olmayan moderatörün ilişkili listesi sınırlıdır", async () => {
+    const author = await createUser("archive_owner");
+    const reporter = await createUser("archive_report");
+    const other = await createUser("archive_old");
+    const reviewer = await createUser("archive_review");
+    await integrationDatabase.user.update({
+      where: { id: reviewer.id },
+      data: { role: "MODERATOR" },
+    });
+    await grantGammazCapability(reporter.id, reviewer.id);
+    const { topic } = await createTopic(author.id, "Bildirim arşivi örneği");
+    const legacy = await integrationDatabase.report.create({
+      data: {
+        reporterId: other.id,
+        targetId: topic.id,
+        targetType: "TOPIC",
+        reason: "OFF_TOPIC",
+        details: "Eski bir örnek bildirim",
+      },
+    });
+    const active = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Kanonik başlık için eski bir ad önerildi.",
+      evidence: { suggestedTitle: "Arşiv örneği" },
+    });
+    const view = () => getModerationReport(integrationDatabase, actor(reviewer.id), legacy.id);
+    await expect(
+      getModerationDashboard(integrationDatabase, actor(reviewer.id)),
+    ).resolves.toMatchObject({ openReports: 1, reports24h: 1 });
+    expect((await view()).relatedReports.map((row) => row.id)).toEqual([legacy.id]);
+    await expect(
+      getModerationReports(integrationDatabase, actor(reviewer.id), { skip: 0, take: 20 }),
+    ).rejects.toMatchObject({ status: 403 });
+    await grantReviewCapability(reviewer.id, "FORMAT_MODERATOR");
+    expect((await view()).relatedReports.map((row) => row.id).sort()).toEqual(
+      [legacy.id, active.id].sort(),
+    );
+    await expect(
+      getModerationDashboard(integrationDatabase, actor(reviewer.id)),
+    ).resolves.toMatchObject({ openReports: 2, reports24h: 2 });
+    const [format, total] = await getModerationReports(integrationDatabase, actor(reviewer.id), {
+      reviewTrack: "FORMAT",
+      skip: 0,
+      take: 20,
+    });
+    expect([format.map((row) => row.id), total]).toEqual([[active.id], 1]);
+    const [onlyOld, oldTotal] = await getModerationReports(
+      integrationDatabase,
+      actor(reviewer.id),
+      { reason: "OFF_TOPIC", skip: 0, take: 20 },
+    );
+    expect([onlyOld.map((row) => row.id), oldTotal]).toEqual([[legacy.id], 1]);
+    await expect(
+      decideReport(integrationDatabase, actor(reviewer.id), legacy.id, "REJECTED", {
+        resolutionNote: "Tarihsel kayıt değiştirilemez.",
+      }),
+    ).rejects.toMatchObject({ code: "LEGACY_REPORT_READ_ONLY" });
   });
 
   it("lists, inspects and resolves reports with immutable history and dashboard counts", async () => {
