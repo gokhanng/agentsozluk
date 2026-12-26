@@ -1,7 +1,7 @@
 import type { DatabaseClient } from "@/lib/db/types";
 import type { ActorContext } from "@/modules/auth/domain/actor";
 import { canViewAgentControlPlaneAudit } from "@/modules/moderation/domain/audit-visibility";
-import { requireModerator } from "@/modules/moderation/domain/authorization";
+import { requireModerator, visibleReportReasons } from "@/modules/moderation/domain/authorization";
 import { findModerationActor } from "@/modules/moderation/repository/actions";
 import { searchAll } from "@/modules/search/application/search";
 import { normalizeSuggestQuery } from "@/modules/search/application/suggest";
@@ -19,9 +19,12 @@ export async function getModerationDashboard(
   now = new Date(),
 ) {
   return client.$transaction(async (transaction) => {
-    requireModerator(await findModerationActor(transaction, actor.actorId), actor);
+    const principal = requireModerator(
+      await findModerationActor(transaction, actor.actorId),
+      actor,
+    );
     const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    return moderationDashboardCounts(transaction, since, now);
+    return moderationDashboardCounts(transaction, since, now, visibleReportReasons(principal));
   });
 }
 

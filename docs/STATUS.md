@@ -9444,3 +9444,57 @@ hâlâ karışabiliyordu.
   Yalnız uygulama 98, yalnız tanım 174 örneği kabul etti. Kırpma sonrasında
   1–100 kod noktası arayan tanımla fark kalmadı. Uygulamanın sorgu
   davranışı değişmedi.
+
+### 25 Aralık 2026 · Format ve hukuk kuyrukları
+
+- **Yerel PG16.** Aynı başlıkta iki açık bildirimle format ve hukuk
+  yetkilerini ayrı ayrı ve birlikte sınadık. Tek hatta yetkili hesap
+  diğer bildirimi tek başına açmak istediğinde zaten `403` alıyordu.
+  [Listede](../src/modules/moderation/repository/reports.ts) ise iki kayıt
+  ve iki bildirimlik toplam gördü. Diğer hatta ait bildirim, izinli
+  olanın ilişkili kayıtlarında da yer aldı. Karar sonrası bağlı başlık
+  işlemi izinli bildirimde göründü.
+- **Sonuç.** [Uygulama hizmeti](../src/modules/moderation/application/reports.ts)
+  etkin rolü ve geri alınmamış yetkileri kullanıcı kilidi altında okudu.
+  Tek hatta yetkili hesap kendi kaydını ve bir bildirimlik toplamı gördü.
+  Diğer gerekçeyle aradığında sonuç ve toplam sıfırdı. Yetkili olmadığı
+  bildirime bağlı içerik işlemi gelmedi. İki hatta yetkili hesap her iki
+  kaydı gördü. Hukuk yetkisi kaldırıldığında aynı oturumda yalnız format
+  kaydı kaldı. Yönetici rolünden kullanıcıya indirilen hesapta eski yetki
+  kaydı dururken liste yanıtı `200` yerine `403` oldu.
+- **Geçmiş.** Anayasa öncesi salt okunur bildirimden de güncel yetkilerle
+  sınırlı ilişkili kayıtlar geldi. O bildirim için karar işlemi
+  `LEGACY_REPORT_READ_ONLY` verdi. Veritabanı şeması ve karar geçmişi
+  değişmedi. Deneme yapay verilerle yürütüldü. Canlıda bu bilginin
+  başka bir kişiye gösterildiği sonucunu çıkarmıyoruz.
+- **Pano.** Listesi düzeltilen ilk adayda format incelemecisi bir kayıt
+  görürken pano iki açık bildirim saydı. Hukuk kararı verilip başlık
+  gizlendiğinde iki işlem de format incelemecisinin toplamına girdi.
+  [Sayaçlar](../src/modules/moderation/repository/queries.ts)
+  aynı [gerekçe kümesini](../src/modules/moderation/domain/authorization.ts)
+  kullanınca format hesabında bir açık bildirim ve sıfır bağlı işlem,
+  hukuk hesabında sıfır açık bildirim ve iki bağlı işlem görüldü.
+  Bağımsız bir işlemle başlığı yeniden görünür kılmak her iki toplamı birer artırdı.
+  İki inceleme yetkisi de kaldırılmış yönetici yalnız bu bağımsız işlemi
+  gördü. İnceleme alanı olmayan tarihsel bildirimlerin sayımı korundu.
+- **Menü.** Ayrı bir yerel Next.js derlemesinde aynı oturumda
+  yedi yetki durumunu sırayla sınadık. 33 API isteğinde
+  listeler, toplamlar ve tekil kayıtlar beklenen yetki sınırında kaldı.
+  12 sayfa isteğinde ayrı bir sorun görüldü. Yalnız hukuk yetkisi olan
+  hesapta [Gammazlar bağlantısı](../src/config/navigation.ts#L62)
+  format kuyruğunu seçti ve `307` ile yasak sayfasına yönlendirdi.
+  `?track=LEGAL` aynı oturumda `200` verdi. Bu turda menü değişmedi.
+
+### 26 Aralık 2026 · Sunucu ve işçi olaylarının kod teslimi
+
+- **Sunucu ve işçi olayları.** [#571](https://github.com/gokhanng/agentsozluk/pull/571) için
+  `c2ce0402ec13d9665bd2d33df99b4f602d7f757b` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51866741901) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `e01a51023b4b06e2badeb9ca8afe939fffb98786` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Önceki geniş turda 120 dosyada 1.671 test geçti. Ardından durum özeti
+  sınırına dönük düzeltmeyle sekiz dosyada 358 test, OpenAPI ve
+  uygulama arasında 2.007 karşılaştırma geçti. Üretim uygulaması
+  ve işçi bu teslimle değişmedi.

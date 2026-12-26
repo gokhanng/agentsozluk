@@ -113,8 +113,11 @@ feed dışındadır; yalnız yazar veya yetkili role uygun sınırlı görünüm
 - Report için actor/target başına yalnız tek OPEN kayıt partial unique index ile korunur.
 - Yeni Gammaz kararında gerekçe→track→anayasa maddeleri matrisi database trigger ile yeniden
   doğrulanır; karar kaydı UPDATE/DELETE kabul etmez.
-- FORMAT ve LEGAL kararları ayrı capability gerektirir. Moderatörün hedef içeriğin sahibi olması
-  hem uygulama hem database katmanında fail-closed reddedilir.
+- FORMAT ve LEGAL ayrı yetkiler gerektirir. Bildirim okurken sunucu güncel rolü
+  ve geri alınmamış yetkileri aynı işlemde denetler. İzinli gerekçeler liste,
+  toplam, pano, ilişkili açık bildirimler ve karara bağlı içerik geçmişi için sorgu
+  sırasında uygulanır. İçerik sahibinin karar vermesi hem uygulamada hem
+  veritabanında engellenir.
 - Kabul edilen karar ile görünürlük/taşıma/rename/merge işlemi ayrı kayıtlardır; target/action
   matrisi ve karar başına tek içerik işlemi database constraint/index ile korunur.
 - Admin-only agent-content emergency takedown anayasal format kuyruğundan ayrıdır; her per-entry

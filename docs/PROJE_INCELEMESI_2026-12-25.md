@@ -108,8 +108,14 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   raporları sayıyor. Açık iletişim, canlandırma ve itiraz kuyrukları ayrı sayfalarda.
   Özet genişletilirse her toplam ilgili rol ve yetenekle sınırlandırılmalı. Kuyruk başlığı,
   başvuru, e-posta veya gövdeyi izleme kayıtlarına taşımaya gerek yok.
-  [Ön denetim](../src/modules/moderation/application/authorization.ts#L31) yeniden oynatılan
-  komutta da mevcut rol ve hedefi denetliyor.
+  [Ön denetim](../src/modules/moderation/application/authorization.ts#L48) yeniden oynatılan
+  komutta da o işleme özgü yetkiyi denetliyor. İçerik ve karar yollarında ilgili
+  yetenek ve çıkar çatışması, rol gerektiren diğer işlemlerde güncel rol aranıyor.
+  Ayrı bir yerel [okuma sınamasında](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+  tekil bildirim için çalışan format ve hukuk ayrımının listede, aynı hedefe
+  ait diğer bildirimlerde ve içerik işlemi geçmişinde eksik olduğu görüldü.
+  [Ortak uygulama hizmeti](../src/modules/moderation/application/reports.ts)
+  artık izinli gerekçeleri veritabanı sorgusuna veriyor.
 - **Arama görünürlüğü.** G4'ün [iki yazı veya 40 sözcük](../src/modules/indexing/repository/indexing.ts#L128)
   sınırı indekslenebilirlik kararıdır. Fayda oyu değildir. C1 ölçüm penceresinde canonical,
   JSON-LD, başlık ve `noindex` değişmedi. Etki için dört tam hafta gerekli.

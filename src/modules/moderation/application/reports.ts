@@ -8,6 +8,7 @@ import {
   requireModerationCapability,
   requireAnyModerationCapability,
   requireModerator,
+  visibleReportReasons,
 } from "@/modules/moderation/domain/authorization";
 import {
   assertNoModerationConflict,
@@ -15,6 +16,7 @@ import {
   constitutionalArticlesForGammazReason,
   reviewTrackForGammazReason,
   type GammazDecisionOutcome,
+  type ModerationReviewTrack,
 } from "@/modules/moderation/domain/constitutional-moderation";
 import { isGammazReason } from "@/modules/moderation/domain/gammaz";
 import { appendModerationAction } from "@/modules/moderation/repository/history";
@@ -171,14 +173,17 @@ export async function createReport(
 export async function getModerationReports(
   client: DatabaseClient,
   actor: ActorContext,
-  input: Parameters<typeof listReports>[1],
+  input: Parameters<typeof listReports>[1] & { reviewTrack?: ModerationReviewTrack },
 ) {
   return client.$transaction(async (transaction) => {
-    const principal = await findModerationActor(transaction, actor.actorId);
+    const principal = requireModerator(
+      await findModerationActor(transaction, actor.actorId),
+      actor,
+    );
     if (input.reviewTrack)
       requireModerationCapability(principal, actor, capabilityForReviewTrack(input.reviewTrack));
     else requireAnyModerationCapability(principal, actor, ["FORMAT_MODERATOR", "LEGAL_REVIEWER"]);
-    return listReports(transaction, input);
+    return listReports(transaction, input, visibleReportReasons(principal, input.reviewTrack));
   });
 }
 
@@ -188,28 +193,27 @@ export async function getModerationReport(
   reportId: string,
 ) {
   return client.$transaction(async (transaction) => {
-    requireModerator(await findModerationActor(transaction, actor.actorId), actor);
+    const viewer = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
     const report = await findReportDetail(transaction, reportId);
     if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");
     if (isGammazReason(report.reason))
       requireModerationCapability(
-        await findModerationActor(transaction, actor.actorId),
+        viewer,
         actor,
         capabilityForReviewTrack(reviewTrackForGammazReason(report.reason)),
       );
-    else requireModerator(await findModerationActor(transaction, actor.actorId), actor);
+    const allowedReasons = visibleReportReasons(viewer);
     const [target, relatedReports, moderationActions] = await Promise.all([
       findReportTarget(transaction, report.targetType, report.targetId),
-      listRelatedReports(transaction, report.targetType, report.targetId),
-      listTargetModerationHistory(transaction, report.targetType, report.targetId),
+      listRelatedReports(transaction, report.targetType, report.targetId, allowedReasons),
+      listTargetModerationHistory(transaction, report.targetType, report.targetId, allowedReasons),
     ]);
     /*
       Rapor bağlantısız içerik işlemi (ör. gizlenen entry'yi geri açma) FORMAT_MODERATOR ister;
       sayfa düğmeyi yalnız bu yetenek varsa gösterir (Sol, 12 Ekim).
     */
-    const viewer = await findModerationActor(transaction, actor.actorId);
     const viewerCanFormat =
-      viewer?.moderationCapabilities?.some((record) => record.capability === "FORMAT_MODERATOR") ??
+      viewer.moderationCapabilities?.some((record) => record.capability === "FORMAT_MODERATOR") ??
       false;
     return { report, target, relatedReports, moderationActions, viewerCanFormat };
   });

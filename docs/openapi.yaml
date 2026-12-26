@@ -785,6 +785,7 @@ paths:
   /api/v1/moderation/dashboard:
     get:
       operationId: getModerationDashboard
+      description: Açık ve son 24 saatteki bildirimler etkin yetkilerle sınırlıdır. Son 24 saatin işlemleri aynı bildirimlere bağlı olanlar ve bildirimden bağımsız olanlardır.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       responses:
@@ -796,6 +797,7 @@ paths:
   /api/v1/moderation/reports:
     get:
       operationId: listModerationReports
+      description: Etkin insan moderatör veya yönetici ve en az bir inceleme yetkisi gerekir. Liste, gerekçe filtresi ve toplam izinli format ve hukuk bildirimleriyle tarihsel kayıtları kapsar.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -849,6 +851,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ReportId" }]
     get:
       operationId: getModerationReport
+      description: Gammaz bildiriminde ilgili format veya hukuk yetkisi aranır. Bağlı bildirim ve karardan doğan içerik işlemleri de izinli gerekçelerle sınırlıdır. Tarihsel bildirimler moderatör ve yöneticiler için salt okunurdur.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       responses:
