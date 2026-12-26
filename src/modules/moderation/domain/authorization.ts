@@ -7,6 +7,7 @@ import {
 } from "@/modules/moderation/domain/gammaz";
 import {
   capabilityForReviewTrack,
+  isContentActionAllowed,
   reviewTrackForGammazReason,
   type ModerationReviewTrack,
 } from "@/modules/moderation/domain/constitutional-moderation";
@@ -60,9 +61,62 @@ export function requireModerationCapability(
     throw new AppError(
       "MODERATION_CAPABILITY_REQUIRED",
       403,
-      `Bu işlem için ${capability} capability’si gerekir.`,
+      "Bu işlem için gereken moderasyon yetkiniz yok.",
     );
   return user;
+}
+
+// Tarihsel bildirimlerin inceleme hattı yok. Gammaz için sonuç veya hedef
+// eşleşmesi açıklanmadan önce mevcut hattın yetkisi doğrulanır.
+export function authorizeGammazReview(
+  user: ModerationPrincipal,
+  actor: ActorContext,
+  reason: string,
+) {
+  if (!isGammazReason(reason)) return null;
+  const track = reviewTrackForGammazReason(reason);
+  requireModerationCapability(user, actor, capabilityForReviewTrack(track));
+  return { reason, track };
+}
+
+export function requireContentDecision<
+  T extends {
+    reason: string;
+    targetType: string;
+    targetId: string;
+    decision: { id: string; outcome: string } | null;
+  },
+>(
+  user: ModerationPrincipal,
+  actor: ActorContext,
+  report: T | null,
+  action: { targetType: "ENTRY" | "TOPIC"; targetId: string; actionType: string },
+) {
+  const review = report && authorizeGammazReview(user, actor, report.reason);
+  if (!review || report?.decision?.outcome !== "ACCEPTED")
+    throw new AppError(
+      "MODERATION_DECISION_REQUIRED",
+      409,
+      "İçerik işlemi için kabul edilmiş anayasal Gammaz kararı gerekir.",
+    );
+  if (report.targetType !== action.targetType || report.targetId !== action.targetId)
+    throw new AppError(
+      "MODERATION_DECISION_TARGET_MISMATCH",
+      422,
+      "Gammaz kararı bu içerik hedefiyle eşleşmiyor.",
+    );
+  if (!isContentActionAllowed(review.reason, action.targetType, action.actionType))
+    throw new AppError(
+      "MODERATION_ACTION_NOT_ALLOWED",
+      422,
+      "Bu Gammaz gerekçesi için seçilen içerik işlemi uygulanamaz.",
+    );
+  return { report, decisionId: report.decision.id };
+}
+
+// Bir inceleme hattı bile yoksa karar yolu bildirimin varlığını açıklamamalı.
+export function requireGammazReviewer(user: ModerationPrincipal, actor: ActorContext) {
+  requireAnyModerationCapability(user, actor, ["FORMAT_MODERATOR", "LEGAL_REVIEWER"]);
 }
 
 export function requireAnyModerationCapability(
@@ -81,7 +135,7 @@ export function requireAnyModerationCapability(
     throw new AppError(
       "MODERATION_CAPABILITY_REQUIRED",
       403,
-      "Bu moderasyon kuyruğu için uygun capability gerekir.",
+      "Bu işlem için gereken moderasyon yetkiniz yok.",
     );
   return user;
 }

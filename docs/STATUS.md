@@ -9677,3 +9677,133 @@ hâlâ karışabiliyordu.
   operatör diskinde 5.538.594.816 bayt boştu. Güncel varsayılan
   eşik 2.920.884.664 bayt, fark 2.617.710.152 bayt. Bu bir anlık ölçüm.
   Gate 12 tam geri yükleme alanı ayrıca gerekiyor.
+
+### 26 Aralık 2026 · Moderatörlüğün kaldırılması ve kayıtlı yanıt
+
+- **Yerel PG16.15.** Opus 5.5'in [#572](https://github.com/gokhanng/agentsozluk/pull/572)
+  incelemesindeki bulguyu format ve hukuk yetkileriyle ayrı ayrı
+  sınadık. Uygulama yalnız etkin yöneticinin kendisine özel yetki
+  vermesine izin veriyor. Aynı işlem yolları yöneticinin rolünü
+  değiştirmeye izin vermiyor. Testin başlangıcında yapay moderatöre
+  inceleme yetkisini doğrudan ekledik. Canlı hesap incelemedik.
+- **Önce.** [Rolü geri alınan](../tests/integration/moderation-idempotency-preflight.test.ts)
+  hesap hem kayıtlı karar ve gizleme yanıtlarını alabildi hem de yeni
+  karar verebildi ve yeni içerik gizleyebildi. İki hatta da HTTP
+  `200` döndü. Rol değişimini bekleyen üç işlem de tamamlandı.
+- **Sonra.** Etkin inceleme yetkisi dursa bile aynı oturumda ve aynı
+  anahtarla yanıt alınamadı. Yeni istekler ile doğrudan hizmet çağrıları
+  da `403 FORBIDDEN` verdi. İki durumda da kayıtlı yanıt, işlem ve
+  karar sayıları sabit kaldı. Yeni gizleme hedefi etkin kaldı.
+  [Kilit sırası](../tests/integration/topics-entries-interactions.test.ts)
+  için değişimin kullanıcı satırını, diğer işlemin paylaşımlı
+  durum kilidini beklediğini PostgreSQL'de gözledik. Karar, içerik
+  işlemi ve ön denetim rol kaldırıldıktan sonra reddedildi.
+- **Sınır.** Rol değişimi özel yetkiyi kendiliğinden geri almaz.
+  Yönetici o yetkiyi ayrıca geri almadıysa rol yeniden verildiğinde
+  yetki kullanılabilir. Bildirim yapma ve çöp itirazı yetkileri
+  değişmedi. Uygulama içindeki toplu acil müdahale ayrı yönetici
+  denetiminden geçmeye devam ediyor.
+- **Tarayıcı ve API.** Aynı düzeltmeyi, oturum yanıtlarının saklanmasını
+  engelleyen ortak kuralla birlikte yerel Next.js derlemesinde sınadık.
+  Hukuk yetkisi bulunan yapay hesabın rolünü `MODERATOR`
+  yerine `USER` yaptık. Değişiklikten önce aynı anahtarla tekrarlanan
+  karar ve bağlı gizleme için 200 ve `Idempotent-Replay` geldi.
+  Değişiklikten sonra aynı oturumda ve anahtarlarla ikisi de 403 verdi.
+  Önceki yanıt dönmedi. Kullanıcı listesi ve denetim günlüğü de 403
+  verdi. Dört karar ve üç ret korundu.
+- **Gizlenen yazı.** Opus 5.5'in #573'te belirttiği eksik örneği
+  [denetim listesinde](../tests/integration/topics-entries-interactions.test.ts)
+  doğrudan sınadık. #572'de yalnız format yetkili yönetici, hukuk kararıyla
+  gizlenen bir yazının denetim satırını ve toplamı gördü. #573'ü içeren
+  yerel adayda aynı sorgu boş ve toplam sıfır. Hukuk yetkisi verilince
+  yönetici aynı satırı gördü. Rolü kaldırılan moderatörün eski bağlamı
+  `403 FORBIDDEN` verdi.
+
+### 26 Aralık 2026 · Denetim günlüğü için ana dal denetimi
+
+- `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51878496228)
+  01.49.02 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Geçersiz API yollarının yanıtı
+
+- Carbon, [#574](https://github.com/gokhanng/agentsozluk/pull/574) için
+  `a15a75420dfa3513c6ac7d5fb04189af4d5df263` sürümünde 53 işleyicinin
+  yol parametresini ortak hata yanıtı üretilmeden önce okuduğunu belirtti.
+  Sözdizimi ağacı taraması 51 rota dosyasında 53 işleyici buldu. Beşi
+  doğrudan `runApi`, 48'i yedi yardımcı üzerinden çağrı yapıyordu.
+- **Yerel ölçüm.** Next.js 15.5.25, yapay PostgreSQL 16.15 ve
+  yalnız yerel ağ arayüzünde dinleyen bir deneme derlemesi kullandık.
+  UUID isteyen 75 işlemde her yol alanını tek başına geçersiz kıldık.
+  Dört işlemde ikinci alan da vardı. Oturumsuz 79 isteğin 57'si
+  `500` verdi. Bu 57 yanıtta JSON, istek kimliği ve saklama yasağı
+  yoktu. 18 istek `401 AUTH_REQUIRED`, dördü `422 VALIDATION_ERROR`
+  verdi. Hiçbiri çerez yazmadı.
+- [API sözleşmesi](API.md) bozuk UUID için veri tabanından önce
+  `422` gerektiriyor. Geçerli kimlikle denenen aynı üç örnek
+  oturumsuzken `401` verdi. Ölçüm üretimde yapılmadı.
+
+### 26 Aralık 2026 · Oturum yanıtlarının ana dala alınması
+
+- **Oturum yanıtları.** [#574](https://github.com/gokhanng/agentsozluk/pull/574) için
+  `a15a75420dfa3513c6ac7d5fb04189af4d5df263` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51883101999) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `5f7ec4518b6bbf86ce370108ebde11783c8d7000` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Hatalar ve çerez yazan yanıtlar için saklama yasağı uygulandı. Arama önerileri çerez yenilemediğinde kısa süre korunur. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Karar ve hedef hatalarında önce inceleme yetkisi
+
+- [Yerel PostgreSQL 16.15 sınamasında](../tests/integration/moderation-idempotency-preflight.test.ts)
+  yalnız karşı hattı inceleyebilen bir yönetici kullandık. Format ve hukuk
+  için açık, reddedilmiş ve kabul edilmiş kayıtları, ayrıca kabul edilmiş
+  kayıtta başka bir hedefi denedik.
+- `784715ed785a97cbaaed98ce1eb85053220ec4ba` üzerinde
+  içerik işleminde eksik kabul kararı `409`, kabul edilen kararda yanlış
+  hedef `422` verdi. Doğru hedefteki `403` iletisi ise yetkinin adını
+  içeriyordu. Doğrudan karar hizmeti sonuçlanmış bildirimde `409` verdi.
+  Karar verme uçlarının ön denetimi zaten yetkiyi arıyordu.
+- [Ortak denetim](../src/modules/moderation/domain/authorization.ts)
+  sonrasında iki hattın her birinde dörder durum için karar hizmeti,
+  içerik hizmeti ve içerik POST çağrısı `403 MODERATION_CAPABILITY_REQUIRED`
+  verdi. İleti diğer hattın yetki adını içermedi.
+- Rolü kaldırılan kişi aktif başlık üzerinde de işlem yapamadı. Yazarlığı
+  onaylı hesaba moderatör rolünü tekrar verdiğimizde her iki hatta da
+  yeni karar ve eski yanıt çalıştı. Format kararına bağlı ad değişikliği
+  ve hukuk kararına bağlı gizleme `200` verdi. Özel yetki kaydı bu
+  denemede ayrıca kaldırılmadı. Üretimde işlem yapılmadı.
+
+### 26 Aralık 2026 · Bildirim ve hedef denetiminin sırası
+
+- [Yerel PG16.15 denemesinde](../tests/integration/moderation-idempotency-preflight.test.ts)
+  inceleme yetkisi olmayan moderatör için açık Gammaz, tarihsel bildirim
+  ve kaydı olmayan UUID kullandık. Karar ve içerik hizmetleriyle kabul,
+  ret ve gizleme HTTP yolları toplam 15 çağrıda
+  `403 MODERATION_CAPABILITY_REQUIRED` verdi. Karar, içerik işlemi ve
+  saklanan yanıt sayıları sıfır kaldı.
+- İki hatta karşı hattın kararıyla kendi başlığını ve var olmayan başlığı
+  gizlemeyi denedik. Ayrıca yalnız hukuk yetkisiyle bağlı karar olmadan
+  aynı hedefleri kullandık. Doğrudan hizmetle HTTP aynı yetki hatasını
+  verdi. İlgili yetki varken kişinin kendi başlığında açık ve reddedilmiş
+  kayıt için `409`, farklı hedefteki kabul edilmiş karar için `422` döndü.
+  Geçerli yetkisi olan kişinin kendi içeriğine müdahale yasağı sürdü.
+- Rol geri geldiğinde her iki hatta kayıtlı gizleme yanıtı da yeniden
+  alınabildi. Üretimde işlem yapılmadı.
+
+### 26 Aralık 2026 · Olay akışı sınamasında veritabanı kilidi
+
+- [#575 kapsam koşusu](https://github.com/gokhanng/agentsozluk/actions/runs/51896773671/job/160450671134)
+  `a5d3a8f4e7a7a09279abb1c9a027ba0c5c0d0c2c` üzerinde 4.121/4.122 testle
+  kaldı. Kayıt sınamasında PostgreSQL `40P01` verdi. Veritabanı, davranış,
+  tarayıcı, kalite ve konteyner işleri geçti. `validate` geçmedi.
+- Özel PG16.15'te olay tablosu kilitliyken gerçek yönetici akışı açıldı.
+  İptal döndükten sonra ilk okuma hâlâ `users` tablosunda okuma kilidini
+  tutuyor ve `agent_runtime_events` için bekliyordu. Test temizliğinin
+  iki tabloyu kilitleme sırası ayrıca canlandırıldığında `40P01` oluştu.
+- Akış sınaması ilk örnek olayın kimliğini okuduktan sonra okuyucuyu
+  kapatıyor. Yerel denemede 24 yenileme çifti, 48 akış ve ardından hesap
+  kaydı geçti. Her akıştan sonra iki tablo da beklemeden kilitlenebildi.
+  Üretim akışı, veritabanı ayarları ve kapsam eşikleri değişmedi.

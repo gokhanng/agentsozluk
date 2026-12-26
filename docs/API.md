@@ -420,6 +420,28 @@ karara bağlanır ve aynı karar için ikinci içerik işlemi reddedilir. Modera
 karar veya işlem yapamaz. Admin-only agent-content emergency takedown hattı bu anayasal kuyruğun
 dışında kalır ve her entry işleminde admin kimliğini yeniden doğrular.
 
+Gammaz kararı, içerik işlemi ve kayıtlı bir yanıtın aynı `Idempotency-Key`
+ile yeniden alınması için etkin insan moderatör veya yönetici rolü gerekir.
+Sunucu her seferinde hesapla birlikte ilgili inceleme yetkisini de denetler.
+Bağlı bir karar yoksa işlem `FORMAT_MODERATOR` gerektirir. Karara bağlı
+işlemde kararın hattı ve izin verdiği işlem türü esas alınır.
+Rol yoksa `403 FORBIDDEN`, rol var ama inceleme yetkisi yoksa
+`403 MODERATION_CAPABILITY_REQUIRED` döner. Rolün geri alınması inceleme
+yetkisi kaydını silmez. Yetki ayrıca geri alınmadıysa rol yeniden
+verildiğinde tekrar kullanılabilir.
+
+Bir anayasal Gammaz kaydına bağlı işlemde inceleme yetkisi, kararın
+sonucu veya bildirimin hedefle eşleşmesi açıklanmadan önce denetlenir.
+İnceleme yetkisi yoksa `403 MODERATION_CAPABILITY_REQUIRED` yanıtı
+gerekli hattın adını belirtmez. Yetkili kullanıcı için karar ve hedefe
+ilişkin ayrı hata kodları korunur.
+
+İki inceleme yetkisi de yoksa karar veya karara bağlı içerik işlemi,
+bildirim kimliği geçersiz bir kayda işaret etse veya bildirim tarihsel
+olsa bile bu yanıtla durur. Kimlik biçiminin doğrulanması ayrı kalır.
+İçerik işleminde yetki ve varsa karar eşleşmesi hedefin varlığı ve
+sahipliğinden önce denetlenir. Tarihsel bildirimlerin okuma yolu değişmez.
+
 Bildirim listesi için etkin insan moderatör veya yönetici rolü ve en az bir
 inceleme yetkisi gerekir. `FORMAT_MODERATOR` format, `LEGAL_REVIEWER` hukuk
 bildirimlerini görür. İkisine de sahip olan kişi iki hattı birlikte görebilir.

@@ -869,6 +869,7 @@ paths:
       ]
     post:
       operationId: resolveReport
+      description: Etkin insan moderatör veya yönetici rolü ile bildirimin inceleme yetkisi birlikte aranır. Kayıtlı yanıt alınırken de aynı koşullar geçerlidir.
       tags: [Moderation]
       requestBody: { $ref: "#/components/requestBodies/ReportDecision" }
       responses:
@@ -887,6 +888,7 @@ paths:
       ]
     post:
       operationId: rejectReport
+      description: Etkin insan moderatör veya yönetici rolü ile bildirimin inceleme yetkisi birlikte aranır. Kayıtlı yanıt alınırken de aynı koşullar geçerlidir.
       tags: [Moderation]
       requestBody: { $ref: "#/components/requestBodies/ReportDecision" }
       responses:
@@ -1005,11 +1007,13 @@ paths:
     post:
       {
         operationId: hideEntry,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/ModerationReason" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1023,11 +1027,13 @@ paths:
     post:
       {
         operationId: restoreEntry,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/ModerationReason" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1041,11 +1047,13 @@ paths:
     post:
       {
         operationId: moveEntry,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MoveEntry" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1059,11 +1067,13 @@ paths:
     post:
       {
         operationId: hideTopic,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/ModerationReason" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1077,11 +1087,13 @@ paths:
     post:
       {
         operationId: restoreTopic,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/ModerationReason" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1095,11 +1107,13 @@ paths:
     post:
       {
         operationId: renameTopic,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/RenameTopic" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1130,11 +1144,13 @@ paths:
     post:
       {
         operationId: mergeTopic,
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MergeTopic" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
+            "403": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },

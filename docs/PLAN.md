@@ -25,9 +25,9 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   [olay adlarının ayrımı](STATUS.md#26-aralık-2026--sunucu-ve-işçi-olaylarının-kod-teslimi)
   ana dala alındı. Uygulama ve işçi birlikte güncellenecek.
 - **E3.** [Yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
-  ve [oturum yanıtları](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
-  yerelde doğrulandı. Canlıya geçiş ve geçiş sonrası denetimler açık.
-  [Denetim günlüğündeki görünürlük](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü) yerelde sınandı.
+  (#572), [denetim günlüğü](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
+  (#573) ve [oturum yanıtları](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
+  ([#574](https://github.com/gokhanng/agentsozluk/pull/574)) ana dalda. Canlıya geçiş ve denetimler açık.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   Eski kura puanları güncel ölçüme karışmaz.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
@@ -159,6 +159,11 @@ Yalnız bir hatta yetkili kullanıcı öbür hattaki kayıtların ayrıntısın�
 işlemlerini veya liste ve pano toplamlarını alamamalı. Üretimde örnek bildirim oluşturma.
 Geçişte [denetim kayıtlarını ve işleme bağlı gerekçeleri](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
 de doğrula. Ayırt edilemeyen iki işlemden biri izin dışındaysa ikisi de gizlenir.
+Canlı geçişte karar, içerik işlemi ve kayıtlı yanıtlarda güncel rol ile
+inceleme yetkisinin birlikte arandığını mevcut kayıtlarla doğrula.
+[Karar ve içerik işlemlerinin](STATUS.md#26-aralık-2026--bildirim-ve-hedef-denetiminin-sırası)
+yerel örneklerini geçiş sürümünde tekrarla. Yetkisiz istekten hedefin
+varlığı, sahipliği veya karar sonucu öğrenilememeli.
 Yalnız hukuk yetkisinde [Gammazlar menüsünün](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
 doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat reddedilmeli.
 
@@ -174,6 +179,11 @@ doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat r
    daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
 4. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
+
+[Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
+görülen hatayı düzelt. Geçersiz UUID veya moderasyon yetkisi adıyla gelen
+istek, veri tabanına gitmeden `422 VALIDATION_ERROR` dönmeli. Geçerli
+yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 
@@ -244,6 +254,14 @@ doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat r
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 26 Aralık'ta [yönetici olay akışının sınaması](STATUS.md#26-aralık-2026--olay-akışı-sınamasında-veritabanı-kilidi)
+  ilk olayı okumadan kapandığı için test temizliğiyle çakışabiliyordu.
+  Düzeltme yerelde 48 akış ve ardından hesap kaydıyla sınandı.
+
+- 26 Aralık'ta [moderatör rolünün geri alınması](STATUS.md#26-aralık-2026--moderatörlüğün-kaldırılması-ve-kayıtlı-yanıt)
+  sonrası karar, içerik işlemi ve yanıt tekrarı yerelde sınandı. Geçmiş
+  yetki ve karar kayıtları korundu.
 
 - 25 Aralık'ta [oturum ve önbellek sınaması](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
   hesap, moderasyon, arama önerisi ve yönetici olay akışında doğrulandı.

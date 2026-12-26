@@ -10,18 +10,8 @@ import { isCanonicalSeedEntry } from "@/modules/entries/domain/entry";
 import { lockEntryState } from "@/modules/entries/repository/entries";
 import { lockTopicState, recalculateTopicCounter } from "@/modules/topics/repository/topics";
 import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
-import {
-  assertCanActOnUser,
-  requireModerationCapability,
-  requireModerator,
-} from "@/modules/moderation/domain/authorization";
-import {
-  assertNoModerationConflict,
-  capabilityForReviewTrack,
-  isContentActionAllowed,
-  reviewTrackForGammazReason,
-} from "@/modules/moderation/domain/constitutional-moderation";
-import { isGammazReason } from "@/modules/moderation/domain/gammaz";
+import { assertCanActOnUser, requireModerator } from "@/modules/moderation/domain/authorization";
+import { authorizeContentAction } from "@/modules/moderation/application/authorization";
 import {
   approveUserWriterRecord,
   findEntryForModeration,
@@ -42,7 +32,6 @@ import {
   updateUserSuspension,
 } from "@/modules/moderation/repository/actions";
 import { appendModerationAction } from "@/modules/moderation/repository/history";
-import { findReportDetail, findReportTarget } from "@/modules/moderation/repository/reports";
 import type {
   EntryMoveInput,
   ModerationReasonInput,
@@ -125,59 +114,13 @@ async function requireContentActionPermission(
     actionType: string;
   },
 ): Promise<{ reportId?: string; decisionId?: string }> {
-  const principal = await findModerationActor(transaction, actor.actorId);
-  const target = await findReportTarget(transaction, input.targetType, input.targetId);
-  if (
-    target &&
-    !assertNoModerationConflict({
-      actorId: actor.actorId,
-      targetOwnerId:
-        "authorId" in target
-          ? target.authorId
-          : "createdById" in target
-            ? target.createdById
-            : null,
-    })
-  )
-    throw new AppError(
-      "MODERATION_CONFLICT_OF_INTEREST",
-      403,
-      "Kendi içeriğiniz üzerinde moderasyon işlemi yapamazsınız.",
-    );
-  if (!input.sourceReportId) {
-    requireModerationCapability(principal, actor, "FORMAT_MODERATOR");
-    return {};
-  }
-  const report = await findReportDetail(transaction, input.sourceReportId);
-  if (
-    !report ||
-    !report.decision ||
-    report.decision.outcome !== "ACCEPTED" ||
-    !isGammazReason(report.reason)
-  )
-    throw new AppError(
-      "MODERATION_DECISION_REQUIRED",
-      409,
-      "İçerik işlemi için kabul edilmiş anayasal Gammaz kararı gerekir.",
-    );
-  if (report.targetType !== input.targetType || report.targetId !== input.targetId)
-    throw new AppError(
-      "MODERATION_DECISION_TARGET_MISMATCH",
-      422,
-      "Gammaz kararı bu içerik hedefiyle eşleşmiyor.",
-    );
-  const track = reviewTrackForGammazReason(report.reason);
-  requireModerationCapability(principal, actor, capabilityForReviewTrack(track));
-  if (!isContentActionAllowed(report.reason, input.targetType, input.actionType))
-    throw new AppError(
-      "MODERATION_ACTION_NOT_ALLOWED",
-      422,
-      "Bu Gammaz gerekçesi için seçilen içerik işlemi uygulanamaz.",
-    );
+  const principal = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
+  const { target, relation } = await authorizeContentAction(transaction, actor, principal, input);
+  if (!relation) return {};
   if (
     await transaction.moderationAction.findFirst({
       where: {
-        decisionId: report.decision.id,
+        decisionId: relation.decisionId,
         targetType: { not: "REPORT" },
       },
       select: { id: true },
@@ -188,9 +131,9 @@ async function requireContentActionPermission(
       409,
       "Bu Gammaz kararı için içerik işlemi daha önce uygulanmış.",
     );
-  if (!target || report.targetType !== input.targetType || report.targetId !== input.targetId)
+  if (!target)
     throw new AppError("MODERATION_DECISION_TARGET_MISMATCH", 422, "Gammaz hedefi bulunamadı.");
-  return { reportId: report.id, decisionId: report.decision.id };
+  return relation;
 }
 
 async function setEntryVisibilityWithAuthorization(

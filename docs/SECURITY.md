@@ -126,6 +126,11 @@ feed dışındadır; yalnız yazar veya yetkili role uygun sınırlı görünüm
   toplam, pano, ilişkili açık bildirimler ve karara bağlı içerik geçmişi için sorgu
   sırasında uygulanır. İçerik sahibinin karar vermesi hem uygulamada hem
   veritabanında engellenir.
+- Karar ve içerik işlemlerinde önce güncel moderatör veya yönetici rolü,
+  sonra konuya uygun yetki aranır. Denetim kayıtlı yanıt döndürülmeden
+  önce ve yazan hizmette ayrı ayrı yapılır. Rol değişimi kullanıcının
+  durum kilidini özel, denetim paylaşımlı alır. Bekleyen işlem rolü tekrar
+  okur. `GAMMAZ` ve `APPEAL_DECIDER` kendi kurallarını korur.
 - Denetim günlüğünden bildirim kanıtı veya kararı okunurken aynı
   gerekçe kümesi uygulanır. `report.created` ve `moderation.completed`
   için bağlı bildirimi bulamayan sorgu ayrıntı döndürmez. Kimliksiz

@@ -555,6 +555,10 @@ describe("authentication and accounts with PostgreSQL", () => {
     const admin = await createUser("admin_stream_cache");
     await integrationDatabase.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
     const saved = await createPersistedSession(admin.id);
+    const event = await integrationDatabase.agentRuntimeEvent.create({
+      data: { eventType: "test.cache", safeMessage: "Akış önbelleği sınaması.", metadata: {} },
+      select: { id: true },
+    });
     const events = () =>
       runtimeEvents(
         new NextRequest(applicationOrigin() + "/api/v1/admin/agent-runtime/events", {
@@ -563,6 +567,7 @@ describe("authentication and accounts with PostgreSQL", () => {
       );
     for (const renew of [true, false]) {
       const response = await events();
+      const reader = response.body?.getReader();
       try {
         expect(response.status).toBe(200);
         expect(response.headers.has("Set-Cookie")).toBe(renew);
@@ -570,8 +575,13 @@ describe("authentication and accounts with PostgreSQL", () => {
         expect(response.headers.get("Cache-Control")).toBe(
           "private, no-cache, no-store, no-transform",
         );
+        // İptal, başlamış veritabanı okumasını beklemez. İlk olayı alarak
+        // okumanın sonraki testin TRUNCATE işlemiyle çakışmasını önle.
+        const first = await reader?.read();
+        expect(first?.done).toBe(false);
+        expect(new TextDecoder().decode(first?.value)).toContain(`id: ${event.id}\ndata: `);
       } finally {
-        await response.body?.cancel();
+        await reader?.cancel();
       }
     }
   });
@@ -4087,6 +4097,10 @@ describe("reports and moderation with PostgreSQL", () => {
   it("requires the exact review capability, rejects target-owner conflicts and keeps decisions immutable", async () => {
     const reporter = await createUser("constitutional_reporter");
     const moderator = await createUser("constitutional_moderator");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
     const author = await createUser("constitutional_author");
     await grantGammazCapability(reporter.id);
     const externalTarget = await createTopic(author.id, "Anayasal Moderasyon Kararı");
@@ -4973,6 +4987,107 @@ describe("reports and moderation with PostgreSQL", () => {
     },
   );
 
+  it("hukuk kararına bağlı yazı gizlemede denetim satırı ve toplam güncel yetkiyi izler", async () => {
+    const db = integrationDatabase;
+    const admin = await createUser("audit_entry_admin");
+    const reviewer = await createUser("audit_entry_legal");
+    const reporter = await createUser("audit_entry_sender");
+    const owner = await createUser("audit_entry_owner");
+    await db.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+    await db.user.update({ where: { id: reviewer.id }, data: { role: "MODERATOR" } });
+    await grantReviewCapability(admin.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(reviewer.id, "LEGAL_REVIEWER", admin.id);
+    await grantGammazCapability(reporter.id, admin.id);
+    const { entry } = await createTopic(owner.id);
+    const report = await createReport(db, actor(reporter.id), {
+      targetType: "ENTRY",
+      targetId: entry.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Deneme yazısı için hukuki inceleme gerekiyor.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+    await decideReport(db, actor(reviewer.id), report.id, "ACCEPTED", {
+      resolutionNote: "Deneme yazısı hakkında gerekçe kabul edildi.",
+    });
+    const legal: ActorContext = { ...actor(reviewer.id), actorRole: "MODERATOR" };
+    await setEntryVisibility(db, legal, entry.id, true, {
+      sourceReportId: report.id,
+      reason: "Yazı hukuk incelemesi sonucunda gizlendi.",
+    });
+    const read = (viewer: ActorContext) =>
+      getAuditLogs(db, viewer, {
+        requestId: legal.requestId,
+        action: "entry.hidden",
+        skip: 0,
+        take: 1,
+      });
+    const [rows, total] = await read(legal);
+    expect(total).toBe(1);
+    expect(rows).toMatchObject([{ entityId: entry.id, action: "entry.hidden" }]);
+    await expect(read(actor(admin.id))).resolves.toEqual([[], 0]);
+
+    await setModeratorRole(db, actor(admin.id), reviewer.id, false, {
+      reason: "Deneme sırasında moderatörlük kaldırıldı.",
+    });
+    await expect(read(legal)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    await grantReviewCapability(admin.id, "LEGAL_REVIEWER");
+    await expect(read(actor(admin.id))).resolves.toEqual([rows, total]);
+  });
+
+  it.each(["karar", "içerik", "ön denetim"] as const)(
+    "rol geri alınırken bekleyen %s eski yetkiyle tamamlanamaz",
+    async (operation) => {
+      const db = integrationDatabase;
+      const admin = await createUser("demotion_admin");
+      const reviewer = await createUser("demotion_reviewer");
+      const reporter = await createUser("demotion_reporter");
+      const owner = await createUser("demotion_owner");
+      await db.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+      await db.user.update({ where: { id: reviewer.id }, data: { role: "MODERATOR" } });
+      await grantReviewCapability(reviewer.id, "FORMAT_MODERATOR", admin.id);
+      await grantGammazCapability(reporter.id, admin.id);
+      const { topic } = await createTopic(owner.id, "Eşzamanlı rol düşürme");
+      const report = await createReport(db, actor(reporter.id), {
+        targetType: "TOPIC",
+        targetId: topic.id,
+        reason: "TOPIC_CANONICALIZATION_REQUEST",
+        details: "Başlıkta düzeltme talebi örneği.",
+        evidence: { suggestedTitle: "Başlık adı önerisi" },
+      });
+      const stale = { ...actor(reviewer.id), actorRole: "MODERATOR" as const };
+      const reason = "Rol değişimiyle eşzamanlı inceleme denemesi.";
+      const run = () => {
+        if (operation === "karar")
+          return decideReport(db, stale, report.id, "REJECTED", { resolutionNote: reason });
+        if (operation === "içerik")
+          return setTopicVisibility(db, stale, topic.id, true, { reason });
+        return authorizeModerationCommand(db, stale, { reportDecisionId: report.id });
+      };
+      const blocker = await holdUserRowLock(reviewer.id);
+      const demotion = setModeratorRole(db, actor(admin.id), reviewer.id, false, { reason });
+      void demotion.catch(() => undefined);
+      try {
+        await waitForBlockedUserUpdate();
+        const command = run().then(
+          () => null,
+          (error: unknown) => error,
+        );
+        await waitForBlockedUserMutationLock();
+        await blocker.release();
+        await expect(demotion).resolves.toMatchObject({ role: "USER" });
+        await expect(command).resolves.toMatchObject({ code: "FORBIDDEN", status: 403 });
+      } finally {
+        await blocker.release();
+        await demotion;
+      }
+      expect(await db.gammazDecision.count()).toBe(0);
+      expect(await db.moderationAction.count({ where: { moderatorId: reviewer.id } })).toBe(0);
+      expect(
+        await db.topic.findUnique({ where: { id: topic.id }, select: { status: true } }),
+      ).toEqual({ status: "ACTIVE" });
+    },
+  );
+
   it("serializes review-capability revocation ahead of a concurrent moderation write", async () => {
     const admin = await createUser("role_race_admin");
     const moderator = await createUser("role_race_moderator");
@@ -5447,6 +5562,10 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
   it("links a constitutional hide reason to trash and closes the case on direct restore without profile penalty", async () => {
     const reporter = await createUser("trash_hide_reporter");
     const moderator = await createUser("trash_hide_moderator");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
     const author = await createUser("trash_hide_author");
     await Promise.all([
       grantGammazCapability(reporter.id),
