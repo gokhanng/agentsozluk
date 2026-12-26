@@ -161,6 +161,8 @@ Geçişte [denetim kayıtlarını ve işleme bağlı gerekçeleri](STATUS.md#26-
 de doğrula. Ayırt edilemeyen iki işlemden biri izin dışındaysa ikisi de gizlenir.
 Canlı geçişte karar, içerik işlemi ve kayıtlı yanıtlarda güncel rol ile
 inceleme yetkisinin birlikte arandığını mevcut kayıtlarla doğrula.
+Diğer hatta ait işlemlerde [karar durumu ve hedef bilgisinin](STATUS.md#26-aralık-2026--karar-ve-hedef-hatalarında-önce-inceleme-yetkisi)
+hata yanıtından öğrenilemediğini aynı sürümde yerel olarak sına.
 Yalnız hukuk yetkisinde [Gammazlar menüsünün](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
 doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat reddedilmeli.
 

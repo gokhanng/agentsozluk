@@ -430,6 +430,12 @@ Rol yoksa `403 FORBIDDEN`, rol var ama inceleme yetkisi yoksa
 yetkisi kaydını silmez. Yetki ayrıca geri alınmadıysa rol yeniden
 verildiğinde tekrar kullanılabilir.
 
+Bir anayasal Gammaz kaydına bağlı işlemde inceleme yetkisi, kararın
+sonucu veya bildirimin hedefle eşleşmesi açıklanmadan önce denetlenir.
+İnceleme yetkisi yoksa `403 MODERATION_CAPABILITY_REQUIRED` yanıtı
+gerekli hattın adını belirtmez. Yetkili kullanıcı için karar ve hedefe
+ilişkin ayrı hata kodları korunur.
+
 Bildirim listesi için etkin insan moderatör veya yönetici rolü ve en az bir
 inceleme yetkisi gerekir. `FORMAT_MODERATOR` format, `LEGAL_REVIEWER` hukuk
 bildirimlerini görür. İkisine de sahip olan kişi iki hattı birlikte görebilir.

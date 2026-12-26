@@ -11733,3 +11733,21 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   kontrol edildi. Birleşme `5f7ec4518b6bbf86ce370108ebde11783c8d7000` oldu.
   Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
   Hatalar ve çerez yazan yanıtlar için saklama yasağı uygulandı. Arama önerileri çerez yenilemediğinde kısa süre korunur. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Karar ve hedefe göre değişen ret yanıtları
+
+- `784715ed785a97cbaaed98ce1eb85053220ec4ba` için
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` rol düzeltmesinde
+  engel görmedi. İkinci hakem, kapanmış kararın doğrudan hizmette
+  yetki öncesinde ayrıldığını, rolün geri verilmesini ve format
+  kararına bağlı ad değişikliğini ayrıca sınamak gerektiğini belirtti.
+- PostgreSQL 16.15'te 03.08 UTC'de yetkisiz hizmet ve bağlı içerik
+  işlemleri için `expected 409 to be 403` ve `expected 422 to be 403`
+  görüldü. İki hatla sınırlı denemede yetki denetimini karar ve hedef
+  denetimlerinin önüne aldık. İki sınama da geçti.
+- 03.11 UTC'de aynı eski sürümü ayrı dizinde yalnız diğer hat yetkisiyle
+  ve açık, kabul, ret, yanlış hedef örnekleriyle yeniden sınadık.
+  İki örnek grubu da kaldı. Aynı genişletilmiş [sınama](STATUS.md#26-aralık-2026--karar-ve-hedef-hatalarında-önce-inceleme-yetkisi)
+  düzeltmeden sonra iki hatta da geçti. Doğrudan hizmeti, HTTP
+  ön denetimini ve rol geri geldikten sonraki olumlu işlemi birlikte
+  sına. Yalnız yinelenen yanıtın reddini yeterli görme.

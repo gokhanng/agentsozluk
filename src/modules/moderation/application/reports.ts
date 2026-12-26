@@ -5,6 +5,7 @@ import { AppError } from "@/lib/http/errors";
 import { appendAuditLog } from "@/modules/audit";
 import type { ActorContext } from "@/modules/auth/domain/actor";
 import {
+  authorizeGammazReview,
   requireModerationCapability,
   requireAnyModerationCapability,
   requireModerator,
@@ -14,11 +15,9 @@ import {
   assertNoModerationConflict,
   capabilityForReviewTrack,
   constitutionalArticlesForGammazReason,
-  reviewTrackForGammazReason,
   type GammazDecisionOutcome,
   type ModerationReviewTrack,
 } from "@/modules/moderation/domain/constitutional-moderation";
-import { isGammazReason } from "@/modules/moderation/domain/gammaz";
 import { appendModerationAction } from "@/modules/moderation/repository/history";
 import {
   createGammazDecisionRecord,
@@ -196,12 +195,7 @@ export async function getModerationReport(
     const viewer = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
     const report = await findReportDetail(transaction, reportId);
     if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");
-    if (isGammazReason(report.reason))
-      requireModerationCapability(
-        viewer,
-        actor,
-        capabilityForReviewTrack(reviewTrackForGammazReason(report.reason)),
-      );
+    authorizeGammazReview(viewer, actor, report.reason);
     const allowedReasons = visibleReportReasons(viewer);
     const [target, relatedReports, moderationActions] = await Promise.all([
       findReportTarget(transaction, report.targetType, report.targetId),
@@ -236,16 +230,16 @@ export async function decideReport(
     await lockReportForDecision(transaction, reportId);
     const report = await findReportDetail(transaction, reportId);
     if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");
+    const review = authorizeGammazReview(principal, actor, report.reason);
     if (report.status !== "OPEN")
       throw new AppError("REPORT_ALREADY_OPEN", 409, "Bu bildirim daha önce sonuçlandırılmış.");
-    if (!isGammazReason(report.reason))
+    if (!review)
       throw new AppError(
         "LEGACY_REPORT_READ_ONLY",
         409,
         "Tarihsel bildirim yalnız okunabilir; anayasal Gammaz kararı verilemez.",
       );
-    const reviewTrack = reviewTrackForGammazReason(report.reason);
-    requireModerationCapability(principal, actor, capabilityForReviewTrack(reviewTrack));
+    const reviewTrack = review.track;
     const target = await findReportTarget(transaction, report.targetType, report.targetId);
     if (
       !target ||
@@ -264,7 +258,7 @@ export async function decideReport(
       moderatorId: actor.actorId,
       reviewTrack,
       outcome,
-      constitutionalArticles: [...constitutionalArticlesForGammazReason(report.reason)],
+      constitutionalArticles: [...constitutionalArticlesForGammazReason(review.reason)],
       rationale: input.resolutionNote,
     });
     const updated = await decideReportRecord(transaction, reportId, {

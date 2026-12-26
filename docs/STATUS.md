@@ -9754,3 +9754,24 @@ hâlâ karışabiliyordu.
   kontrol edildi. Birleşme `5f7ec4518b6bbf86ce370108ebde11783c8d7000` oldu.
   Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
   Hatalar ve çerez yazan yanıtlar için saklama yasağı uygulandı. Arama önerileri çerez yenilemediğinde kısa süre korunur. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Karar ve hedef hatalarında önce inceleme yetkisi
+
+- [Yerel PostgreSQL 16.15 sınamasında](../tests/integration/moderation-idempotency-preflight.test.ts)
+  yalnız karşı hattı inceleyebilen bir yönetici kullandık. Format ve hukuk
+  için açık, reddedilmiş ve kabul edilmiş kayıtları, ayrıca kabul edilmiş
+  kayıtta başka bir hedefi denedik.
+- `784715ed785a97cbaaed98ce1eb85053220ec4ba` üzerinde
+  içerik işleminde eksik kabul kararı `409`, kabul edilen kararda yanlış
+  hedef `422` verdi. Doğru hedefteki `403` iletisi ise yetkinin adını
+  içeriyordu. Doğrudan karar hizmeti sonuçlanmış bildirimde `409` verdi.
+  Karar verme uçlarının ön denetimi zaten yetkiyi arıyordu.
+- [Ortak denetim](../src/modules/moderation/domain/authorization.ts)
+  sonrasında iki hattın her birinde dörder durum için karar hizmeti,
+  içerik hizmeti ve içerik POST çağrısı `403 MODERATION_CAPABILITY_REQUIRED`
+  verdi. İleti diğer hattın yetki adını içermedi.
+- Rolü kaldırılan kişi aktif başlık üzerinde de işlem yapamadı. Yazarlığı
+  onaylı hesaba moderatör rolünü tekrar verdiğimizde her iki hatta da
+  yeni karar ve eski yanıt çalıştı. Format kararına bağlı ad değişikliği
+  ve hukuk kararına bağlı gizleme `200` verdi. Özel yetki kaydı bu
+  denemede ayrıca kaldırılmadı. Üretimde işlem yapılmadı.

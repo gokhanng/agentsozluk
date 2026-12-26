@@ -5,16 +5,12 @@ import type { ActorContext } from "@/modules/auth/domain/actor";
 import { lockUserStates } from "@/modules/auth/repository/users";
 import {
   assertCanActOnUser,
+  authorizeGammazReview,
+  requireContentDecision,
   requireModerationCapability,
   requireModerator,
 } from "@/modules/moderation/domain/authorization";
-import {
-  assertNoModerationConflict,
-  capabilityForReviewTrack,
-  isContentActionAllowed,
-  reviewTrackForGammazReason,
-} from "@/modules/moderation/domain/constitutional-moderation";
-import { isGammazReason } from "@/modules/moderation/domain/gammaz";
+import { assertNoModerationConflict } from "@/modules/moderation/domain/constitutional-moderation";
 import {
   findContentAuthorizationTarget,
   findReportAuthorizationContext,
@@ -85,43 +81,7 @@ export function authorizeModerationCommand(
           transaction,
           options.contentAction.sourceReportId,
         );
-        if (
-          !sourceReport ||
-          !sourceReport.decision ||
-          sourceReport.decision.outcome !== "ACCEPTED" ||
-          !isGammazReason(sourceReport.reason)
-        )
-          throw new AppError(
-            "MODERATION_DECISION_REQUIRED",
-            409,
-            "İçerik işlemi için kabul edilmiş anayasal Gammaz kararı gerekir.",
-          );
-        if (
-          sourceReport.targetType !== options.contentAction.targetType ||
-          sourceReport.targetId !== options.contentAction.targetId
-        )
-          throw new AppError(
-            "MODERATION_DECISION_TARGET_MISMATCH",
-            422,
-            "Gammaz kararı bu içerik hedefiyle eşleşmiyor.",
-          );
-        requireModerationCapability(
-          principal,
-          actor,
-          capabilityForReviewTrack(reviewTrackForGammazReason(sourceReport.reason)),
-        );
-        if (
-          !isContentActionAllowed(
-            sourceReport.reason,
-            sourceReport.targetType,
-            options.contentAction.actionType,
-          )
-        )
-          throw new AppError(
-            "MODERATION_ACTION_NOT_ALLOWED",
-            422,
-            "Bu Gammaz gerekçesi için seçilen içerik işlemi uygulanamaz.",
-          );
+        requireContentDecision(moderator, actor, sourceReport, options.contentAction);
       }
       if (
         !assertNoModerationConflict({
@@ -137,13 +97,8 @@ export function authorizeModerationCommand(
       return;
     }
     if (options.reportDecisionId) {
-      if (!reportContext || !isGammazReason(reportContext.reason))
+      if (!reportContext || !authorizeGammazReview(moderator, actor, reportContext.reason))
         throw new AppError("REPORT_NOT_FOUND", 404, "Gammaz bulunamadı.");
-      requireModerationCapability(
-        principal,
-        actor,
-        capabilityForReviewTrack(reviewTrackForGammazReason(reportContext.reason)),
-      );
       if (
         !assertNoModerationConflict({
           actorId: actor.actorId,

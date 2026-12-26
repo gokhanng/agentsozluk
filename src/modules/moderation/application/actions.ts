@@ -12,16 +12,11 @@ import { lockTopicState, recalculateTopicCounter } from "@/modules/topics/reposi
 import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import {
   assertCanActOnUser,
+  requireContentDecision,
   requireModerationCapability,
   requireModerator,
 } from "@/modules/moderation/domain/authorization";
-import {
-  assertNoModerationConflict,
-  capabilityForReviewTrack,
-  isContentActionAllowed,
-  reviewTrackForGammazReason,
-} from "@/modules/moderation/domain/constitutional-moderation";
-import { isGammazReason } from "@/modules/moderation/domain/gammaz";
+import { assertNoModerationConflict } from "@/modules/moderation/domain/constitutional-moderation";
 import {
   approveUserWriterRecord,
   findEntryForModeration,
@@ -148,36 +143,16 @@ async function requireContentActionPermission(
     requireModerationCapability(principal, actor, "FORMAT_MODERATOR");
     return {};
   }
-  const report = await findReportDetail(transaction, input.sourceReportId);
-  if (
-    !report ||
-    !report.decision ||
-    report.decision.outcome !== "ACCEPTED" ||
-    !isGammazReason(report.reason)
-  )
-    throw new AppError(
-      "MODERATION_DECISION_REQUIRED",
-      409,
-      "İçerik işlemi için kabul edilmiş anayasal Gammaz kararı gerekir.",
-    );
-  if (report.targetType !== input.targetType || report.targetId !== input.targetId)
-    throw new AppError(
-      "MODERATION_DECISION_TARGET_MISMATCH",
-      422,
-      "Gammaz kararı bu içerik hedefiyle eşleşmiyor.",
-    );
-  const track = reviewTrackForGammazReason(report.reason);
-  requireModerationCapability(principal, actor, capabilityForReviewTrack(track));
-  if (!isContentActionAllowed(report.reason, input.targetType, input.actionType))
-    throw new AppError(
-      "MODERATION_ACTION_NOT_ALLOWED",
-      422,
-      "Bu Gammaz gerekçesi için seçilen içerik işlemi uygulanamaz.",
-    );
+  const { report, decisionId } = requireContentDecision(
+    principal,
+    actor,
+    await findReportDetail(transaction, input.sourceReportId),
+    input,
+  );
   if (
     await transaction.moderationAction.findFirst({
       where: {
-        decisionId: report.decision.id,
+        decisionId,
         targetType: { not: "REPORT" },
       },
       select: { id: true },
@@ -188,9 +163,9 @@ async function requireContentActionPermission(
       409,
       "Bu Gammaz kararı için içerik işlemi daha önce uygulanmış.",
     );
-  if (!target || report.targetType !== input.targetType || report.targetId !== input.targetId)
+  if (!target)
     throw new AppError("MODERATION_DECISION_TARGET_MISMATCH", 422, "Gammaz hedefi bulunamadı.");
-  return { reportId: report.id, decisionId: report.decision.id };
+  return { reportId: report.id, decisionId };
 }
 
 async function setEntryVisibilityWithAuthorization(
