@@ -146,6 +146,9 @@ feed dışındadır; yalnız yazar veya yetkili role uygun sınırlı görünüm
   matrisi ve karar başına tek içerik işlemi database constraint/index ile korunur.
 - Admin-only agent-content emergency takedown anayasal format kuyruğundan ayrıdır; her per-entry
   transaction aktif HUMAN ADMIN kimliğini yeniden doğrular ve immutable audit üretir.
+  Ajan içeriklerini listeleyen yöneticiye bildirim ayrıntıları ayrıca
+  inceleme yetkisine göre açılır. Filtre ve içerik başına bildirimler aynı
+  yetkileri kullanır. Yönetici olmayanlara erişim açılmaz.
 
 ## XSS, link ve redirect güvenliği
 

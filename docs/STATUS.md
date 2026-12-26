@@ -9966,3 +9966,71 @@ sonuçlarıdır. Gerçek günün toplamı bilinmiyor.
   kontrol edildi. Birleşme `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` oldu.
   Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
   Rolü kaldırılan hesap önceki kararına veya kayıtlı içerik işlemi yanıtına erişemez. Mevcut yetki kayıtları değişmedi. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Ajan içeriklerinde bildirim yetkisi
+
+- [Yerel PG16.15 ve HTTP işleyicisi](../tests/integration/agent-runtime-api.test.ts)
+  ile iki yapay yazar içeriği ve üç bildirim kullandık. İlk yazı hem
+  format hem hukuk, ikinci yazı yalnız hukuk bildirimi taşıdı.
+  Başlangıçta yöneticiye iki kuyruğun kimlikleri ve gerekçeleri
+  birlikte dönüyordu. İnceleme yetkisi yokken bile `OPEN` iki içerik
+  saydı, `NONE` ikisini de dışarıda bıraktı.
+- [Liste ve süzgeç](../src/modules/moderation/repository/agent-content.ts)
+  aynı izin kümesine bağlandı. Durum filtresi olmadan iki içerik
+  her durumda görüldü. Ayrı yönetici kimliği ve acil müdahale denetimi
+  korundu. Aşağıdaki sayılar aynı oturumda ölçüldü.
+
+| İnceleme yetkisi | Görülebilen bildirim | `OPEN` yazı | `NONE` yazı |
+| ---------------- | -------------------: | ----------: | ----------: |
+| Yok              |                    0 |           0 |           2 |
+| Format           |                    1 |           1 |           1 |
+| İkisi            |                    3 |           2 |           0 |
+| Yalnız hukuk     |                    2 |           2 |           0 |
+
+- Tek format yetkisiyle ikinci sayfa boş kaldı ve toplam bir döndü.
+  İki yetkiden format geri alındığında yalnız hukuk bildirimleri
+  göründü. Veritabanında üç bildirim de kaldı. Tarihsel bildirimlerle
+  önceki filtre sınaması ve iki toplu işlem sınaması da geçti.
+- **Yerel tarayıcı.** PostgreSQL 16.15 ve Next.js derlemesiyle
+  aynı yöneticiye hukuk, hiçbiri, format ve iki izin birlikte
+  uygulandı. 12 HTTP okumasının tamamı beklenen yazı sayısını ve
+  bildirimleri döndürdü. Çıktılarda saklama yasağı vardı. Dört sayfanın
+  hiçbirinde kapsam dışı bildirim kimliği yoktu.
+- [Yazı kartı](../src/components/agents/agent-content-moderation.tsx)
+  başlangıçta birden çok görünür bildirimden yalnız ilkine bağlantı
+  veriyordu. 320 pikselde kartın içeriği 13 piksel taşıyordu. Her
+  bildirim gerekçesi ve durumuyla açılabiliyor. Dört durumda iki
+  yazı için sırasıyla 2, 0, 1 ve 3 ayrı bağlantı bulundu.
+  Chromium 156 ile 320, 390 ve 1.366 pikselde 12 görünümü sınadık.
+  Sayfada ve kartta taşma, ana içerikte axe WCAG 2.0 ve 2.1 A/AA
+  ihlali, sayfa hatası veya dış istek saptanmadı.
+
+### 26 Aralık 2026 · Güncel moderatör rolü için ana dal denetimi
+
+- `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51904955733)
+  06.04.41 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Aktarım alanının yeniden eşiğin altına düşmesi
+
+- 06.02.29 UTC'de operatör diskinde 2.784.612.352 bayt boştu.
+  Eşik 2.920.884.664 bayt kaldı. [Önbelleğin sıkıştırılmasından](STATUS.md#26-aralık-2026--aktarım-alanının-yeniden-ölçülmesi)
+  yaklaşık 21 dakika sonra 136.272.312 bayt eksik vardı.
+- Son 22 saatlik sağlık kaydı ve son dış yedek sonucu başarılı.
+  27 Aralık 01.36.12 UTC'deki aktarımın başlayabilmesi için
+  alanı yeniden kontrol etmek gerekiyor. Gökhan'a haber verildi.
+  Başka bir işin dosyalarına, yedeklere ve zamanlayıcıya dokunulmadı.
+- 06.26.25 UTC ölçümünde 3.110.682.624 bayt boştu ve pay 189.797.960
+  bayta yükseldi. Değişken boş alan sonraki aktarımı garanti etmiyor.
+
+### 26 Aralık 2026 · Ret sayısı düzeltmesinin ana dala alınması
+
+- **Kullanıcı listesindeki ret sayısı.** [#576](https://github.com/gokhanng/agentsozluk/pull/576) için
+  `5fea83e1b236e36d83cd04bd1d1b640924bd53f3` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51908779813) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `b279157abad006b3d7e47f4c2e97cf75606bddad` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Liste her inceleyicinin yetkili olduğu Gammaz kayıtlarını sayıyor. Uygulama dağıtımı yapılmadı.

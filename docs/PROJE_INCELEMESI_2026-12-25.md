@@ -131,6 +131,9 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   [Kullanıcı listesindeki ret sayımı](STATUS.md#26-aralık-2026--kullanıcı-listesinde-görülebilen-retler)
   diğer kuyruktaki retleri de içeriyordu. Sorgu artık yalnız erişilebilen
   anayasal bildirimleri sayıyor.
+  [Yönetici içerik listesi](STATUS.md#26-aralık-2026--ajan-içeriklerinde-bildirim-yetkisi)
+  ayrıca sınandı. Bildirim kimliği ve gerekçesiyle birlikte bildirim
+  durumuna göre süzülen içerik sayısı da inceleme yetkisine bağlandı.
 - **Arama görünürlüğü.** G4'ün [iki yazı veya 40 sözcük](../src/modules/indexing/repository/indexing.ts#L128)
   sınırı indekslenebilirlik kararıdır. Fayda oyu değildir. C1 ölçüm penceresinde canonical,
   JSON-LD, başlık ve `noindex` değişmedi. Etki için dört tam hafta gerekli.

@@ -86,6 +86,21 @@ export const LEGAL_RISK_LABELS: Record<LegalRiskCategory, string> = {
   ILLEGAL_CONTENT: "Hukuka aykırı içerik",
 };
 
+export function reportStatusLabel(status: string): string {
+  switch (status) {
+    case "OPEN":
+      return "Açık";
+    case "RESOLVED":
+      return "Çözüldü";
+    case "REJECTED":
+      return "Reddedildi";
+    case "NONE":
+      return "Görebildiğim bildirim yok";
+    default:
+      return status;
+  }
+}
+
 export function gammazReasonLabel(reason: string): string {
   if (reason in REASON_LABELS) return REASON_LABELS[reason as GammazReason];
   if (reason in LEGACY_REASON_LABELS)

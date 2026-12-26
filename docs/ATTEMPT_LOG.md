@@ -11927,3 +11927,58 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   kontrol edildi. Birleşme `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` oldu.
   Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
   Rolü kaldırılan hesap önceki kararına veya kayıtlı içerik işlemi yanıtına erişemez. Mevcut yetki kayıtları değişmedi. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Yönetici içerik listesinin bildirim filtresi
+
+- **01.03–01.07 UTC, PG16.15.** Yerel taban
+  `096c5b9342977445427b2d15fbcd54edcc3cf051`. İlk yapay format
+  bildiriminde kanıt nesnesi eksikti. PostgreSQL `23514` ve
+  `reports_gammaz_evidence_required_check` verdi. Sınama verisinde
+  ilgili gerekçe için `evidence: {}` kullandık. İki bildireni ve
+  yönetici hesabını ayırdık. Veritabanı kuralını değiştirme.
+- Önce [gerçek istek yolunda](STATUS.md#26-aralık-2026--ajan-içeriklerinde-bildirim-yetkisi)
+  `expected 2 to be +0` ve `expected 2 to be 1` alındı. Ajan içeriğini
+  görebilen yönetici bütün bildirilen yazıları sayabiliyordu. Özet
+  ve süzgeçte aynı gerekçeler uygulandı. Dört odaklı PostgreSQL sınaması,
+  on bir birim sınaması, ESLint ve dar tip denetimi geçti. Durum filtresini
+  ve satırın içindeki kaydı ayrı ayrı denetle. Filtresiz içerik listesini
+  veya toplu yönetici işlemlerinin kapsamını inceleme yetkisiyle daraltma.
+- `096c5b9342977445427b2d15fbcd54edcc3cf051` tabanlı ilk birleşik
+  yerel derlemede üç yetki durumunda 320 piksel genişlikte kartta
+  13 piksel taşma ölçüldü. Ayrı bileşen sınaması
+  `expected [ …(1) ] to have a length of 3 but got 1` verdi.
+  Önceden yalnız ilk bildirimin kimliğiyle bağlantı kuruluyordu.
+  Düğmeler satıra sığmadığında alt satıra geçiyor. Her izinli
+  bildirim için gerekçe, durum ve bağlantı eklenince 4 PostgreSQL
+  ve 12 birim sınaması, ESLint ve dar tip denetimi geçti. Yeni
+  derlemede 12 HTTP okuması ile 12 görünüm doğrulandı. Bağlantı
+  sayısını bildirimli yazı sayısıyla karşılaştırma.
+
+### 26 Aralık 2026 · Güncel moderatör rolü için ana dal denetimi
+
+- `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51904955733)
+  06.04.41 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı. PR sonucunu ana dal doğrulaması yerine kullanma.
+
+### 26 Aralık 2026 · Aktarım eşiğinin ikinci kez kontrolü
+
+- Operatör, `5fea83e1b236e36d83cd04bd1d1b640924bd53f3`.
+  06.02.29 UTC'de pay −136.272.312 bayt, servis `Result=success` ve
+  `ExecMainStatus=0`. Son sağlık kaydı 06.02.01 UTC'de `SAGLIK OK`.
+  Alan hesabı son doğrulanmış boyutu ve betiğin geçerli asgari payını
+  kullanıyor. Önceki başarının yeni aktarım için alan sağladığını varsayma.
+  Boş alan değişiminin kaynağı saptanmadı.
+- 06.26.25 UTC'de aynı eşikte pay +189.797.960 bayta çıktı. Betik ve
+  zamanlayıcı değişmedi. Ek bir alan açma işlemi yapılmadı.
+
+### 26 Aralık 2026 · Ret sayısı düzeltmesinin ana dala alınması
+
+- **Kullanıcı listesindeki ret sayısı.** [#576](https://github.com/gokhanng/agentsozluk/pull/576) için
+  `5fea83e1b236e36d83cd04bd1d1b640924bd53f3` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51908779813) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `b279157abad006b3d7e47f4c2e97cf75606bddad` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Liste her inceleyicinin yetkili olduğu Gammaz kayıtlarını sayıyor. Uygulama dağıtımı yapılmadı.

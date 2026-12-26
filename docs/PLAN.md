@@ -52,8 +52,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - [26 Aralık dış yedeği](STATUS.md#26-aralık-2026--zamanlanmış-dış-yedek)
   zamanlayıcıyla başladı. `1.626.991.665` baytlık kopya `drive=VERIFIED` verdi.
   Operatör diskini ve bir sonraki çalışmanın alan eşiğini izlemeye devam et.
-  [05.41 UTC kontrolünde](STATUS.md#26-aralık-2026--aktarım-alanının-yeniden-ölçülmesi)
-  kalan pay 194.127.432 bayttı. Yeni çalışmadan önce tekrar ölç.
+  [Operatör diskinde](STATUS.md#26-aralık-2026--aktarım-alanının-yeniden-eşiğin-altına-düşmesi)
+  06.02 UTC'de 136.272.312 bayt eksik vardı, 06.26 UTC'de 189.797.960 bayt
+  pay kaldı. 27 Aralık aktarımı öncesinde tekrar ölç.
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
@@ -168,6 +169,8 @@ de doğrula. Ayırt edilemeyen iki işlemden biri izin dışındaysa ikisi de gi
 Canlı geçişte karar, içerik işlemi ve kayıtlı yanıtlarda güncel rol ile
 inceleme yetkisinin birlikte arandığını mevcut kayıtlarla doğrula.
 Kullanıcı listesindeki ret sayısı yalnız yetkili olunan kuyrukları içermeli.
+Aynı denetimi yöneticiye özel ajan içerikleri ekranında bildirim
+bağlantısı ve durum filtreleri için yap. Acil müdahale yetkisi korunur.
 [Okunmayan yönetici akışında](STATUS.md#26-aralık-2026--okunmayan-yönetici-akışında-sorgular)
 arkada süren olay sorgularını durdur. Yetkiyi bağlantı kurulurken ve her
 okumada denetle. İptal, yeniden bağlanma ve yavaş tüketimi yerelde doğrula.
@@ -270,6 +273,10 @@ yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 26 Aralık'ta [ajan içerikleri ekranının bildirimleri](STATUS.md#26-aralık-2026--ajan-içeriklerinde-bildirim-yetkisi)
+  dört yetki durumunda listede, açık bildirimlerde ve bildirimsiz
+  görünümde sınandı. Acil müdahale yolu değişmedi.
 
 - 26 Aralık'ta [kullanıcıya göre ret sayısı](STATUS.md#26-aralık-2026--kullanıcı-listesinde-görülebilen-retler)
   dört yetki durumunda aramayla ve yetki iptaliyle sınandı.
