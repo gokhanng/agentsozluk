@@ -116,6 +116,9 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   ait diğer bildirimlerde ve içerik işlemi geçmişinde eksik olduğu görüldü.
   [Ortak uygulama hizmeti](../src/modules/moderation/application/reports.ts)
   artık izinli gerekçeleri veritabanı sorgusuna veriyor.
+  [Yerel HTTP denemesinde](STATUS.md#25-aralık-2026--oturum-yanıtlarında-önbellek)
+  hesap ve moderasyon yanıtlarında saklama yasağı bulunmadığı görüldü.
+  Yeni denetim yanıt gönderilirken oturum çerezi yenilenmesini de kapsıyor.
   26 Aralık'taki [ikinci sınamada](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
   aynı bildirimin kanıtı ve kararı denetim listesinden de okunabildi.
   [Denetim sorgusu](../src/modules/moderation/repository/queries.ts)

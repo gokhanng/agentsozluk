@@ -9585,3 +9585,95 @@ hâlâ karışabiliyordu.
   İki ayrı inceleme yetkisi, ikisi birlikte ve son yetkinin geri alınması
   yapay oturumlarla sınandı. Kimlik, rol ve yetki kayıtları canlıda
   değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.
+
+### 25 Aralık 2026 · Oturum yanıtlarında önbellek
+
+- **Yerel HTTP deneyi.** PostgreSQL 16.15'te yapay oturumlarla iki
+  `next start` derlemesinde aynı 14 isteği karşılaştırdık. Önceki yerel
+  okur denemesiyle [ortak API işleyicisi](../src/lib/http/api.ts) ve
+  [yönetici olay akışı](../src/app/api/v1/admin/agent-runtime/events/route.ts)
+  dışında aynı kaynak kullanıldı. Pano bu yerel denemede zaten özel yanıt
+  veriyordu. HTTP durumları ve çerez yazılan iki adım değişmedi.
+- **Sonuç.** Hesap, kişisel çöp kutusu, moderasyon kullanıcıları, bildirimler,
+  hedef arama, denetim listesi, üç yetki reddi, oturumsuz hesap isteği ve
+  çerez yenileyen öneride toplam 11 yanıta `private, no-store` geldi.
+  Çerez yazılmayan iki öneride 30 saniyelik süre korundu. Biri ziyaretçi
+  için herkese açık, diğeri oturum için özeldi. Ek işleyici testinde yönetici
+  olay akışında hem yenilenen hem sıradan oturumla `no-transform` korundu.
+- **Sınır.** Deney yanıtların saklanma talimatını ölçtü. Canlı önbellekte
+  bir kaydın tutulduğunu veya başka bir hesaba verildiğini göstermiyor.
+  Yanıt gövdesi, çerezler ve ham başlıklar ölçüm kaydına alınmadı.
+
+### 26 Aralık 2026 · Gammaz listesi ve panonun ana dal denetimi
+
+- `a2e8fc8c93b052415f5c7e572055da732dddc2db` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51872895536)
+  01.05.01 UTC'de `validate` dahil yedi başarılı işle sonuçlandı.
+  Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Denetim günlüğü eşleşmeleri ve sorgu yükü
+
+- **Canlı, salt okunur.** `19360984016ad27bf59672459ac631e3b06a5f55`
+  sürümünde 01.20.16 UTC'de 507.362 denetim satırı, 70 bildirim
+  ve 421 moderasyon işlemi sayıldı. 01.22.37 UTC'de yeni
+  [eşleştirme koşulunu](../src/modules/moderation/repository/queries.ts)
+  toplu sayımla sınadık. Beş içerik eylemine uyan 349 satırın her biri
+  tam bir moderasyon işlemiyle eşleşti. 36'sı bildirime bağlıydı.
+  Eksik bağlantı veya birden fazla eşleşme bulunmadı. 104 bildirim ve
+  karar kaydından hiçbiri kayıp kimlik ya da eksik bildirim nedeniyle
+  dışarıda kalmadı. İki gözlem ayrı salt okunur işlemlerdir. Satır
+  gövdeleri ve kullanıcı kimlikleri alınmadı.
+- **Yerel PG16.15.** Aynı sorguda 1.000.000 yapay denetim satırı,
+  140 bildirim ve 700 yazı gizleme işlemi kullandık. 72 gizleme
+  bir bildirime bağlıydı. İki rol için de toplam ve ilk 20 kimlik
+  bağımsız hesapla aynı çıktı. Beşer ölçümün ortancası aşağıda.
+  Paralel işçi ve JIT kapalıydı. Sorgularda geçici blok yazımı sıfırdı.
+
+| Rol       | Görünür satır | Eski SQL | Yeni SQL |
+| --------- | ------------: | -------: | -------: |
+| Moderatör |       600.210 | 1.262 ms |   808 ms |
+| Yönetici  |       999.910 |   180 ms |   591 ms |
+
+- Yönetici sorgusu yaklaşık 0,41 saniye uzadı. İki sorgu da bu örnekte beş saniyelik
+  işlem sınırının altında kaldı. Bunlar tek bağlantıda SQL süreleridir.
+  Uygulama gecikmesi, canlı dağılım ve eşzamanlı yük ölçülmedi.
+
+### 26 Aralık 2026 · Ortak API işleyicisine ulaşan yollar
+
+- `096c5b9342977445427b2d15fbcd54edcc3cf051` üzerinde TypeScript
+  sözdizimi ağacında `src/app/api/v1` altındaki 137 rota dosyasını
+  taradık. 153 HTTP işlevinin 67'si doğrudan, 86'sı sekiz yardımcıdan
+  biriyle `runApi` döndürüyor. Dağılım 45 GET, 89 POST, 5 PATCH,
+  5 PUT ve 9 DELETE. Çerez yenilemesinin ardından ortak koşulu
+  uygulayacak yer bu işleyici. Bu sayılar kaynak denetimine aittir.
+  Bütün yolların canlıda çağrıldığı anlamına gelmez.
+- [Ayrı iki birim sınamasında](../tests/unit/http/api-errors.test.ts)
+  test işleyicisi 403 hatasına açık süre, doğrudan dönen 401'e de süre
+  ve dönüşüm yasağı verdi. İlk aday iki süreyi de korudu. Durum 400
+  ve üzerindeyse saklama süresini geçersiz kılınca dosyadaki 14 sınama
+  geçti. Dönüşüm yasağı ve `Vary` korundu. Gerçek işleyicilerin bu hata
+  durumlarına süre verdiği gözlenmedi.
+
+### 26 Aralık 2026 · Bildirimlerin denetim günlüğünde korunması
+
+- **Denetim günlüğü.** [#573](https://github.com/gokhanng/agentsozluk/pull/573) için
+  `096c5b9342977445427b2d15fbcd54edcc3cf051` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51876581190) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `b65429e1943add52f2eaf3f95010ade9a6d6cfdf` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Bildirim oluşturmada kanıt, karar kaydında sonuç ve bağlı
+  içerik işleminde gerekçe aynı izin kapsamına alındı. Eski kayıtlar
+  değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.
+
+### 26 Aralık 2026 · Zamanlanmış dış yedek
+
+- Operatör zamanlayıcısının başlattığı hizmet 01.36.25–01.50.46
+  UTC'de 861 saniyede, çıkış kodu `0` ile tamamlandı.
+  1.626.991.665 bayt, 63 tablo, `drive=VERIFIED` ve `local=deleted`
+  kaydedildi. Son doğrulanmış boyut dosyası yeni yedekle eşleşti.
+- Sonraki zamanlayıcı 27 Aralık 01.36.12 UTC. Kontrol sırasında
+  operatör diskinde 5.538.594.816 bayt boştu. Güncel varsayılan
+  eşik 2.920.884.664 bayt, fark 2.617.710.152 bayt. Bu bir anlık ölçüm.
+  Gate 12 tam geri yükleme alanı ayrıca gerekiyor.
