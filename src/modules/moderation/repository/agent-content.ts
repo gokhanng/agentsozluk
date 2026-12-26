@@ -1,5 +1,5 @@
 import { publicIds } from "@/lib/db/public-ids";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, ReportReason } from "@prisma/client";
 import { logger } from "@/lib/logging/logger";
 import { agentContentBulkTargetLimit } from "@/modules/moderation/domain/agent-content-limits";
 import type { AgentContentBulkActionInput } from "@/modules/moderation/validation/schemas";
@@ -28,12 +28,14 @@ export async function listAgentContentRecords(
   transaction: Prisma.TransactionClient,
   input: AgentContentListInput,
   now: Date,
+  allowedReportReasons: ReportReason[],
 ) {
   let reportEntryIds: string[] | undefined;
   if (input.reportStatus) {
     const reports = await transaction.report.findMany({
       where: {
         targetType: "ENTRY",
+        reason: { in: allowedReportReasons },
         ...(input.reportStatus === "NONE" ? {} : { status: input.reportStatus }),
       },
       distinct: ["targetId"],
@@ -115,7 +117,11 @@ export async function listAgentContentRecords(
   const [reports, locks] = await Promise.all([
     entryIds.length
       ? transaction.report.findMany({
-          where: { targetType: "ENTRY", targetId: { in: entryIds } },
+          where: {
+            targetType: "ENTRY",
+            targetId: { in: entryIds },
+            reason: { in: allowedReportReasons },
+          },
           select: { id: true, targetId: true, status: true, reason: true },
           orderBy: { createdAt: "desc" },
         })

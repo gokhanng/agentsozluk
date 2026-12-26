@@ -1,3 +1,4 @@
+import { reportStatusLabel } from "@/modules/moderation/domain/gammaz";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { AgentContentModeration } from "@/components/agents/agent-content-moderation";
@@ -121,7 +122,7 @@ export default async function AgentContentPage({
         <FilterInput label="Başlangıç" name="from" value={params.from} type="date" />
         <FilterInput label="Bitiş" name="to" value={params.to} type="date" />
         <FilterSelect
-          label="Bildirim"
+          label="Erişebildiğiniz bildirimler"
           name="reportStatus"
           value={params.reportStatus}
           options={["OPEN", "RESOLVED", "REJECTED", "NONE"]}
@@ -211,7 +212,9 @@ function FilterSelect({
       >
         <option value="">Tümü</option>
         {options.map((option) => (
-          <option key={option}>{option}</option>
+          <option key={option} value={option}>
+            {name === "reportStatus" ? reportStatusLabel(option) : option}
+          </option>
         ))}
       </select>
     </label>

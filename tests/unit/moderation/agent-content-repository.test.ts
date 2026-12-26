@@ -47,6 +47,7 @@ describe("agent content override filters", () => {
       transaction,
       { overrideStatus: "WITH_OVERRIDE", skip: 0, take: 20 },
       createdAt,
+      [],
     );
 
     const overrideFilter = { run: { provocationOverride: true } };
@@ -74,6 +75,7 @@ describe("agent content override filters", () => {
       transaction,
       { overrideStatus: "WITHOUT_OVERRIDE", skip: 0, take: 20 },
       createdAt,
+      [],
     );
 
     const withoutOverrideFilter = { run: { provocationOverride: false } };

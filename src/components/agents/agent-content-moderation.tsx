@@ -3,6 +3,7 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import Link from "next/link";
 import { agentContentBulkTargetLimit } from "@/modules/moderation/domain/agent-content-limits";
+import { gammazReasonLabel, reportStatusLabel } from "@/modules/moderation/domain/gammaz";
 import { entryPublicUrl } from "@/lib/routing/public-urls";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -324,7 +325,7 @@ export function AgentContentModeration({
                 }
                 className="mt-1"
               />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="title-item">{record.entry.topic.title}</h2>
@@ -342,25 +343,17 @@ export function AgentContentModeration({
                       </div>
                     ) : null}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Link className="button-secondary" href={entryPublicUrl(record.entry)}>
-                      Entry
+                      Yazıyı aç
                     </Link>
-                    {record.reports[0] ? (
-                      <Link
-                        className="button-secondary"
-                        href={`/moderasyon/raporlar/${record.reports[0].id}`}
-                      >
-                        Report
-                      </Link>
-                    ) : null}
                     <button
                       type="button"
                       className="button-secondary"
                       disabled={pending || reason.trim().length < 10}
                       onClick={() => void changeTopicLock(record)}
                     >
-                      {record.topicWriteLock ? "Lock kaldır" : "Topic’i 1 saat kilitle"}
+                      {record.topicWriteLock ? "Kilidi kaldır" : "Başlığı 1 saat kilitle"}
                     </button>
                   </div>
                 </div>
@@ -482,9 +475,30 @@ export function AgentContentModeration({
                     <dt className="font-medium text-muted">Kaynak kaydı</dt>
                     <dd>{provenanceLabel(record.action.provenance)}</dd>
                   </div>
-                  <div>
-                    <dt className="font-medium text-muted">Bildirim</dt>
-                    <dd>{record.reports.map(({ status }) => status).join(", ") || "Yok"}</dd>
+                  <div className="sm:col-span-2">
+                    <dt className="font-medium text-muted">Erişebildiğiniz bildirimler</dt>
+                    <dd>
+                      {record.reports.length === 0 ? (
+                        "Yok"
+                      ) : (
+                        <ul>
+                          {record.reports.map((report, index) => (
+                            <li key={report.id}>
+                              <Link
+                                className="inline-flex min-h-11 items-center gap-1 text-sm underline underline-offset-4"
+                                href={`/moderasyon/raporlar/${report.id}`}
+                              >
+                                <span className="sr-only">Bildirimi aç {index + 1}</span>
+                                <span>
+                                  {gammazReasonLabel(report.reason)} ·{" "}
+                                  {reportStatusLabel(report.status)}
+                                </span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </dd>
                   </div>
                   <div>
                     <dt className="font-medium text-muted">Başlık yazma kilidi</dt>

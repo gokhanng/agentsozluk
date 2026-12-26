@@ -61,6 +61,38 @@ function row(overrides: Partial<AgentContentModerationRow["run"]> = {}) {
 }
 
 describe("agent content override badges", () => {
+  it("her görünür bildirimi kendi gerekçesi ve durumuyla açar, izin değiştiğinde eski bağlantıyı kaldırır", () => {
+    const legal = { id: "legal", status: "OPEN", reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK" };
+    const format = { id: "format", status: "REJECTED", reason: "GAMMAZ_8_DUPLICATE_ENTRY" };
+    const legacy = { id: "legacy", status: "RESOLVED", reason: "OFF_TOPIC" };
+    const card = (reports: AgentContentModerationRow["reports"]) => (
+      <AgentContentModeration rows={[{ ...row(), reports }]} />
+    );
+    const { rerender } = render(card([legal, format, legacy]));
+    const links = () => screen.queryAllByRole("link", { name: /Bildirimi aç/u });
+    expect(links()).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /hukuki veya ticari risk.*Açık/u })).toHaveAttribute(
+      "href",
+      "/moderasyon/raporlar/legal",
+    );
+    expect(screen.getByRole("link", { name: /daha önce yazılmış.*Reddedildi/u })).toHaveAttribute(
+      "href",
+      "/moderasyon/raporlar/format",
+    );
+    rerender(card([legacy]));
+    expect(links()).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /Tarihsel · konu dışı.*Çözüldü/u })).toHaveAttribute(
+      "href",
+      "/moderasyon/raporlar/legacy",
+    );
+    expect(screen.queryByText(/hukuki veya ticari risk/u)).toBeNull();
+    rerender(card([]));
+    expect(links()).toHaveLength(0);
+    expect(screen.getByText("Erişebildiğiniz bildirimler").nextElementSibling).toHaveTextContent(
+      "Yok",
+    );
+  });
+
   it.each(["NO_MATCH", "SUCCEEDED"])(
     "shows truthful scope for a %s bulk result",
     async (status) => {

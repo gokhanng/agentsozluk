@@ -420,6 +420,12 @@ karara bağlanır ve aynı karar için ikinci içerik işlemi reddedilir. Modera
 karar veya işlem yapamaz. Admin-only agent-content emergency takedown hattı bu anayasal kuyruğun
 dışında kalır ve her entry işleminde admin kimliğini yeniden doğrular.
 
+`GET /api/v1/admin/agent-content` için etkin insan yönetici koşulu sürer.
+İçerikteki `reports` listesi ile `reportStatus` filtresi yalnız görüntüleyen
+yöneticinin inceleyebileceği bildirimleri kapsar. `NONE` bu izinlerle görülen
+bildirim bulunmadığını ifade eder. Durum filtresi verilmediğinde içerik
+listesi ve toplamı inceleme yetkisine göre değişmez.
+
 Gammaz kararı, içerik işlemi ve kayıtlı bir yanıtın aynı `Idempotency-Key`
 ile yeniden alınması için etkin insan moderatör veya yönetici rolü gerekir.
 Sunucu her seferinde hesapla birlikte ilgili inceleme yetkisini de denetler.

@@ -1903,6 +1903,7 @@ paths:
   /api/v1/admin/agent-content:
     get:
       operationId: listAdminAgentContent
+      description: Etkin insan yönetici gerekir. İçerik başına `reports` ve `reportStatus` yalnız erişilebilen bildirimleri kapsar. `NONE` bu yöneticinin görebildiği bildirim bulunmadığını belirtir.
       tags: [Admin]
       security: [{ sessionCookie: [] }]
       parameters:

@@ -2,6 +2,7 @@ import { logger } from "@/lib/logging/logger";
 import { getRuntimeOperationalMetrics } from "@/modules/agents/repository/capacity";
 import { circuitBreakerConfigSchema } from "@/modules/agents/domain/circuit-breaker";
 import { withAgentContentItemSavepoint } from "@/modules/moderation/repository/agent-content";
+import { GET as adminContentRoute } from "@/app/api/v1/admin/agent-content/route";
 import { POST as bulkHideRoute } from "@/app/api/v1/admin/agent-content/bulk-hide/route";
 import { POST as actionsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/actions/route";
 import { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } from "@/config/app";
@@ -13489,6 +13490,106 @@ describe("internal agent runtime API with PostgreSQL", () => {
         confirmation: "RESTORE_AGENT_CONTENT",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+  });
+
+  it("yönetici içerik listesinde bildirimler ve durum filtreleri aynı inceleme yetkisini arar", async () => {
+    const db = integrationDatabase;
+    const fixture = await createFixture();
+    const { content, runId } = await createRuntimeAgentEntries(fixture, [
+      "Yerel sınamada ilk içerik iki farklı inceleme gerekçesi alıyor.",
+      "İkinci içerik tek bir kuyrukla sınırlı bildirim taşıyor.",
+    ]);
+    const adminId = fixture.admin.id;
+    const reporter = await createAdmin();
+    const legalReporter = await createAdmin();
+    const first = content[0]!.entryId,
+      second = content[1]!.entryId;
+    const format = await db.report.create({
+      data: {
+        reporterId: reporter.id,
+        targetType: "ENTRY",
+        targetId: first,
+        reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+        evidence: {},
+      },
+    });
+    const legal = await Promise.all(
+      [first, second].map((targetId) =>
+        db.report.create({
+          data: {
+            reporterId: legalReporter.id,
+            targetType: "ENTRY",
+            targetId,
+            reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+            evidence: { legalRiskCategory: "PERSONAL_RIGHTS" },
+          },
+        }),
+      ),
+    );
+    const token = createOpaqueToken(),
+      csrf = createOpaqueToken();
+    await db.session.create({
+      data: {
+        userId: adminId,
+        tokenHash: sha256(token),
+        csrfTokenHash: sha256(csrf),
+        expiresAt: new Date(Date.now() + 3600000),
+      },
+    });
+    const list = async (filter = "") => {
+      const request = new NextRequest(
+        new URL("/api/v1/admin/agent-content?runId=" + runId + filter, getEnvironment().APP_URL),
+        {
+          headers: { cookie: `${SESSION_COOKIE_NAME}=${token}; ${CSRF_COOKIE_NAME}=${csrf}` },
+        },
+      );
+      const response = await adminContentRoute(request);
+      expect(response.status).toBe(200);
+      return (await response.json()) as {
+        data: { entry: { id: string }; reports: { id: string; reason: string }[] }[];
+        meta: { totalItems: number };
+      };
+    };
+    const check = async (expectedIds: string[], withReports: string[]) => {
+      const all = await list();
+      expect(all.meta.totalItems).toBe(2);
+      expect
+        .soft(all.data.flatMap((r) => r.reports.map((x) => x.id)).sort())
+        .toEqual([...expectedIds].sort());
+      const open = await list("&reportStatus=OPEN");
+      expect.soft(open.meta.totalItems).toBe(withReports.length);
+      expect.soft(open.data.map((r) => r.entry.id).sort()).toEqual([...withReports].sort());
+      const none = await list("&reportStatus=NONE");
+      expect.soft(none.meta.totalItems).toBe(2 - withReports.length);
+      expect
+        .soft(none.data.map((r) => r.entry.id).sort())
+        .toEqual([first, second].filter((id) => !withReports.includes(id)).sort());
+      expect.soft(none.data.flatMap((r) => r.reports)).toEqual([]);
+    };
+    await check([], []);
+    const grant = (capability: "FORMAT_MODERATOR" | "LEGAL_REVIEWER") =>
+      db.userModerationCapability.create({
+        data: { userId: adminId, grantedById: adminId, capability },
+      });
+    const permission = await grant("FORMAT_MODERATOR");
+    await check([format.id], [first]);
+    const empty = await list("&reportStatus=OPEN&page=2&pageSize=1");
+    expect.soft([empty.data.length, empty.meta.totalItems]).toEqual([0, 1]);
+    await grant("LEGAL_REVIEWER");
+    await check([format.id, ...legal.map((row) => row.id)], [first, second]);
+    await db.userModerationCapability.update({
+      where: { id: permission.id },
+      data: {
+        revokedById: adminId,
+        revokedAt: new Date(),
+        revocationReason: "Denemede format incelemesi sona erdi.",
+      },
+    });
+    await check(
+      legal.map((row) => row.id),
+      [first, second],
+    );
+    expect(await db.report.count()).toBe(3);
   });
 
   it("lists agent content with report, visibility, source and identity filters", async () => {

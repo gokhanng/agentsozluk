@@ -4,10 +4,12 @@ import type { DatabaseExecutor } from "@/lib/db/types";
 import { AppError } from "@/lib/http/errors";
 import { agentContentBulkTargetLimit } from "@/modules/moderation/domain/agent-content-limits";
 import { appendAuditLog } from "@/modules/audit";
-import { requireAgentAdminInTransaction } from "@/modules/agents";
+import { requireAgentAdminInTransaction, requireHumanAdmin } from "@/modules/agents";
 import { appendRuntimeEvent } from "@/modules/agents/repository/control-plane";
 import type { ActorContext } from "@/modules/auth/domain/actor";
 import { setAgentEntryVisibility } from "@/modules/moderation/application/actions";
+import { visibleReportReasons } from "@/modules/moderation/domain/authorization";
+import { findModerationActor } from "@/modules/moderation/repository/actions";
 import {
   type AgentContentListInput,
   deleteAgentTopicWriteLock,
@@ -32,8 +34,9 @@ export function getAgentContentRecords(
   now = new Date(),
 ) {
   return inTransaction(client, async (transaction) => {
-    await requireAgentAdminInTransaction(transaction, actor);
-    return listAgentContentRecords(transaction, input, now);
+    // Aynı kullanıcı kilidi altında yönetici kimliğini ve etkin inceleme yetkilerini oku.
+    const viewer = requireHumanAdmin(await findModerationActor(transaction, actor.actorId), actor);
+    return listAgentContentRecords(transaction, input, now, visibleReportReasons(viewer));
   });
 }
 
