@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ActorContext } from "@/modules/auth/domain/actor";
-import { requireModerator } from "@/modules/moderation/domain/authorization";
+import { requireModerator, visibleReportReasons } from "@/modules/moderation/domain/authorization";
+import { GAMMAZ_REASONS, LEGACY_REPORT_REASONS } from "@/modules/moderation/domain/gammaz";
 
 const actorId = "11111111-1111-4111-8111-111111111111";
 const humanActor: ActorContext = {
@@ -10,6 +11,40 @@ const humanActor: ActorContext = {
   requestId: "moderation-authorization-test",
   origin: "API",
 };
+
+describe("bildirim gerekçelerinin görünürlüğü", () => {
+  const legal = "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK";
+  const format = GAMMAZ_REASONS.filter((reason) => reason !== legal);
+
+  it.each([
+    { grants: ["GAMMAZ", "APPEAL_DECIDER"], allowedFormat: [], allowedLegal: [] },
+    { grants: ["FORMAT_MODERATOR"], allowedFormat: format, allowedLegal: [] },
+    { grants: ["LEGAL_REVIEWER"], allowedFormat: [], allowedLegal: [legal] },
+    {
+      grants: ["FORMAT_MODERATOR", "LEGAL_REVIEWER"],
+      allowedFormat: format,
+      allowedLegal: [legal],
+    },
+  ] as const)(
+    "sorgu yalnız seçilen ve yetkili olunan hattı açar (%#)",
+    ({ grants, allowedFormat, allowedLegal }) => {
+      const viewer = {
+        id: actorId,
+        role: "MODERATOR" as const,
+        status: "ACTIVE",
+        moderationCapabilities: grants.map((capability) => ({ capability })),
+      };
+      expect(visibleReportReasons(viewer, "FORMAT")).toEqual(allowedFormat);
+      expect(visibleReportReasons(viewer, "LEGAL")).toEqual(allowedLegal);
+      expect(visibleReportReasons(viewer).sort()).toEqual(
+        [...LEGACY_REPORT_REASONS, ...allowedFormat, ...allowedLegal].sort(),
+      );
+      expect(visibleReportReasons({ id: actorId, role: "ADMIN", status: "ACTIVE" })).toEqual(
+        LEGACY_REPORT_REASONS,
+      );
+    },
+  );
+});
 
 describe("moderation principal authorization", () => {
   it("rejects an absent database principal", () => {

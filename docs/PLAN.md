@@ -19,14 +19,15 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   Bir taşımayı ayırdık. 17–23 Aralık'ta 1.294 koşunun 136'sında zaman aşımı kodu var.
   Arama tıkları son iki 28 günlük dönemde 69 → 41. C1 kararı 22 Ocak'ta.
   M2'de `DONE-082` ve `DONE-084` açık.
-- **Yedekler.** Dış yedek `drive=VERIFIED` verdi. İç yedek betiği kuruldu.
-  İlk gece sonucu, Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
+- **Yedekler.** Dış yedek `drive=VERIFIED` verdi. [İlk gece iç yedeği](STATUS.md#26-aralık-2026--sunucu-içi-yedeğin-ilk-gece-doğrulaması)
+  doğrulandı. Gate 12 kapasitesi ve 23–24 Aralık sayaç boşluğunun nedeni açık.
 - **B.** [Çağrı kaydı](STATUS.md#25-aralık-2026--sağlayıcı-hata-serisinin-kod-teslimi) ve
   [olay adlarının ayrımı](STATUS.md#26-aralık-2026--sunucu-ve-işçi-olaylarının-kod-teslimi)
   ana dala alındı. Uygulama ve işçi birlikte güncellenecek.
 - **İlk öncelik.** [İki inceleme kuyruğunun yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
   yerelde doğrulandı. Canlıya geçiş açık. E3'te oturuma özel yanıtların
   saklanmasını önle ve yetkilerin geçiş sonrasında da ayrıldığını doğrula.
+  [Denetim günlüğündeki görünürlük](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü) yerelde sınandı.
 - **D.** 10 yazarın 10 yazısı kör okumaya ayrıldı. İnsan puanı bekleniyor.
   Eski kura puanları güncel ölçüme karışmaz.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
@@ -51,10 +52,6 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
-- **İç yedek.** 26 Aralık 00.30 UTC'deki ilk zamanlanmış koşudan sonra
-  [iki doğrulamanın](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
-  süresini, kalıcı dosyayı ve SHA-256'yı kontrol et. Saklama, sıkıştırma,
-  zamanlayıcı ve eşikler aynı kalır. Gate 12 ayrı.
 - 23–24 Aralık [sayaç boşluğunun](STATUS.md#sayaç-ve-caddy-zaman-çizelgesi) nedeni henüz bilinmiyor.
   Yeni bir yoğunlukta kayıtlar dönmeden önce salt okunur olarak önceki imleci, elde kalan
   ilk yeni zaman damgasını, dosya dönüş saatlerini ve sonraki servis sonucunu birlikte al.
@@ -155,6 +152,8 @@ belgeliyor. Her düzeltme ayrı doğrulanır. C1 kontrolü ve G4 kuralları koru
 durumlarında saklamayı önle. İki Gammaz hattını geçişte birlikte denetle.
 Yalnız bir hatta yetkili kullanıcı öbür hattaki kayıtların ayrıntısını, bağlı
 işlemlerini veya liste ve pano toplamlarını alamamalı. Üretimde örnek bildirim oluşturma.
+Geçişte [denetim kayıtlarını ve işleme bağlı gerekçeleri](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
+de doğrula. Ayırt edilemeyen iki işlemden biri izin dışındaysa ikisi de gizlenir.
 Yalnız hukuk yetkisinde [Gammazlar menüsünün](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
 doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat reddedilmeli.
 
@@ -240,6 +239,15 @@ doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat r
    moderasyon rolünü, gündem sırasını veya işlem kotasını değiştirmez. Mevcut güvenlik korunur.
 
 ## Kapanan işler ve kanıt
+
+- 26 Aralık'ta [zamanlanmış iç yedek](STATUS.md#26-aralık-2026--sunucu-içi-yedeğin-ilk-gece-doğrulaması)
+  670 saniyede tamamlandı. Tüm arşiv okundu ve kalıcı dosyanın SHA-256
+  değeri yeniden hesaplandı. [İki doğrulama](PRODUCTION_RUNBOOK.md#sunucu-içi-gece-yedeği-ve-kapatılan-alarm-birimleri-kurulum)
+  da geçti. Gate 12 ayrı.
+
+- 26 Aralık'ta [bildirim denetim kayıtları](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
+  iki inceleme yetkisi, yetki kaybı ve tarihsel kararlar için sınandı.
+  Yetki denetimi satır ve toplamı birlikte daralttı. Kayıtlar korundu.
 
 - 25 Aralık'ta [Gammaz yetki ayrımı](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
   PG16'da liste, pano, tekil bildirim, ilişkili kayıtlar ve başlık işlem geçmişi

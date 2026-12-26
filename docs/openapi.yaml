@@ -1378,6 +1378,9 @@ paths:
   /api/v1/moderation/audit:
     get:
       operationId: listAuditLog
+      description: >-
+        Bildirim ve kararların denetim kayıtları asıl bildirim için gereken
+        inceleme yetkisiyle sınırlıdır. Toplam ve sayfa aynı izinlerle döner.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:

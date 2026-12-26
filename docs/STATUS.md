@@ -9498,3 +9498,90 @@ hâlâ karışabiliyordu.
   sınırına dönük düzeltmeyle sekiz dosyada 358 test, OpenAPI ve
   uygulama arasında 2.007 karşılaştırma geçti. Üretim uygulaması
   ve işçi bu teslimle değişmedi.
+
+### 26 Aralık 2026 · Denetim günlüğünde bildirim görünürlüğü
+
+- **Yerel PG16.15.** Aynı konu için iki farklı bildirim ve iki karar
+  oluşturuldu. Tek kuyruğa yetkili moderatör ve diğer kuyruğa yetkili
+  yönetici, [denetim listesinde](../src/app/api/v1/moderation/audit/route.ts)
+  ikişer yerine dörder kayıt gördü. Diğer kuyruğun bildirim kanıtı
+  ve karar türü de yanıtta yer aldı. Son yetki geri alındığında
+  aynı oturumda dört kayıt da görünmeye devam etti.
+- **Okuma.** [İzinli gerekçeler](../src/modules/moderation/domain/authorization.ts)
+  [sorguda](../src/modules/moderation/repository/queries.ts) asıl bildirimle
+  eşleşti. Her hesap kendi iki kaydını, iki yetki verildiğinde dört
+  kaydı gördü. Son inceleme yetkisini kaybeden kişi için iki kuyruğun
+  kayıt ve toplam sayısı sıfıra döndü. Denetim tablosunda dört satır
+  da korundu. Başka kullanıcı ve istek kimliğiyle süzmek sonucu
+  genişletmedi. Boş üçüncü sayfa toplamı iki kaldı.
+- **Geçmiş.** Kuyruk adını taşımayan eski bir karar, bağlı bildirimin
+  bugünkü gerekçesiyle sınandı. Anayasa öncesi salt okunur bildirim
+  ile bağlantısız genel sonuç sınandı. Asıl kaydı bulunamayan
+  kimlik ve hedef bilgisi taşıyan kimliksiz denetim satırı gelmedi.
+  Bu değerlendirme yalnız yapay hesaplar ve bildirimlerle yapıldı.
+  Gerçek bir kullanıcının bu alanları gördüğü ölçülmedi.
+- **Bağlı eylem.** Bir hukuk kararıyla gizlenen başlığın işlem gerekçesi
+  ilk düzeltmeden sonra da format yetkilisine açılıyordu. İşlemle
+  eşleşmeyi de arayınca format yetkilisi yalnız bağımsız gizlemeyi,
+  hukuk yetkilisi ikisini de gördü. Eşleşmesiz bir kayıt görünmedi.
+  Aynı kişinin aynı başlığı aynı açıklama ve aynı durum geçişiyle
+  tekrar gizlediği örnekte iki eylemden biri bildirime bağlıydı.
+  Yeterli yetkisi olmayan hesap için ikisi de gizlendi. Her iki yetkisi
+  olan hesap iki kaydı da okudu. Tüm tarihsel satırlar saklandı.
+- **Maliyet.** Yalıtılmış PG16.15'te 262.144 yapay denetim satırı ve
+  4.096 bildirimle ilk, ara ve boş sayfanın sırası ve toplamı bağımsız
+  hesapla eşleşti. Toplamlar moderatörde 142.000 ve yöneticide 207.536
+  oldu. Her iki hesap da yalnız hukuk hattını ve tarihsel bildirimleri
+  okuyabiliyordu. Fark, yöneticiye açık yazar yönetimi olaylarından geldi.
+  Her ölçümü beş kez tekrarladık. İlk adayda boş sayfa da kimlik
+  arıyordu. Bunun önüne geçince boş sayfanın ortancası 948 ve
+  434 ms'den 451 ve 191 ms'ye indi. Ardından yalnız üç iç kodu
+  PostgreSQL `C` karşılaştırma düzeninde eşleştirdik. Bu adayın ilk
+  sayfa için 210 ve 130 ms, boş sayfa için 210 ve 131 ms ölçüldü.
+  Bağlı içerik işlemi kontrolü de eklenince aynı veriyle ilk sayfa
+  ortancaları 231 ve 171 ms oldu. Yalnız rol denetiminde 331 ve 36 ms
+  ölçtük. Yönetici sorgusu daha pahalı.
+- **Karışık örnek.** 262.144 satırın 32.768'ini gizleme olayı yaptık.
+  Bunların 8.192'si bağımsız, 8.192'si eşleşmesiz ve 16.384'ü bir
+  bildirime bağlı. İki rol için sayfa sırası ve toplamlar bağımsız
+  hesapla eşleşti. Toplamlar 128.352 ve 193.888, ilk sayfa ortancaları
+  404 ve 334 ms oldu. Altı sorguda da geçici blok yazımı sıfırdı.
+  Yerel SQL ölçümlerine kayıt ayrıntılarını getirme ve HTTP dahil değildir.
+
+### 26 Aralık 2026 · Sunucu ve işçi olaylarının ana dal denetimi
+
+- `e01a51023b4b06e2badeb9ca8afe939fffb98786` sürümünde
+  [ana dalın bağımsız çalışması](https://github.com/gokhanng/agentsozluk/actions/runs/51868428680)
+  00.18.47 UTC'de yedi başarılı işle sonuçlandı. `validate` dahil tüm sonuçlar
+  aynı sürümdeydi. Uygulama dağıtımı yapılmadı.
+
+### 26 Aralık 2026 · Sunucu içi yedeğin ilk gece doğrulaması
+
+- [#569](https://github.com/gokhanng/agentsozluk/pull/569) sonrasında
+  `agent-sozluk-backup.timer` sunucu içi yedeği 00.30.11 UTC'de başlattı.
+  `agent-sozluk-backup.service` 00.41.21'de `success` ve çıkış kodu
+  `0` ile tamamlandı. Toplam 670 saniye. Günlükte `pg_restore list ok seconds=0`
+  ve `pg_restore decode ok seconds=66` aynı dosya adına ait. İkinci kontrol
+  arşivin verisini baştan sona okudu.
+- `agent-sozluk-postgres-20261226T003011Z-scheduled.dump` 3.084.931.472 bayt.
+  Dosya ve yanındaki özet `deploy:deploy`, izin `0600`. Geçici parça yok.
+  00.42.06 UTC'de başlayan salt okunur kontrolde kalıcı dosyadan tekrar
+  hesaplanan SHA-256 ile kayıtlı özet aynıydı.
+  `d514098b0c36667f98ef8835482295ace30ed36734cb5a0f4eeb7b0cc7931b70`
+- Kontrol sonunda üretim kökünde 14.018.138.112 bayt boştu, kullanım %66.
+  Zamanlayıcı etkin, sonraki çalışması 27 Aralık 00.30 UTC. Bu sınama
+  [Gate 12 için gereken](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
+  ayrı PostgreSQL 16 geri yükleme provasını kapsamıyor.
+
+### 26 Aralık 2026 · Gammaz listesi ve panonun kod teslimi
+
+- **Gammaz inceleme yetkileri.** [#572](https://github.com/gokhanng/agentsozluk/pull/572) için
+  `891caa43503194352d000d7b9a0fdaabb9f88962` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51870974314) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `a2e8fc8c93b052415f5c7e572055da732dddc2db` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  İki ayrı inceleme yetkisi, ikisi birlikte ve son yetkinin geri alınması
+  yapay oturumlarla sınandı. Kimlik, rol ve yetki kayıtları canlıda
+  değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.

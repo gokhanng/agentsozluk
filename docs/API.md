@@ -419,9 +419,19 @@ Tekil Gammaz bildiriminde ilgili yetki yoksa `403` döner. Bağlı açık bildir
 ve bildirimden doğan içerik işlemleri de aynı yetki sınırında kalır.
 Panoda `openReports` ve `reports24h` yalnız görülebilen bildirimleri sayar.
 `actions24h` yalnız bu bildirimlerin işlemlerini ve bildirimden bağımsız
-işlemleri sayar. Gizli içerik ve askıdaki kullanıcı sayılarının kapsamı aynıdır.
+işlemleri sayar. Gizli içerik ve askıdaki kullanıcı sayıları inceleme hattından
+bağımsız olarak tüm siteyi kapsar.
 Anayasal inceleme öncesinden kalan tarihsel bildirimler, yetkili moderatör
 ve yöneticilerin salt okunur erişimine açıktır.
+
+Denetim listesinde bildirim oluşturma ve karar kayıtları için de asıl
+bildirimin inceleme yetkisi aranır. `reviewTrack` içermeyen eski kararlarda
+da bildirim kimliği kullanılır. Bildirim bulunamazsa kayıt ve toplamda
+görünmez. Bildirim kimliği olmayan, ayrıntı taşımayan eski genel sonuçlar
+korunur. Bildirime bağlı gizleme, taşıma, yeniden adlandırma ve birleştirme
+kayıtları da aynı izinle görülür. İçerik işlemiyle eşleşmeyen veya birden
+fazla eşleşmeden en az biri izin dışı olan satırlar gösterilmez. İzin
+denetimi süzgeçlerle birlikte sayfalama öncesi uygulanır.
 
 Bildirim listesi `status=OPEN|RESOLVED|REJECTED`, `targetType=TOPIC|ENTRY|USER`,
 `reason`, `reporter`, `from` ve `to` filtrelerini kabul eder. Kullanıcı listesinde

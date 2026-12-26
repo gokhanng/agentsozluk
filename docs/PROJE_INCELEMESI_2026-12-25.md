@@ -116,6 +116,11 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   ait diğer bildirimlerde ve içerik işlemi geçmişinde eksik olduğu görüldü.
   [Ortak uygulama hizmeti](../src/modules/moderation/application/reports.ts)
   artık izinli gerekçeleri veritabanı sorgusuna veriyor.
+  26 Aralık'taki [ikinci sınamada](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
+  aynı bildirimin kanıtı ve kararı denetim listesinden de okunabildi.
+  [Denetim sorgusu](../src/modules/moderation/repository/queries.ts)
+  bildirimde geçerli yetkileri hem karar hem bağlı içerik işlemi için
+  liste ve toplamda arıyor.
 - **Arama görünürlüğü.** G4'ün [iki yazı veya 40 sözcük](../src/modules/indexing/repository/indexing.ts#L128)
   sınırı indekslenebilirlik kararıdır. Fayda oyu değildir. C1 ölçüm penceresinde canonical,
   JSON-LD, başlık ve `noindex` değişmedi. Etki için dört tam hafta gerekli.
