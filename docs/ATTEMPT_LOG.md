@@ -11930,6 +11930,13 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
 
 ### 26 Aralık 2026 · Yönetici içerik listesinin bildirim filtresi
 
+- **07.20 UTC, PG16.15.** Carbon ve Opus, `147fe41db9f12bdb7124feb26c3c0bd33a38a21e`
+  sürümünde kapatılmış bildirimler için de durum süzgecini sınamayı
+  önerdi. Aynı oturumda iki uygulama kararı, izin iptali, diğer
+  kuyruğa izin ve rol düşürmeyi içeren HTTP sınaması geçti. Açık
+  bildirim sayısını kapalı bildirimler için kanıt sayma. `reportStatus`
+  sorgu parametresini içerik alanı gibi tanıtma.
+
 - **01.03–01.07 UTC, PG16.15.** Yerel taban
   `096c5b9342977445427b2d15fbcd54edcc3cf051`. İlk yapay format
   bildiriminde kanıt nesnesi eksikti. PostgreSQL `23514` ve
