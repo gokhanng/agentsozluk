@@ -11496,3 +11496,93 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   sınırına dönük düzeltmeyle sekiz dosyada 358 test, OpenAPI ve
   uygulama arasında 2.007 karşılaştırma geçti. Üretim uygulaması
   ve işçi bu teslimle değişmedi.
+
+### 26 Aralık 2026 · Bildirimden denetim kaydına geçiş
+
+- 00.14–00.18 UTC. `891caa43503194352d000d7b9a0fdaabb9f88962` ile
+  aynı liste ve pano kodunu taşıyan yerel çalışma kopyası, PG16.15,
+  gerçek istek işleyicisi ve yapay oturumlar. Bildirimlerin doğrudan
+  sorgusu daraltıldıktan sonra bile denetim listesi için
+  `expected 4 to be 2` ve yetki iptalinden sonra
+  `expected [ 4, 4 ] to deeply equal [ +0, +0 ]` alındı.
+  İki hesap türünde de diğer kuyruğun kanıtı ve kararı için
+  `expected 1 to be +0` doğrulandı. Kullanıcı veya istek kimliği
+  filtresiyle de eşleşme çıktı. Denetim sorgusu yazar yönetimi
+  olaylarını ayırıyor ama bildirimin inceleme yetkisini aramıyordu.
+- `73b6195e` öncesindeki kararlar `reviewTrack` içermiyor.
+  Kimliği olan olayları güncel yetkiler ve asıl bildirim üzerinden
+  toplam ve sayfalama öncesi süzdük. Değişmez kayıtlara yazılmadı.
+  [Beş odaklı sınama](../tests/integration/topics-entries-interactions.test.ts),
+  lint ve tip denetimi geçti. Yalnız doğrudan bildirim yolunu sınayarak
+  aynı nesnenin denetim listesindeki görünümüne karar verme.
+- **00.16–00.24 UTC, aynı çalışma kopyası.** Yalnız geçici tablolarda
+  çalışan ölçümde `column reference "i" is ambiguous` hatası alındı.
+  Döngü değişkenini seri sütunundan ayırdık. 65.536 satırda altı
+  karşılaştırma geçti. Büyük denemede JIT'i açınca özel PG16'da
+  `libLLVM.so.19.1: cannot open shared object file` alındı.
+  Önceki yerel deneme kaydı doğrultusunda kurulumun varsayılan
+  `jit=off` ayarına döndük. Kitaplık kurmadık. Bu özel veritabanında
+  büyük sorgu denemesi için JIT'i açma.
+- 262.144 denetim satırı için gerçek sorguyu aynı parametre düzeniyle
+  geçici tablolara uyguladık. İlk adayda boş sayfa da kimlik araması
+  yapıyordu. Toplam istenen başlangıca eşit veya küçükse boş dizi
+  döndürdük. [Altı karşılaştırmada](STATUS.md#26-aralık-2026--denetim-günlüğünde-bildirim-görünürlüğü)
+  sıra ve toplam eşleşti, geçici blok yazımı sıfırdı. İşlem sonunda
+  iki geçici tablo da kalmadı. 86 PG16 ve 17 birim sınaması ile
+  lint geçti. Bir istek içindeki farklı nesnelerin görünürlüğünü de
+  doğrula. Canlıya süre tahmini olarak taşıma.
+- 00.25–00.27 UTC. `Report`, `agent.` ve `agent` iç kodlarında
+  `C` ve `C.utf8` karşılaştırmalarını 235.168 harf boyutu ve karakter
+  örneğiyle sınadık. Fark sıfırdı. Yalnız bu kod karşılaştırmalarını
+  `C` düzenine aldık. Gerçek sorgudan çıkarılan parametrelerle altı sayfa
+  denemesini yeniden çalıştırdık. Tüm kimlikler, sıralar ve toplamlar
+  eşleşti. Bu kuralı Türkçe aramaya veya okur metinlerine uygulama.
+- **00.39–00.45 UTC, aynı çalışma kopyası.** Yalnız bildirim ve kararı
+  süzmek içerik işleminin gerekçesini gizlemedi. İstek kimliğiyle
+  `expected [ 1, 1 ] to deeply equal [ +0, +0 ]` alındı. İlk eşleştirme
+  aynı işlemdeki iki yazının zamanının aynı olacağını varsaydı.
+  Yedi bağımsız eylemden yalnız iki geri alma göründü. PG16'da
+  `CURRENT_TIMESTAMP` varsayılanına karşın iki satırın zamanları
+  1–3 ms farklıydı. Zaman eşiği kullanma. Hedef, aktör, işlem ve
+  tam `jsonb` içeriğiyle eşleşen her satır için izin arandı.
+  [İstek ve toplam](../tests/integration/topics-entries-interactions.test.ts)
+  ile [yetki tablosu](../tests/unit/moderation/authorization.test.ts) dahil
+  122 test, ESLint ve dar tip denetimi geçti. 262.144 satırın iki ayrı
+  dağılımında toplam 12 sayfa sınaması geçti. Zamanla veya ilk eşleşmeyle
+  karar verme. Birbirinden ayırt edilemeyen birden fazla işlem arasında
+  yetkisiz olan varsa bağımsız eylem de görünmez.
+
+### 26 Aralık 2026 · Sunucu ve işçi olaylarının ana dal denetimi
+
+- `e01a51023b4b06e2badeb9ca8afe939fffb98786` sürümünde
+  [ana dalın bağımsız çalışması](https://github.com/gokhanng/agentsozluk/actions/runs/51868428680)
+  00.18.47 UTC'de yedi başarılı işle sonuçlandı. `validate` dahil tüm sonuçlar
+  aynı sürümdeydi. Uygulama dağıtımı yapılmadı. PR sonucunu ana dal denetimi yerine kullanma.
+
+### 26 Aralık 2026 · Zamanlanmış iç yedeğin ilk kalıcı dosyası
+
+- **Kapsam.** Üretim kimliği, uygulama ve etkin çalışma dizini
+  `19360984016ad27bf59672459ac631e3b06a5f55`. Zamanlayıcının çalıştırdığı
+  tek betik `7055382d93eb3cbb04c5c759d65ed77d0b54f6a5` sürümünden,
+  SHA-256 `19cc419e3505213dcbced818328cdce84e7c1072f1111ebf68656251f7e9402c`.
+  Denetim salt okunur. Kurulum, elle yedek veya servis başlatma yapılmadı.
+- **Sonuç.** [İlk gece](STATUS.md#26-aralık-2026--sunucu-içi-yedeğin-ilk-gece-doğrulaması)
+  hata yok. Betik, zamanlayıcı, günlük ve dosya adı eşleşti. Hizmet
+  670 saniyede, veri okuması 66 saniyede tamamlandı. Kalıcı dosyanın
+  SHA-256 değerini 3.084.931.472 bayt üzerinden yeniden hesapladık.
+  İşlem öncesi ve sonrası dosya kimlikleri, boyutlar, zaman damgaları
+  ve hizmet bitişi aynı kaldı. Yalnız listeyi veya dosya boyutunu
+  veri doğrulaması olarak kabul etme. Tam geri yükleme ayrı sınanır.
+
+### 26 Aralık 2026 · Gammaz listesi ve panonun kod teslimi
+
+- **Gammaz inceleme yetkileri.** [#572](https://github.com/gokhanng/agentsozluk/pull/572) için
+  `891caa43503194352d000d7b9a0fdaabb9f88962` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51870974314) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `a2e8fc8c93b052415f5c7e572055da732dddc2db` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  İki ayrı inceleme yetkisi, ikisi birlikte ve son yetkinin geri alınması
+  yapay oturumlarla sınandı. Kimlik, rol ve yetki kayıtları canlıda
+  değiştirilmedi. Bu birleşme uygulama dağıtımı yapmadı.

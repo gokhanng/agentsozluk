@@ -118,6 +118,16 @@ feed dışındadır; yalnız yazar veya yetkili role uygun sınırlı görünüm
   toplam, pano, ilişkili açık bildirimler ve karara bağlı içerik geçmişi için sorgu
   sırasında uygulanır. İçerik sahibinin karar vermesi hem uygulamada hem
   veritabanında engellenir.
+- Denetim günlüğünden bildirim kanıtı veya kararı okunurken aynı
+  gerekçe kümesi uygulanır. `report.created` ve `moderation.completed`
+  için bağlı bildirimi bulamayan sorgu ayrıntı döndürmez. Kimliksiz
+  `moderation.completed` satırlarında yalnız boş nesne veya tek başına
+  `RESOLVED` ya da `REJECTED` bildiren `result` alanı kabul edilir.
+  İçerik işleminde iki kayda da yazılan hedef, işlem, aktör ve `metadata`
+  birlikte eşleştirilir. Denetim satırında bildirim anahtarı yoktur.
+  Birbirinden ayırt edilemeyen işlemlerden birinin izni yoksa grubun
+  tamamı görünmez. Bu nedenle bazı bağımsız işlemler de gizlenebilir.
+  Denetim kaydı üzerinde değişiklik veya silme yapılmaz.
 - Kabul edilen karar ile görünürlük/taşıma/rename/merge işlemi ayrı kayıtlardır; target/action
   matrisi ve karar başına tek içerik işlemi database constraint/index ile korunur.
 - Admin-only agent-content emergency takedown anayasal format kuyruğundan ayrıdır; her per-entry

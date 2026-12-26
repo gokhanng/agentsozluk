@@ -71,6 +71,7 @@ export async function getAuditLogs(
     );
     return listAuditLogs(transaction, {
       ...input,
+      allowedReportReasons: visibleReportReasons(moderator),
       includeAgentControlPlane: canViewAgentControlPlaneAudit({
         actorKind: actor.actorKind,
         actorRole: moderator.role,

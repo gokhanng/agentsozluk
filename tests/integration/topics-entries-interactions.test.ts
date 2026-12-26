@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GET as moderationReportsResponse } from "@/app/api/v1/moderation/reports/route";
+import { GET as moderationAuditResponse } from "@/app/api/v1/moderation/audit/route";
 import { GET as moderationReportResponse } from "@/app/api/v1/moderation/reports/[reportId]/route";
 import { GET as getHealth } from "@/app/api/health/route";
 import { GET as getReady } from "@/app/api/ready/route";
@@ -3446,6 +3447,282 @@ describe("search, feeds and profiles with PostgreSQL", () => {
 });
 
 describe("reports and moderation with PostgreSQL", () => {
+  it("denetim listesinde bildirim kanıtı ve kararı yalnız etkin inceleme yetkisiyle okunur", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const formatReviewer = await createUser("audit_format");
+    const legalReviewer = await createUser("audit_legal");
+    const reporter = await createUser("audit_sender_f");
+    const other = await createUser("audit_sender_l");
+    const owner = await createUser("audit_owner");
+    await db.user.update({ where: { id: formatReviewer.id }, data: { role: "MODERATOR" } });
+    await db.user.update({ where: { id: legalReviewer.id }, data: { role: "ADMIN" } });
+    await grantReviewCapability(formatReviewer.id, "FORMAT_MODERATOR", legalReviewer.id);
+    await grantReviewCapability(legalReviewer.id, "LEGAL_REVIEWER");
+    await grantGammazCapability(reporter.id, legalReviewer.id);
+    await grantGammazCapability(other.id, legalReviewer.id);
+    const topic = await createTopic(owner.id, "İki farklı inceleme gerekçesi");
+    const format = await createReport(db, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: topic.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Bu başlığın bir önceki adını inceleyin.",
+      evidence: { suggestedTitle: "Deneme için önerilen ad" },
+    });
+    const legalActor = actor(other.id);
+    const legal = await createReport(db, legalActor, {
+      targetType: "TOPIC",
+      targetId: topic.topic.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Deneme için hukuk incelemesi gerekiyor.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+    await decideReport(db, actor(legalReviewer.id), legal.id, "ACCEPTED", {
+      resolutionNote: "Hukuk incelemesinde gerekçe kabul edildi.",
+    });
+    await decideReport(db, actor(formatReviewer.id), format.id, "REJECTED", {
+      resolutionNote: "Önerilen başlık için gerekçe yetersiz.",
+    });
+    const hide = actor(legalReviewer.id);
+    await setTopicVisibility(db, hide, topic.topic.id, true, {
+      sourceReportId: legal.id,
+      reason: "Hukuk incelemesine bağlı gizleme gerekçesi.",
+    });
+    const independent = await createTopic(owner.id, "Bağımsız bir konu");
+    await setTopicVisibility(db, actor(formatReviewer.id), independent.topic.id, true, {
+      reason: "Bildirime bağlı olmayan gizleme.",
+    });
+    const read = async (id: string, scope = "entityType=Report") => {
+      const session = await createPersistedSession(id);
+      return async (query = "") => {
+        const request = new NextRequest(
+          applicationOrigin() + "/api/v1/moderation/audit?" + scope + query,
+          { headers: { cookie: sessionCookie(session.token, session.csrfToken) } },
+        );
+        const response = await moderationAuditResponse(request);
+        expect(response.status).toBe(200);
+        return (await response.json()) as {
+          data: Array<{
+            actorId: string;
+            entityId: string;
+            metadata: { reason?: string; reviewTrack?: string; evidence?: object };
+          }>;
+          meta: { totalItems: number };
+        };
+      };
+    };
+    const f = await read(formatReviewer.id),
+      l = await read(legalReviewer.id);
+    const fActions = await read(formatReviewer.id, "action=topic.hidden");
+    const lActions = await read(legalReviewer.id, "action=topic.hidden");
+    const checkActions = async (view: typeof f, linked: boolean) => {
+      const { data, meta } = await view();
+      expect.soft(meta.totalItems).toBe(linked ? 2 : 1);
+      expect
+        .soft(data.map((row) => row.entityId).sort())
+        .toEqual((linked ? [topic.topic.id, independent.topic.id] : [independent.topic.id]).sort());
+      const one = await view("&requestId=" + hide.requestId);
+      expect.soft([one.data.length, one.meta.totalItems]).toEqual(linked ? [1, 1] : [0, 0]);
+    };
+    await checkActions(fActions, false);
+    await checkActions(lActions, true);
+    for (const [view, own, forbidden, track] of [
+      [f, format, legal, "FORMAT"],
+      [l, legal, format, "LEGAL"],
+    ] as const) {
+      const response = await view();
+      expect.soft(response.meta.totalItems).toBe(2);
+      expect.soft(response.data.filter((row) => row.entityId !== own.id).length).toBe(0);
+      expect
+        .soft(
+          response.data.filter(
+            (row) => row.entityId === forbidden.id && row.metadata.evidence !== undefined,
+          ).length,
+        )
+        .toBe(0);
+      expect
+        .soft(
+          response.data.filter(
+            (row) => row.entityId === forbidden.id && row.metadata.reviewTrack !== undefined,
+          ).length,
+        )
+        .toBe(0);
+      expect
+        .soft(response.data.filter((row) => row.metadata.reason === forbidden.reason).length)
+        .toBe(0);
+      expect
+        .soft(response.data.find((row) => row.metadata.reason === own.reason)?.metadata.evidence)
+        .toEqual(own.evidence);
+      expect
+        .soft(
+          response.data.find((row) => row.entityId === own.id && row.metadata.reviewTrack)?.metadata
+            .reviewTrack,
+        )
+        .toBe(track);
+      const empty = await view("&pageSize=1&page=3");
+      expect.soft([empty.data.length, empty.meta.totalItems]).toEqual([0, 2]);
+    }
+    for (const filter of ["&actorId=" + other.id, "&requestId=" + legalActor.requestId]) {
+      const hidden = await f(filter);
+      expect.soft([hidden.data.length, hidden.meta.totalItems]).toEqual([0, 0]);
+    }
+    expect.soft((await f("&action=moderation.completed")).meta.totalItems).toBe(1);
+    await grantReviewCapability(formatReviewer.id, "LEGAL_REVIEWER", legalReviewer.id);
+    expect((await f()).meta.totalItems).toBe(4);
+    await checkActions(fActions, true);
+    await db.userModerationCapability.updateMany({
+      where: { userId: formatReviewer.id, revokedAt: null },
+      data: {
+        revokedById: legalReviewer.id,
+        revokedAt: new Date(),
+        revocationReason: "Deneme inceleme yetkileri kaldırıldı.",
+      },
+    });
+    const none = await f();
+    expect.soft([none.data.length, none.meta.totalItems]).toEqual([0, 0]);
+    await checkActions(fActions, false);
+    expect(await db.auditLog.count({ where: { entityType: "Report" } })).toBe(4);
+    // Aynı kullanıcı, aynı hedef ve gerekçe. İkinci gizleme bağımsız ama
+    // geçmiş satırlardan hangisinin hukuk kararına bağlı olduğu ayırt edilemez.
+    await grantReviewCapability(legalReviewer.id, "FORMAT_MODERATOR");
+    const same = actor(legalReviewer.id);
+    await setTopicVisibility(db, same, topic.topic.id, false, {
+      reason: "Bağımsız gizleme öncesi başlığı geri aç.",
+    });
+    await setTopicVisibility(db, same, topic.topic.id, true, {
+      reason: "Hukuk incelemesine bağlı gizleme gerekçesi.",
+    });
+    await db.auditLog.create({
+      data: {
+        actorId: legalReviewer.id,
+        action: "topic.hidden",
+        entityType: "Topic",
+        entityId: topic.topic.id,
+        requestId: randomUUID(),
+        metadata: { reason: "Eşleşmeyen işlem" },
+      },
+    });
+    expect(await db.auditLog.count({ where: { action: "topic.hidden" } })).toBe(4);
+    expect((await lActions()).meta.totalItems).toBe(3);
+    await checkActions(fActions, false);
+    expect((await fActions("&requestId=" + same.requestId)).meta.totalItems).toBe(0);
+    const time = new Date("2026-03-06T09:00:00.000Z");
+    const historic = await db.report.create({
+      data: {
+        targetType: "TOPIC",
+        targetId: topic.topic.id,
+        reporterId: owner.id,
+        reason: "SPAM",
+        status: "REJECTED",
+        handledById: legalReviewer.id,
+        handledAt: time,
+        resolutionNote: "Tarihsel kayıt denemesi tamamlandı.",
+      },
+    });
+    const historicId = randomUUID();
+    const earlier = {
+      actorId: other.id,
+      entityType: "Report",
+      requestId: historicId,
+      action: "moderation.completed",
+      createdAt: time,
+      metadata: { decision: "REJECTED", targetType: "TOPIC", targetId: topic.topic.id },
+    };
+    await db.auditLog.createMany({
+      data: [
+        { ...earlier, entityId: historic.id },
+        { ...earlier, entityId: legal.id },
+        { ...earlier, entityId: randomUUID() },
+        { ...earlier, entityId: null },
+      ],
+    });
+    const path =
+      "&requestId=" +
+      historicId +
+      "&actorId=" +
+      other.id +
+      "&action=moderation.completed&from=" +
+      time.toISOString() +
+      "&to=" +
+      time.toISOString();
+    const old = await f(path);
+    expect.soft(old.data.map((row) => row.entityId)).toEqual([historic.id]);
+    expect.soft(old.meta.totalItems).toBe(1);
+    expect.soft((await l(path)).meta.totalItems).toBe(2);
+    const after = await l(
+      "&requestId=" + historicId + "&from=" + new Date(time.getTime() + 1).toISOString(),
+    );
+    expect.soft([after.data.length, after.meta.totalItems]).toEqual([0, 0]);
+    const before = await l(
+      "&requestId=" + historicId + "&to=" + new Date(time.getTime() - 1).toISOString(),
+    );
+    expect.soft([before.data.length, before.meta.totalItems]).toEqual([0, 0]);
+    expect(await db.auditLog.count({ where: { requestId: historicId } })).toBe(4);
+    // Aynı istekte farklı nesnelerin bulunması toplamı veya denetim sırasını açmamalı.
+    await db.auditLog.createMany({
+      data: [
+        {
+          ...earlier,
+          entityId: topic.topic.id,
+          entityType: "Topic",
+          action: "topic.created",
+          metadata: {},
+        },
+        {
+          ...earlier,
+          entityId: null,
+          entityType: "aGeNtFuture",
+          action: "maintenance.completed",
+          metadata: {},
+        },
+        {
+          ...earlier,
+          entityId: null,
+          entityType: "Runtime",
+          action: "aGeNt.settings.changed",
+          metadata: {},
+        },
+        {
+          ...earlier,
+          entityId: legal.id,
+          entityType: "RePoRT",
+          action: "historic.decision",
+          metadata: {},
+        },
+        {
+          ...earlier,
+          entityId: null,
+          entityType: "Report",
+          action: "moderation.completed",
+          metadata: { result: "RESOLVED", evidence: { legalRiskCategory: "COMMERCIAL_RISK" } },
+        },
+      ],
+    });
+    const mixed = await getAuditLogs(db, actor(formatReviewer.id), {
+      requestId: historicId,
+      skip: 0,
+      take: 20,
+    });
+    const expected = await db.auditLog.findMany({
+      where: { requestId: historicId, entityId: { in: [historic.id, topic.topic.id] } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    expect(mixed[1]).toBe(2);
+    expect(mixed[0].map((row) => row.id)).toEqual(expected.map((row) => row.id));
+    const [later, total] = await getAuditLogs(db, actor(formatReviewer.id), {
+      requestId: historicId,
+      skip: 1,
+      take: 1,
+    });
+    expect([later.length, total, later[0]?.id]).toEqual([1, 2, expected[1]?.id]);
+    const [, adminTotal] = await getAuditLogs(db, actor(legalReviewer.id), {
+      requestId: historicId,
+      skip: 0,
+      take: 20,
+    });
+    expect(adminTotal).toBe(6);
+  });
+
   it("grants and revokes GAMMAZ independently of role and admin count with immutable evidence", async () => {
     const firstAdmin = await createUser("gammaz_admin_one");
     const secondAdmin = await createUser("gammaz_admin_two");
@@ -4412,6 +4689,22 @@ describe("reports and moderation with PostgreSQL", () => {
         },
       }),
     ).toHaveLength(7);
+    const [standalone] = await getAuditLogs(integrationDatabase, moderatorActor, {
+      requestId: moderatorActor.requestId,
+      skip: 0,
+      take: 20,
+    });
+    expect(standalone.map(({ action }) => action)).toEqual(
+      expect.arrayContaining([
+        "entry.hidden",
+        "entry.moved",
+        "entry.restored",
+        "topic.hidden",
+        "topic.restored",
+        "topic.renamed",
+        "topic.merged",
+      ]),
+    );
     const hideAudit = await integrationDatabase.auditLog.findFirstOrThrow({
       where: { action: "entry.hidden", entityId: source.entry.id },
     });
