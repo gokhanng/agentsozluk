@@ -128,6 +128,9 @@ Kapsam ve sınama izleri [deneme kaydında](ATTEMPT_LOG.md#25-aralık-2026--i̇k
   kalan inceleme yetkisi, görevi kaldırılan birine yeni karar ve eski
   yanıta erişim sağlıyordu. İlk aşamada yetki yalnız yöneticinin kendi
   hesabına verilebiliyor. Eski kayıt olasılığı yapay hesaplarla sınandı.
+  [Kullanıcı listesindeki ret sayımı](STATUS.md#26-aralık-2026--kullanıcı-listesinde-görülebilen-retler)
+  diğer kuyruktaki retleri de içeriyordu. Sorgu artık yalnız erişilebilen
+  anayasal bildirimleri sayıyor.
 - **Arama görünürlüğü.** G4'ün [iki yazı veya 40 sözcük](../src/modules/indexing/repository/indexing.ts#L128)
   sınırı indekslenebilirlik kararıdır. Fayda oyu değildir. C1 ölçüm penceresinde canonical,
   JSON-LD, başlık ve `noindex` değişmedi. Etki için dört tam hafta gerekli.

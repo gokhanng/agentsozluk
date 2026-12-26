@@ -123,8 +123,9 @@ feed dışındadır; yalnız yazar veya yetkili role uygun sınırlı görünüm
   doğrulanır; karar kaydı UPDATE/DELETE kabul etmez.
 - FORMAT ve LEGAL ayrı yetkiler gerektirir. Bildirim okurken sunucu güncel rolü
   ve geri alınmamış yetkileri aynı işlemde denetler. İzinli gerekçeler liste,
-  toplam, pano, ilişkili açık bildirimler ve karara bağlı içerik geçmişi için sorgu
-  sırasında uygulanır. İçerik sahibinin karar vermesi hem uygulamada hem
+  toplam, pano, ilişkili açık bildirimler, kullanıcı başına ret sayısı ve
+  karara bağlı içerik geçmişi için sorgu sırasında uygulanır. İçerik
+  sahibinin karar vermesi hem uygulamada hem
   veritabanında engellenir.
 - Karar ve içerik işlemlerinde önce güncel moderatör veya yönetici rolü,
   sonra konuya uygun yetki aranır. Denetim kayıtlı yanıt döndürülmeden

@@ -86,7 +86,7 @@ export default async function ModerationUsersPage({
                   </p>
                   {user._count.reportsCreated > 0 ? (
                     <p className="mt-1 text-xs font-semibold text-destructive">
-                      Reddedilen gammaz: {user._count.reportsCreated}
+                      Erişebildiğiniz kuyruklarda {user._count.reportsCreated} bildirim reddedildi.
                     </p>
                   ) : null}
                 </div>

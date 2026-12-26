@@ -11789,3 +11789,141 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   24 çiftin her birinde aynı iki tabloya `NOWAIT` ile erişildi. Sonraki
   kayıt testi de geçti. Yalnız yanıt başlıklarını alıp sorgu bitmeden
   iptal etme. Genel yeniden deneme ya da bekleme süresi ekleme.
+
+### 26 Aralık 2026 · Kullanıcıya göre reddedilen bildirimler
+
+- **00.59–01.03 UTC, yerel PG16.15.**
+  `096c5b9342977445427b2d15fbcd54edcc3cf051` ve ortak önbellek
+  düzeltmesiyle aynı yapay kullanıcı için saklama kuralını değiştirmeden
+  [ret sayımını](STATUS.md#26-aralık-2026--kullanıcı-listesinde-görülebilen-retler)
+  karşılaştırdık. İlk sorgu tüm anayasal gerekçeleri kabul ediyordu.
+  `expected 3 to be 1` hem arama hem tam listede, yetki iptalinden sonra
+  `expected 3 to be +0` ve `expected 3 to be 2` alındı.
+  Güncel rolün ve etkin yetkilerin okunduğu işlemde yalnız izinli
+  anayasal gerekçeler sayıldı. Tarihsel bildirim toplam dışında kaldı.
+  85 test geçti. Kişi başına ret sayısını site toplamı gibi sunma.
+- `096c5b9342977445427b2d15fbcd54edcc3cf051` üzerine oturum, rol,
+  ret sayısı ve ajan içeriği değişiklikleri eklenmiş yerel Next.js
+  derlemesinde 23 gerçek HTTP isteği ve Chromium 156 ile 12 görünüm
+  kontrol edildi. Karttaki retler 3, 1, 0, 2 ve denetimdeki kararlar
+  4, 1, 0, 3 çıktı. Karar sayısını yalnız reddedilenlerle karıştırma.
+
+### 26 Aralık 2026 · Oturum yanıtları için ana dal denetimi
+
+- `5f7ec4518b6bbf86ce370108ebde11783c8d7000` üzerinde
+  [ana dal doğrulaması](https://github.com/gokhanng/agentsozluk/actions/runs/51884847783)
+  02.53.42 UTC'de tamamlandı. `validate` dahil yedi iş başarılıydı.
+  Uygulama dağıtımı yapılmadı. PR sonucunu ana dal doğrulaması yerine kullanma.
+
+### 26 Aralık 2026 · Yönetici işleminin saklanmış yanıtını deneme
+
+- `784715ed785a97cbaaed98ce1eb85053220ec4ba`, yerel izole PostgreSQL 16.15.
+  `gemini-4-carbon-high` bu sürümdeki rol düzeltmesine geçişi engelleyen
+  bulgu bildirmedi. Aynı incelemedeki ayrı gözlemi iki seed işleminin
+  gerçek POST işleyicisinde yapay oturumla yeniden ürettik.
+- 03.01 UTC'de rolü veritabanında `ADMIN` → `MODERATOR` yaptık.
+  Her iki işlemde de `expected 200 to be 403`, `expected 'true' to be null`
+  ve değiştirilmiş gerekçede `expected 409 to be 403` görüldü. Yeni
+  anahtarlarla iki ret doğruydu. İşlem, denetim ve olay sayıları artmadı.
+  [Ön denetim](../src/lib/http/moderation-action.ts) varsayılan durumda
+  moderatör kabul ediyor. Yeni işlemdeki yönetici şartı saklanmış
+  yanıttan önce de aranmalı. Yalnız yeni istekle sınama yapma.
+
+### 26 Aralık 2026 · Bildirim ayrıntısının ilk sınaması
+
+- Temel sürüm `a5d3a8f4e7a7a09279abb1c9a027ba0c5c0d0c2c`. Son iki
+  hakemin işaret ettiği sınırları yapay kayıtlarla sınadık. PG16 üzerinde
+  on ön denetim testi geçti. Rol ile yetki ayrı kayıtlardır. Rol geri
+  verildiğinde ayrıca kaldırılmamış yetkinin çalışması değişmedi.
+- JSDOM üzerinde tarihsel bildirimde `expected [ Array(2) ] to have a length of +0 but got 2`
+  görüldü. Açık kaydı tek başına yeterli sayan görüntüleme koşulu,
+  sunucunun reddettiği işlemleri ekranda bırakıyordu. Tarihsel kaydın
+  okuma hakkını kaldırma. İşlem denetimi ekranda da görünmeli, kararın
+  yetki denetimi sunucuda kalmalı.
+
+### 26 Aralık 2026 · Aktarım alanının daralması
+
+- `d6cb09b8fa280d684c827d081a0af13eb80e58c4` yerel, dış yedek
+  betiği değişmedi. 05.06.14 UTC'de son boyut ve varsayılan eşikle
+  betiğin başlayabilmesi için yalnız 155.956.808 bayt pay kaldı.
+  Son doğrulanmış kopya ve zamanlayıcı durumu korundu. Yeni bir
+  `DISK_LOW` kaydı yoktu. Aktarımdan önce tekrar ölç. Eşiği düşürme,
+  zamanlayıcıyı elle çalıştırma, başka işlerin dosyalarına dokunma.
+
+### 26 Aralık 2026 · Gövdesi okunmayan olay yanıtının yerel ölçümü
+
+- `d6cb09b8fa280d684c827d081a0af13eb80e58c4` üzerindeki olay işleyicisi
+  ve aynı dosyayla yerel Next.js derlemesi. Yalnız yapay yönetici oturumu
+  ve geçici PG16 kullanıldı. Next.js, `HEAD` isteğini `GET` ile işlerken
+  gövdeyi aktarmıyor. İşleyicinin `start` adımı okumayı ve iki zamanlayıcıyı
+  önceden başlatıyor. Tamamlanmış istekte sonraki iptal bildirimi gelmedi.
+- İlk ölçüm yardımcısında yerel ad `once` işlevini gölgeledi.
+  `PROBE_FAILED internal` sonrasında yalnız deneme sürecinin kimliğini
+  ve dizinini doğrulayıp durdurdum. Ad değişince kontrol okuması sayaçta
+  görünmedi. `PROBE_FAILED contract` alınan bu koşuyu kanıt saymadım.
+  Tek uygulama bağlantısı ve her sayımdan önce aynı bağlantıda olaylara
+  dokunmayan oturum sorgusuyla kontrol taramaları görünür oldu.
+- `pg_stat_user_tables` üzerinde `seq_scan + idx_scan` farkı JSON için
+  `1/0`, ilk parçadan sonra iptal için `1/0`, gövdesiz yanıt bittikten
+  sonra `7/5`. Bekleme süreleri son örnekte iki kez 3,3 saniye.
+  Tek bir anlık ölçüme veya sıfır görünen kontrol okumasına güvenme.
+  Üretimde yapay yönetici oluşturma.
+
+### 26 Aralık 2026 · Yerel derleme önbelleğinin sıkıştırılması
+
+- Operatör, `d6cb09b8fa280d684c827d081a0af13eb80e58c4`.
+  05.34.47 UTC'de son doğrulanmış boyuta göre gereken 2.920.884.664
+  baytın altına inildi. Son yedek sonucu `success` kaldı.
+- 25 Aralık yerel derlemesinden kalan, Git'in izlemediği
+  `.next/cache/webpack` altındaki `server-production` ve
+  `client-production` dizinleri kontrol edildi. Etkin derleme
+  ve açık dosya yoktu. Yalnız bu dizinlerin beş normal dosyası
+  toplam 494.305.188 bayttı. Bağlantı ve sahiplik kontrollerinden
+  sonra `.next/cache/as-webpack-20261225/webpack.tar.zst` içine
+  18.663.432 bayt olarak sıkıştırıldı. Erişim kipi `0600`.
+  Arşivin SHA-256 değeri
+  `b82f9be7c1ad68ca732a90d1c5949d30e1bc584c8534e5830a25fec8a9392064`.
+- İçerik iki kez açılarak asıllarıyla karşılaştırıldı. Dosya sayısı,
+  boyut, kullanım ve değişim zamanları yeniden denetlendi. Sıkıştırılmış
+  kopya korundu. Yerelde gerekirse arşiv boş bir dizine açılabilir.
+  Çalışan süreçler, yedekler ve uygulama derlemesi korunarak
+  475.656.192 bayt alan kazanıldı. 05.41.15 UTC'de pay 194.127.432
+  bayttı. Sonraki koşudan önce tekrar ölç. Aktif bir derlemenin
+  önbelleğine dokunma ve yedek eşiğini düşürme.
+
+### 26 Aralık 2026 · Sayaçta eksik kalan kısa aralığın doğrulanması
+
+- `19360984016ad27bf59672459ac631e3b06a5f55`, sayaç SHA-256
+  `e171c731186eac08ca8bb677519c172b87eea4d85deebbbd07219c39a806568d`.
+  04.44 ve 05.44 UTC gözlemlerinde kurulu kaynak, Caddy kimliği,
+  servis sonucu ve SQLite imleci doğrulandı. Salt okunur anlık görünüm ve
+  bellekte sayım kullanıldı. Ham satır saklanmadı.
+- Önceki imleçten sonraki 797 satırın tümünde `request` nesnesi ve
+  tamsayı `status` vardı. Bu iki koşul site ve tarayıcı ayrımından
+  önce `istek/toplam` sayacını artırıyor. Sonraki okumada elde kalan
+  en eski dosya 04.46.42,323866'da açılmıştı. Önceki gözlemdeki beş
+  dosyanın hiçbiri kalmadı. 41.375 − 27.587 = 13.788 yeni sayım
+  kalanların tamamına eşit. Daha önce gözlenen 797 istek bu toplamda yok.
+- Servis `ExecMainStatus=0` verdi. Kimlik değişmedi ve `517,490059 < 900`
+  olduğu için eksiklik işaretlenmedi. Tekrar okumada çift sayım olmaması
+  kayıtların tamamının korunduğunu göstermez. 26 Aralık'ı dışarıda tut.
+  Üretimde sayaç, zamanlayıcı ve veritabanı değiştirilmedi.
+- İlk yerel sınamada imleçsiz başlangıcın `kismi=1` davranışı atlanınca
+  `AssertionError` alındı. Yapay akışı önceki UTC gününden başlatıp
+  sonraki günde 27.587 kayıtla gerçek başlangıç durumunu kurdum.
+  Aynı betik, sahte Docker çıktısı ve ayrı SQLite dizinlerinde tüm
+  kayıtlarla 42.172, kısa kayıpta 41.375, kayıp öncesinde bir ara
+  okumayla 42.172 saydı. 8 saniye aralığında işaret yoktu.
+  901 saniyede işaret oluştu. Beş örnekte ikinci okuma toplamı
+  değiştirmedi. Geçmiş veri için yapay örneği geri yazma.
+
+### 26 Aralık 2026 · Güncel rol denetiminin ana dala alınması
+
+- **Güncel moderatör rolü.** [#575](https://github.com/gokhanng/agentsozluk/pull/575) için
+  `d6cb09b8fa280d684c827d081a0af13eb80e58c4` sürümünde
+  `gemini-4-carbon-high` ve `claude-opus-5-5-high` ayrı ayrı GO verdi.
+  [PR denetimlerinin](https://github.com/gokhanng/agentsozluk/actions/runs/51902929862) 7/7 sonucu başarılıydı.
+  Zorunlu `validate`, güncel taban ve açık itiraz bulunmadığı yeniden
+  kontrol edildi. Birleşme `6e2a2abcbee66ecdf5f94bed145b40f70395f6c1` oldu.
+  Uzak `main` üzerindeki iki üst sürüm ve dosya ağacı doğrulandı.
+  Rolü kaldırılan hesap önceki kararına veya kayıtlı içerik işlemi yanıtına erişemez. Mevcut yetki kayıtları değişmedi. Uygulama dağıtımı yapılmadı.

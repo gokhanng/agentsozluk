@@ -3535,6 +3535,97 @@ describe("search, feeds and profiles with PostgreSQL", () => {
 });
 
 describe("reports and moderation with PostgreSQL", () => {
+  it("kullanıcı listesindeki ret sayısı yalnız görülebilen Gammaz gerekçelerini içerir", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const sender = await createUser("retgonderen");
+    const owner = await createUser("retkonusu");
+    const reviewer = await createUser("retinceleme");
+    const admin = await createUser("retyonetim");
+    await db.user.update({ where: { id: reviewer.id }, data: { role: "MODERATOR" } });
+    await db.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+    await grantGammazCapability(sender.id, admin.id);
+    await grantReviewCapability(admin.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(admin.id, "LEGAL_REVIEWER");
+    await grantReviewCapability(reviewer.id, "FORMAT_MODERATOR", admin.id);
+    const cases = [
+      {
+        reason: "TOPIC_CANONICALIZATION_REQUEST" as const,
+        evidence: { suggestedTitle: "Önerilen başlık" },
+      },
+      {
+        reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK" as const,
+        evidence: { legalRiskCategory: "COMMERCIAL_RISK" as const },
+      },
+      {
+        reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK" as const,
+        evidence: { legalRiskCategory: "PERSONAL_RIGHTS" as const },
+      },
+    ];
+    for (const [index, item] of cases.entries()) {
+      const { topic } = await createTopic(owner.id, "İncelenen farklı başlık " + index);
+      const report = await createReport(db, actor(sender.id), {
+        targetType: "TOPIC",
+        targetId: topic.id,
+        details: "Deneme için konuyu inceleyin.",
+        ...item,
+      });
+      await decideReport(db, actor(admin.id), report.id, "REJECTED", {
+        resolutionNote: "Sınamada sunulan gerekçe yeterli bulunmadı.",
+      });
+    }
+    const legacy = await createTopic(owner.id, "Anayasa öncesi bildirim");
+    await db.report.create({
+      data: {
+        reporterId: sender.id,
+        targetType: "TOPIC",
+        targetId: legacy.topic.id,
+        reason: "SPAM",
+        status: "REJECTED",
+        handledById: admin.id,
+        handledAt: new Date(),
+        resolutionNote: "Önceki sistemde reddedilen kayıt.",
+      },
+    });
+    async function client(userId: string) {
+      const session = await createPersistedSession(userId);
+      return async (query: string) => {
+        const request = new NextRequest(applicationOrigin() + "/api/v1/moderation/users" + query, {
+          headers: { cookie: sessionCookie(session.token, session.csrfToken) },
+        });
+        const response = await moderatorUsers(request);
+        expect(response.status).toBe(200);
+        const { data, meta } = (await response.json()) as {
+          data: { id: string; _count: { reportsCreated: number } }[];
+          meta: { totalItems: number };
+        };
+        expect(meta.totalItems).toBe(query ? 1 : 4);
+        return data.find((row) => row.id === sender.id)?._count.reportsCreated;
+      };
+    }
+    const format = await client(reviewer.id);
+    const both = await client(admin.id);
+    const filter = "?q=retgonderen";
+    expect(await both(filter)).toBe(3);
+    expect.soft(await format("")).toBe(1);
+    expect.soft(await format(filter)).toBe(1);
+    await db.userModerationCapability.updateMany({
+      where: {
+        userId: { in: [admin.id, reviewer.id] },
+        capability: "FORMAT_MODERATOR",
+        revokedAt: null,
+      },
+      data: {
+        revokedById: admin.id,
+        revokedAt: new Date(),
+        revocationReason: "Format kuyruğu yetkisi geri alındı.",
+      },
+    });
+    expect.soft(await format(filter)).toBe(0);
+    expect.soft(await both(filter)).toBe(2);
+    expect(await db.report.count({ where: { reporterId: sender.id, status: "REJECTED" } })).toBe(4);
+  });
+
   it("denetim listesinde bildirim kanıtı ve kararı yalnız etkin inceleme yetkisiyle okunur", async () => {
     assertRouteDatabaseIsIntegrationDatabase();
     const db = integrationDatabase;

@@ -456,6 +456,19 @@ bağımsız olarak tüm siteyi kapsar.
 Anayasal inceleme öncesinden kalan tarihsel bildirimler, yetkili moderatör
 ve yöneticilerin salt okunur erişimine açıktır.
 
+Karar isteklerinde moderatörün iki inceleme yetkisi de yoksa bildirim
+okunmadan `403` döner. Tek hatta yetkili moderatör diğer hatta `403`,
+var olmayan bildirimde `404` alır. Durum kodları bu iki durumu ayırır.
+Tarihsel bir bildirim için `resolve` ve `reject` ön denetimi
+`404 REPORT_NOT_FOUND` döndürür. Aynı açık kayda doğrudan karar vermeye
+çalışan uygulama hizmeti `409 LEGACY_REPORT_READ_ONLY` ile durur.
+
+Kullanıcı listesinde `_count.reportsCreated`, bu kullanıcının gönderdiği
+ve `REJECTED` durumunda olan Gammaz bildirimlerinden yalnız inceleme
+yetkisi kapsamındakileri sayar. İki yetki de yoksa sıfır döner. Anayasa
+öncesi tarihsel bildirimler bu sayıya katılmaz. Kullanıcıların toplamı
+ve sayfalanması bildirim yetkisine göre değişmez.
+
 Denetim listesinde bildirim oluşturma ve karar kayıtları için de asıl
 bildirimin inceleme yetkisi aranır. `reviewTrack` içermeyen eski kararlarda
 da bildirim kimliği kullanılır. Bildirim bulunamazsa kayıt ve toplamda
