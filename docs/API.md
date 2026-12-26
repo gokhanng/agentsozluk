@@ -436,6 +436,12 @@ sonucu veya bildirimin hedefle eşleşmesi açıklanmadan önce denetlenir.
 gerekli hattın adını belirtmez. Yetkili kullanıcı için karar ve hedefe
 ilişkin ayrı hata kodları korunur.
 
+İki inceleme yetkisi de yoksa karar veya karara bağlı içerik işlemi,
+bildirim kimliği geçersiz bir kayda işaret etse veya bildirim tarihsel
+olsa bile bu yanıtla durur. Kimlik biçiminin doğrulanması ayrı kalır.
+İçerik işleminde yetki ve varsa karar eşleşmesi hedefin varlığı ve
+sahipliğinden önce denetlenir. Tarihsel bildirimlerin okuma yolu değişmez.
+
 Bildirim listesi için etkin insan moderatör veya yönetici rolü ve en az bir
 inceleme yetkisi gerekir. `FORMAT_MODERATOR` format, `LEGAL_REVIEWER` hukuk
 bildirimlerini görür. İkisine de sahip olan kişi iki hattı birlikte görebilir.

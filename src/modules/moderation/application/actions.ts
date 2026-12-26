@@ -10,13 +10,8 @@ import { isCanonicalSeedEntry } from "@/modules/entries/domain/entry";
 import { lockEntryState } from "@/modules/entries/repository/entries";
 import { lockTopicState, recalculateTopicCounter } from "@/modules/topics/repository/topics";
 import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
-import {
-  assertCanActOnUser,
-  requireContentDecision,
-  requireModerationCapability,
-  requireModerator,
-} from "@/modules/moderation/domain/authorization";
-import { assertNoModerationConflict } from "@/modules/moderation/domain/constitutional-moderation";
+import { assertCanActOnUser, requireModerator } from "@/modules/moderation/domain/authorization";
+import { authorizeContentAction } from "@/modules/moderation/application/authorization";
 import {
   approveUserWriterRecord,
   findEntryForModeration,
@@ -37,7 +32,6 @@ import {
   updateUserSuspension,
 } from "@/modules/moderation/repository/actions";
 import { appendModerationAction } from "@/modules/moderation/repository/history";
-import { findReportDetail, findReportTarget } from "@/modules/moderation/repository/reports";
 import type {
   EntryMoveInput,
   ModerationReasonInput,
@@ -121,38 +115,12 @@ async function requireContentActionPermission(
   },
 ): Promise<{ reportId?: string; decisionId?: string }> {
   const principal = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
-  const target = await findReportTarget(transaction, input.targetType, input.targetId);
-  if (
-    target &&
-    !assertNoModerationConflict({
-      actorId: actor.actorId,
-      targetOwnerId:
-        "authorId" in target
-          ? target.authorId
-          : "createdById" in target
-            ? target.createdById
-            : null,
-    })
-  )
-    throw new AppError(
-      "MODERATION_CONFLICT_OF_INTEREST",
-      403,
-      "Kendi içeriğiniz üzerinde moderasyon işlemi yapamazsınız.",
-    );
-  if (!input.sourceReportId) {
-    requireModerationCapability(principal, actor, "FORMAT_MODERATOR");
-    return {};
-  }
-  const { report, decisionId } = requireContentDecision(
-    principal,
-    actor,
-    await findReportDetail(transaction, input.sourceReportId),
-    input,
-  );
+  const { target, relation } = await authorizeContentAction(transaction, actor, principal, input);
+  if (!relation) return {};
   if (
     await transaction.moderationAction.findFirst({
       where: {
-        decisionId,
+        decisionId: relation.decisionId,
         targetType: { not: "REPORT" },
       },
       select: { id: true },
@@ -165,7 +133,7 @@ async function requireContentActionPermission(
     );
   if (!target)
     throw new AppError("MODERATION_DECISION_TARGET_MISMATCH", 422, "Gammaz hedefi bulunamadı.");
-  return { reportId: report.id, decisionId };
+  return relation;
 }
 
 async function setEntryVisibilityWithAuthorization(

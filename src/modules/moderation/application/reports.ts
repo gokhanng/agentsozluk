@@ -7,7 +7,7 @@ import type { ActorContext } from "@/modules/auth/domain/actor";
 import {
   authorizeGammazReview,
   requireModerationCapability,
-  requireAnyModerationCapability,
+  requireGammazReviewer,
   requireModerator,
   visibleReportReasons,
 } from "@/modules/moderation/domain/authorization";
@@ -181,7 +181,7 @@ export async function getModerationReports(
     );
     if (input.reviewTrack)
       requireModerationCapability(principal, actor, capabilityForReviewTrack(input.reviewTrack));
-    else requireAnyModerationCapability(principal, actor, ["FORMAT_MODERATOR", "LEGAL_REVIEWER"]);
+    else requireGammazReviewer(principal, actor);
     return listReports(transaction, input, visibleReportReasons(principal, input.reviewTrack));
   });
 }
@@ -227,6 +227,7 @@ export async function decideReport(
       await findModerationActor(transaction, actor.actorId),
       actor,
     );
+    requireGammazReviewer(principal, actor);
     await lockReportForDecision(transaction, reportId);
     const report = await findReportDetail(transaction, reportId);
     if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");

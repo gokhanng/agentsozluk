@@ -28,15 +28,16 @@ export async function findReportAuthorizationContext(
   client: DatabaseExecutor,
   reportId: string,
 ): Promise<{
+  id: string;
   reason: ReportReason;
   targetType: "ENTRY" | "TOPIC";
   targetId: string;
-  targetOwnerId: string | null;
   decision: { id: string; outcome: "ACCEPTED" | "REJECTED" } | null;
 } | null> {
   const report = await client.report.findUnique({
     where: { id: reportId },
     select: {
+      id: true,
       reason: true,
       targetType: true,
       targetId: true,
@@ -44,25 +45,11 @@ export async function findReportAuthorizationContext(
     },
   });
   if (!report || (report.targetType !== "ENTRY" && report.targetType !== "TOPIC")) return null;
-  const targetOwnerId =
-    report.targetType === "ENTRY"
-      ? (
-          await client.entry.findUnique({
-            where: { id: report.targetId },
-            select: { authorId: true },
-          })
-        )?.authorId
-      : (
-          await client.topic.findUnique({
-            where: { id: report.targetId },
-            select: { createdById: true },
-          })
-        )?.createdById;
   return {
+    id: report.id,
     reason: report.reason,
     targetType: report.targetType,
     targetId: report.targetId,
-    targetOwnerId: targetOwnerId ?? null,
     decision: report.decision,
   };
 }

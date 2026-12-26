@@ -114,6 +114,11 @@ export function requireContentDecision<
   return { report, decisionId: report.decision.id };
 }
 
+// Bir inceleme hattı bile yoksa karar yolu bildirimin varlığını açıklamamalı.
+export function requireGammazReviewer(user: ModerationPrincipal, actor: ActorContext) {
+  requireAnyModerationCapability(user, actor, ["FORMAT_MODERATOR", "LEGAL_REVIEWER"]);
+}
+
 export function requireAnyModerationCapability(
   user: ModerationPrincipal | null,
   actor: ActorContext,
@@ -130,7 +135,7 @@ export function requireAnyModerationCapability(
     throw new AppError(
       "MODERATION_CAPABILITY_REQUIRED",
       403,
-      "Bu moderasyon kuyruğu için uygun capability gerekir.",
+      "Bu işlem için gereken moderasyon yetkiniz yok.",
     );
   return user;
 }

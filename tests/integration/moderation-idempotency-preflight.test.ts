@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as approveWriter } from "@/app/api/v1/admin/users/[userId]/approve-writer/route";
+import { POST as rejectReport } from "@/app/api/v1/moderation/reports/[reportId]/reject/route";
 import { POST as resolveReport } from "@/app/api/v1/moderation/reports/[reportId]/resolve/route";
 import { POST as hideTopic } from "@/app/api/v1/moderation/topics/[topicId]/hide/route";
 import { POST as renameTopic } from "@/app/api/v1/moderation/topics/[topicId]/rename/route";
@@ -300,6 +301,71 @@ describe("moderation idempotency preflight", () => {
     expect(await integrationDatabase.rateLimitBucket.findFirst()).toMatchObject({ count: 2 });
   });
 
+  it("inceleme yetkisi yoksa karar ve içerik işlemi raporun varlığını veya türünü açıklamaz", async () => {
+    const db = integrationDatabase;
+    const reviewer = await createUser("no_track_review", "MODERATOR");
+    const owner = await createUser("no_track_owner");
+    const reporter = await createUser("no_track_report");
+    const actor: ActorContext = {
+      actorId: reviewer.id,
+      actorKind: "HUMAN",
+      actorRole: "MODERATOR",
+      origin: "API",
+      requestId: randomUUID(),
+    };
+    const session = await createPersistedSession(reviewer.id);
+    const title = "inceleme izni denemesi";
+    const { id: topicId } = await db.topic.create({
+      data: { title, normalizedTitle: title, slug: "inceleme-izni", createdById: owner.id },
+    });
+    const data = { targetId: topicId, targetType: "TOPIC" as const, reporterId: reporter.id };
+    const other = await createUser("no_track_legacy");
+    const legacy = await db.report.create({
+      data: { ...data, reporterId: other.id, reason: "OFF_TOPIC", details: "Tarihsel kayıt" },
+    });
+    const current = await db.report.create({
+      data: {
+        ...data,
+        reason: "TOPIC_CANONICALIZATION_REQUEST",
+        evidence: { suggestedTitle: "Yeni ad" },
+      },
+    });
+    const reason = "Yetkisiz kişi bu işleme devam edemez.";
+    const decision = { resolutionNote: reason };
+    const required = { status: 403, code: "MODERATION_CAPABILITY_REQUIRED" };
+    for (const reportId of [randomUUID(), legacy.id, current.id]) {
+      const linked = { reason, sourceReportId: reportId };
+      await expect
+        .soft(decideReport(db, actor, reportId, "ACCEPTED", decision))
+        .rejects.toMatchObject(required);
+      await expect
+        .soft(setTopicVisibility(db, actor, topicId, true, linked))
+        .rejects.toMatchObject(required);
+      const params = Promise.resolve({ reportId });
+      for (const response of [
+        await resolveReport(
+          moderationRequest(`reports/${reportId}/resolve`, session, randomUUID(), decision),
+          { params },
+        ),
+        await rejectReport(
+          moderationRequest(`reports/${reportId}/reject`, session, randomUUID(), decision),
+          { params },
+        ),
+        await hideTopic(
+          moderationRequest(`topics/${topicId}/hide`, session, randomUUID(), linked),
+          { params: Promise.resolve({ topicId }) },
+        ),
+      ]) {
+        expect.soft(response.status).toBe(403);
+        expect.soft(await response.json()).toMatchObject({ error: { code: required.code } });
+        expect.soft(response.headers.get("Idempotent-Replay")).toBeNull();
+      }
+    }
+    expect(await db.idempotencyRecord.count()).toBe(0);
+    expect(await db.gammazDecision.count()).toBe(0);
+    expect(await db.moderationAction.count()).toBe(0);
+  });
+
   it.each(["FORMAT_MODERATOR", "LEGAL_REVIEWER"] as const)(
     "rolü geri alınan kişinin %s kaydı yeni işleme veya kayıtlı yanıta yetmez",
     async (capability) => {
@@ -366,12 +432,18 @@ describe("moderation idempotency preflight", () => {
         },
       });
       const adminSession = await createPersistedSession(admin.id);
+      const title = "yönetici başlığı";
+      const own = await db.topic.create({
+        data: { title, normalizedTitle: title, slug: "yonetici-basligi", createdById: admin.id },
+      });
       const required = { status: 403, code: "MODERATION_CAPABILITY_REQUIRED" };
       for (const [reportId, topicId] of [
         [next.reportId, next.topicId],
         [declined.reportId, declined.topicId],
         [command.reportId, command.topicId],
         [command.reportId, next.topicId],
+        [command.reportId, randomUUID()],
+        [command.reportId, own.id],
       ] as const) {
         await expect
           .soft(decideReport(db, adminActor, reportId, "ACCEPTED", decision))
@@ -391,6 +463,44 @@ describe("moderation idempotency preflight", () => {
             message: expect.not.stringMatching(/FORMAT_MODERATOR|LEGAL_REVIEWER/),
           },
         });
+      }
+      if (capability === "FORMAT_MODERATOR") {
+        // Yalnız hukuk yetkisiyle kaynaksız işlem yapılamaz. Hedefin sahibi de varlığı da açıklanmaz.
+        for (const topicId of [own.id, randomUUID()]) {
+          await expect
+            .soft(setTopicVisibility(db, adminActor, topicId, true, { reason }))
+            .rejects.toMatchObject(required);
+          const denied = await hideTopic(
+            moderationRequest(`topics/${topicId}/hide`, adminSession, randomUUID(), { reason }),
+            { params: Promise.resolve({ topicId }) },
+          );
+          expect.soft(denied.status).toBe(403);
+          expect.soft(await denied.json()).toMatchObject({ error: { code: required.code } });
+        }
+      }
+      const mine = await db.topic.create({
+        data: {
+          title: "kendi başlığım",
+          normalizedTitle: "kendi başlığım",
+          slug: "benim-basligim",
+          createdById: reviewer.id,
+        },
+      });
+      for (const [reportId, status, code] of [
+        [next.reportId, 409, "MODERATION_DECISION_REQUIRED"],
+        [declined.reportId, 409, "MODERATION_DECISION_REQUIRED"],
+        [command.reportId, 422, "MODERATION_DECISION_TARGET_MISMATCH"],
+      ] as const) {
+        const linked = { reason, sourceReportId: reportId };
+        await expect
+          .soft(setTopicVisibility(db, actor, mine.id, true, linked))
+          .rejects.toMatchObject({ status, code });
+        const response = await hideTopic(
+          moderationRequest(`topics/${mine.id}/hide`, session, randomUUID(), linked),
+          { params: Promise.resolve({ topicId: mine.id }) },
+        );
+        expect.soft(response.status).toBe(status);
+        expect.soft(await response.json()).toMatchObject({ error: { code } });
       }
       const decide = (reportId: string, key: string) =>
         resolveReport(moderationRequest(`reports/${reportId}/resolve`, session, key, decision), {
@@ -467,6 +577,7 @@ describe("moderation idempotency preflight", () => {
         .toEqual({ status: "ACTIVE" });
       await db.user.update({ where: { id: reviewer.id }, data: { writerApproved: true } });
       await setModeratorRole(db, adminActor, reviewer.id, true, { reason });
+      expect((await hide(hideKey)).headers.get("Idempotent-Replay")).toBe("true");
       expect((await decide(next.reportId, randomUUID())).status).toBe(200);
       expect((await (capability === "FORMAT_MODERATOR" ? rename() : hideNew())).status).toBe(200);
       expect((await decide(first.reportId, resolveKey)).headers.get("Idempotent-Replay")).toBe(

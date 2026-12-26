@@ -11751,3 +11751,24 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   düzeltmeden sonra iki hatta da geçti. Doğrudan hizmeti, HTTP
   ön denetimini ve rol geri geldikten sonraki olumlu işlemi birlikte
   sına. Yalnız yinelenen yanıtın reddini yeterli görme.
+
+### 26 Aralık 2026 · İnceleme yetkisinden önce ayırt edilebilen kayıtlar
+
+- `bfb6cfa382785f51842b9f17b7d5bf69dc741fba` için `gemini-4-carbon-high`
+  üç engel bildirdi. HTTP ön denetimi önce hedefi, doğrudan hizmet önce
+  çıkar çatışmasını ayırıyordu. İki inceleme yetkisi de olmayan kişi
+  karar yolunda eksik veya tarihsel bildirimi ayırt edebiliyordu.
+- **PG16.15.** İlk denemede aynı bildiren ve aynı hedef için iki açık
+  bildirim `Unique constraint failed on the fields: (reporterId,targetType,targetId)`
+  verdi. Tarihsel kayıt için ikinci kullanıcıyı kullandık. 03.45 UTC'de
+  aynı sürümde üç sınama da kaldı. Yetki hatasının yerinde `REPORT_NOT_FOUND`,
+  `MODERATION_DECISION_REQUIRED`, `LEGACY_REPORT_READ_ONLY` veya
+  `MODERATION_CONFLICT_OF_INTEREST` görüldü. Veri hazırlama hatasını
+  uygulama bulgusu sayma.
+- **Düzeltme.** [İçerik denetimi](../src/modules/moderation/application/authorization.ts)
+  HTTP ve hizmet için ortak. İnceleme yetkisi yoksa yazma yolunda
+  bildirim sorgulanmıyor ve karar kilidi alınmıyor. Bildirimden yalnız
+  izin denetimine gereken alanlar seçiliyor. Hedefin sahibi yetki ve
+  karar denetiminden sonra okunuyor. 03.47 UTC'de
+  [üç sınama da geçti](STATUS.md#26-aralık-2026--bildirim-ve-hedef-denetiminin-sırası).
+  Yanıt kodunun yanında güvenli hata adını da denetle.

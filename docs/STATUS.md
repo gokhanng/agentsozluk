@@ -9775,3 +9775,20 @@ hâlâ karışabiliyordu.
   yeni karar ve eski yanıt çalıştı. Format kararına bağlı ad değişikliği
   ve hukuk kararına bağlı gizleme `200` verdi. Özel yetki kaydı bu
   denemede ayrıca kaldırılmadı. Üretimde işlem yapılmadı.
+
+### 26 Aralık 2026 · Bildirim ve hedef denetiminin sırası
+
+- [Yerel PG16.15 denemesinde](../tests/integration/moderation-idempotency-preflight.test.ts)
+  inceleme yetkisi olmayan moderatör için açık Gammaz, tarihsel bildirim
+  ve kaydı olmayan UUID kullandık. Karar ve içerik hizmetleriyle kabul,
+  ret ve gizleme HTTP yolları toplam 15 çağrıda
+  `403 MODERATION_CAPABILITY_REQUIRED` verdi. Karar, içerik işlemi ve
+  saklanan yanıt sayıları sıfır kaldı.
+- İki hatta karşı hattın kararıyla kendi başlığını ve var olmayan başlığı
+  gizlemeyi denedik. Ayrıca yalnız hukuk yetkisiyle bağlı karar olmadan
+  aynı hedefleri kullandık. Doğrudan hizmetle HTTP aynı yetki hatasını
+  verdi. İlgili yetki varken kişinin kendi başlığında açık ve reddedilmiş
+  kayıt için `409`, farklı hedefteki kabul edilmiş karar için `422` döndü.
+  Geçerli yetkisi olan kişinin kendi içeriğine müdahale yasağı sürdü.
+- Rol geri geldiğinde her iki hatta kayıtlı gizleme yanıtı da yeniden
+  alınabildi. Üretimde işlem yapılmadı.
