@@ -9792,3 +9792,18 @@ hâlâ karışabiliyordu.
   Geçerli yetkisi olan kişinin kendi içeriğine müdahale yasağı sürdü.
 - Rol geri geldiğinde her iki hatta kayıtlı gizleme yanıtı da yeniden
   alınabildi. Üretimde işlem yapılmadı.
+
+### 26 Aralık 2026 · Olay akışı sınamasında veritabanı kilidi
+
+- [#575 kapsam koşusu](https://github.com/gokhanng/agentsozluk/actions/runs/51896773671/job/160450671134)
+  `a5d3a8f4e7a7a09279abb1c9a027ba0c5c0d0c2c` üzerinde 4.121/4.122 testle
+  kaldı. Kayıt sınamasında PostgreSQL `40P01` verdi. Veritabanı, davranış,
+  tarayıcı, kalite ve konteyner işleri geçti. `validate` geçmedi.
+- Özel PG16.15'te olay tablosu kilitliyken gerçek yönetici akışı açıldı.
+  İptal döndükten sonra ilk okuma hâlâ `users` tablosunda okuma kilidini
+  tutuyor ve `agent_runtime_events` için bekliyordu. Test temizliğinin
+  iki tabloyu kilitleme sırası ayrıca canlandırıldığında `40P01` oluştu.
+- Akış sınaması ilk örnek olayın kimliğini okuduktan sonra okuyucuyu
+  kapatıyor. Yerel denemede 24 yenileme çifti, 48 akış ve ardından hesap
+  kaydı geçti. Her akıştan sonra iki tablo da beklemeden kilitlenebildi.
+  Üretim akışı, veritabanı ayarları ve kapsam eşikleri değişmedi.

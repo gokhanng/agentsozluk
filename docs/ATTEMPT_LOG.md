@@ -11772,3 +11772,20 @@ sunucudaki GNU komutunu ve konteynerdeki BusyBox komutunu açıkça ayırdık.
   karar denetiminden sonra okunuyor. 03.47 UTC'de
   [üç sınama da geçti](STATUS.md#26-aralık-2026--bildirim-ve-hedef-denetiminin-sırası).
   Yanıt kodunun yanında güvenli hata adını da denetle.
+
+### 26 Aralık 2026 · İlk olay ile test temizliği arasındaki yarış
+
+- **04.40 UTC.** `a5d3a8f4e7a7a09279abb1c9a027ba0c5c0d0c2c`,
+  [51896773671](https://github.com/gokhanng/agentsozluk/actions/runs/51896773671),
+  `coverage` içinde `Raw query failed. Code: 40P01. ERROR: deadlock detected`.
+  CI'da iki ilişkinin kilitleri `AccessExclusiveLock` ve `AccessShareLock`.
+  İlişki numaraları tek başına tablo ismi kanıtı değildir.
+- **04.49 UTC.** Ayrı PG16.15 denemesinde akışın iptali döndükten sonra
+  `pg_locks` ve `pg_blocking_pids` ile yönetici okumasının beklediğini
+  doğruladık. Testte `TRUNCATE` sırasındaki iki kilidi aynı sırada
+  isteyince `P2010` altında `40P01` üretildi. Bekleme denemesi yalnız
+  test veritabanında, bağlantı içindeki yerel ayarla yapıldı.
+- İlk olayı gerçekten okuyup akışı kapattık. Yenilemeli ve yenilemesiz
+  24 çiftin her birinde aynı iki tabloya `NOWAIT` ile erişildi. Sonraki
+  kayıt testi de geçti. Yalnız yanıt başlıklarını alıp sorgu bitmeden
+  iptal etme. Genel yeniden deneme ya da bekleme süresi ekleme.

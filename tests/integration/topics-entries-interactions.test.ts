@@ -555,6 +555,10 @@ describe("authentication and accounts with PostgreSQL", () => {
     const admin = await createUser("admin_stream_cache");
     await integrationDatabase.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
     const saved = await createPersistedSession(admin.id);
+    const event = await integrationDatabase.agentRuntimeEvent.create({
+      data: { eventType: "test.cache", safeMessage: "Akış önbelleği sınaması.", metadata: {} },
+      select: { id: true },
+    });
     const events = () =>
       runtimeEvents(
         new NextRequest(applicationOrigin() + "/api/v1/admin/agent-runtime/events", {
@@ -563,6 +567,7 @@ describe("authentication and accounts with PostgreSQL", () => {
       );
     for (const renew of [true, false]) {
       const response = await events();
+      const reader = response.body?.getReader();
       try {
         expect(response.status).toBe(200);
         expect(response.headers.has("Set-Cookie")).toBe(renew);
@@ -570,8 +575,13 @@ describe("authentication and accounts with PostgreSQL", () => {
         expect(response.headers.get("Cache-Control")).toBe(
           "private, no-cache, no-store, no-transform",
         );
+        // İptal, başlamış veritabanı okumasını beklemez. İlk olayı alarak
+        // okumanın sonraki testin TRUNCATE işlemiyle çakışmasını önle.
+        const first = await reader?.read();
+        expect(first?.done).toBe(false);
+        expect(new TextDecoder().decode(first?.value)).toContain(`id: ${event.id}\ndata: `);
       } finally {
-        await response.body?.cancel();
+        await reader?.cancel();
       }
     }
   });

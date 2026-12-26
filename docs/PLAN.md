@@ -255,6 +255,10 @@ yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
 
 ## Kapanan işler ve kanıt
 
+- 26 Aralık'ta [yönetici olay akışının sınaması](STATUS.md#26-aralık-2026--olay-akışı-sınamasında-veritabanı-kilidi)
+  ilk olayı okumadan kapandığı için test temizliğiyle çakışabiliyordu.
+  Düzeltme yerelde 48 akış ve ardından hesap kaydıyla sınandı.
+
 - 26 Aralık'ta [moderatör rolünün geri alınması](STATUS.md#26-aralık-2026--moderatörlüğün-kaldırılması-ve-kayıtlı-yanıt)
   sonrası karar, içerik işlemi ve yanıt tekrarı yerelde sınandı. Geçmiş
   yetki ve karar kayıtları korundu.
