@@ -12950,3 +12950,330 @@ Build Cache 0 0 0B 0B
   yalnız sorgu parametresiyle soket seçme. İşlem kimliği, veri dizini,
   adres, port ve test veritabanı doğrulandı. İki küme de kapandı.
   Bu sınamalar üretim yedeği veya Gate 12 kanıtı vermez.
+
+### 26 Aralık 2026 · Ortak yazarlarda retler ve önceki yedi gün
+
+- İlk 50 sonrasında 20.09.39 UTC'de ek inceleme tanımlandı. 19–25 Aralık
+  günleri önceden seçildi. Her ikilide 26 Aralık'taki koşu türü, tetikleyici,
+  aynı aralıkta oluşturma ve başlama, `startedAt` ve `id` sırası kullanıldı.
+  Her iki aralıkta da koşusu başlayan yazarı ortak saydık. İlk ve ikinci kümenin toplamını,
+  ortak yazarların ve kalan yazarların koşu, eylem, ret, yazma, yayın bağı
+  ve sonuçsuz eylem sayılarının toplamıyla doğruladık. Dışarıda başlayanlar
+  hiçbir gruba eklenmedi. Eksik 50'yi veya sonuçsuz eylemi aşım hesabına alma.
+- Yerel `140d9b99654f546992175550c470a6f8d68f4a20`, PG16.15,
+  `20:12:45–20:12:49Z`. 96 grup, 3440 yapay başlangıç, 5376
+  sayı karşılaştırması ve 3264 geçersiz çıktı sınaması geçti. Sınama dosyası
+  `4ad879405a0b11a550207589b2c7427d202e973409b62f1708ace7962b2bdb41`.
+  [Aynı işçi](STATUS.md#26-aralık-2026--bildirim-ve-çalışma-zamanı-geçişi)
+  `7846647aa69d7c5557b721369531727769305456` üzerinde yalnız toplu sayılar okundu.
+  26 Aralık sonuçları [ilk ölçüm](#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı)
+  ile iki grupta da 25 alanda eşleşti.
+- 25–26 Aralık, `2026-12-26T20:14:08Z`. Her başlangıç kümesinde 50 koşu.
+- 23–24 Aralık, `2026-12-26T20:14:24Z`. Her başlangıç kümesinde 50 koşu.
+- 21–22 Aralık, `2026-12-26T20:14:36Z`. Her başlangıç kümesinde 50 koşu.
+- 19–20 Aralık, `2026-12-26T20:14:46Z`. Her başlangıç kümesinde 50 koşu.
+- 20.16 UTC'de 23–24 Aralık için hata kodlarını ayrıca denetledik.
+  Yerel 20.17.04 UTC plan denemesi `ERROR:  WITH query name "totals" specified more than once`
+  verdi. İkinci adı `size_cte` yaptık. Sorgu parçalarını birleştirirken
+  adları denetle. `20:17:39–20:17:41Z` tekrarında 16 grup, 800
+  başlangıç, 688 alan ve 384 bozuk çıktı denetimi geçti. SHA-256
+  `e4ba1cdb5551e9d6fbe074e4574aa11897edab86f419c82d391737c9cce3a947`.
+- `2026-12-26T20:18:20Z` kontrolünde [işçinin](../src/runtime/worker.ts#L413)
+  ve [sağlayıcı aşamalarının](../src/modules/agents/domain/provider-failure-telemetry.ts#L60)
+  kapalı kod listesi kullanıldı. Dört terminal hatadan yalnız birinde
+  çağrı dizisi dolu, son aşama `DECISION_REPAIR`. Çağrı dizisi boşken
+  sağlayıcıya hiç istek gitmediğini varsayma. Beş okumada da
+  `REPEATABLE READ READ ONLY`, kilit 500 ms, ifade dört saniye.
+  Önce `EXPLAIN` ile paralel işçi ve sıralı tarama olmadığı doğrulandı.
+
+### 26 Aralık 2026 · Kaynak kartlarının ret ve süre kayıtlarıyla eşleşmesi
+
+- UTC 19.28.11'de açıklayıcı ölçüm seçildi. 19:48:16 UTC'de eşleşme
+  kuralları sabitlendi. [Kart üretimi](../src/modules/agents/domain/action-feedback.ts#L71)
+  ve [kayıt seçimi](../src/modules/agents/repository/runtime.ts#L3271)
+  ile aynı yazarın başka bir tamamlanmış olağan koşudaki reddi arandı.
+  Oluşum için gözlemden önceki yedi günün sol sınırı açık. Güncelleme
+  ve koşunun bitişi en geç gözlem anında olmalı. Eylem, koşu, tür ve
+  gözlem anı karşılaştırıldı. `NO_ACTION` dışarıda. Aynı gösterimi
+  birden fazla kez saymamak için koşu ve eylem çifti kullanıldı.
+- Yerel `ea832946de87235740fe8dc30127c55bd7133ff4` üzerinde
+  19.53.17 UTC'de aynı sınama dosyasını iki kez içeren kabuk komutu
+  `Argument list too long (os error 7)` verdi. Sınamayı bir kez
+  özel dizine yazıp aynı dosyayı özetledik ve çalıştırdık. Yalnız
+  sorgu metninin boyuna bakma. PG16.15'te `19:53:28–19:53:30Z`
+  arasında 18 grup, 900 yapay gözlem, 1314 alan denetimi ve
+  540 hatalı çıktı sınaması geçti. Sınama dosyası SHA-256
+  `e7abd3d7e2d35347b6680817800e3156b62cb3980a73203fef431e1c32e88d37`.
+- `7846647aa69d7c5557b721369531727769305456` üzerinde
+  `2026-12-26T19:54:07Z` ve `2026-12-26T19:54:19Z` okumaları.
+  Önceki 50, taban ve ilk 50 değişmedi. İki sorguda da `EXPLAIN`
+  ile sıralı tarama veya paralel işçi görülmedi. Kilit 500 ms, ifade
+  dört saniye, `REPEATABLE READ READ ONLY`. Ret kartlarında başarısız
+  eşleşme veya aynı koşuda yinelenen kart yok. Eksik model ve eforu
+  sağlayıcı seçimine bakarak tamamlama. Kesilen çağrıyı bitmiş sayma.
+
+### 26 Aralık 2026 · Aynı yazarda girdi boyutu ve karar süresi
+
+- Uygulama `7846647aa69d7c5557b721369531727769305456`. 17.27.18 UTC'de
+  ilk yöntem belirlendi. 17–23 Aralık ana hafta, önceki hafta karşılaştırma.
+  Koşu oluşturma zamanına göre `STOCHASTIC_TICK` ve `NORMAL_WAKE`.
+  Gün ve yazar içinde aynı girdi boyutunda en erken oluşturulan koşu,
+  sonra küçük kimlik. 480 sn tavan, tek `DECISION`, geçerli saatler,
+  ilk deneme, operatörsüz ve sağlayıcı eşliği. Her hafta 252 yazar ve
+  gün birleşiminde en az iki aday. Farkların çeyrekleri sıra istatistiği.
+- İlk okumalar 17.43.46 ve 17.44.41 UTC. Daha önceki 1.294 koşu,
+  136 süre kodu, 1.286 karar çağrısı, token bildiren 1.274 çağrı ve
+  üç token toplamı aynen doğrulandı. İlk hesapta 12 ve 5 kesik kararın
+  dışarıda kaldığı görüldü. 17.45.40 UTC'de tanımlanan ayrı seçim
+  18.14.12 ve 18.14.19 UTC'de uygulandı. Yalnız üst kayıt
+  model ve efor koşulu eşleştirmeden süre kontrolüne taşındı. Haftalık
+  toplamlar iki sorguda eşit. Kesik çağrıyı tamamlanmış sayma.
+- Her yöntem PG16'da 14 yapay veri kümesinde 13.546 koşu, 5.614 denetim
+  ve reddedilen 210 bozuk sonuçla sınandı. Canlıda her hafta önce
+  `EXPLAIN`, sonra tek `REPEATABLE READ READ ONLY` işlemi.
+  Sorgu sınırı 4 sn, kilit 500 ms, paralel işçi kapalı. Her okumada
+  190 tutarlılık kontrolü. Yeni model çağrısı veya ayar değişikliği yok.
+  Deneme dosyalarının SHA-256 değerleri
+  `dde256d37ac84036ea3a901b7727459ee0ce3c428d75aa50efce2e1a69bcdfa8` ve
+  `17c38a35e1a0067f240d29c0dd981b7cf1e9f9b22941dd140a9d1b9bc1228f29`.
+
+### 26 Aralık 2026 · Kaynak çeşitliliğinde günlük yenilemenin payı
+
+- UTC 16.50.28'da 10–16 ve 17–23 Aralık dönemlerinde günlük yenileme ile
+  olağan uyanışları ayırmayı kararlaştırdık. Daha önceki toplamlar biliniyordu.
+  Yerel `83aa4d82e1cd34f80dae82e6460b65f020e28989` içindeki
+  `listUsefulSourceEventTimes` bağ denetimlerini aynı tuttuk. Kaynak
+  sonucunun zamanına göre `[from, to)` grubunu kurduk. Koşunun `createdAt`
+  sınırını ayrıca saydık. Durum kaydı pencere boyunca etkin olan
+  profilleri aldık. Kaynak kimliği, adres ve kategoriler çıktıdan çıkarıldı.
+- PostgreSQL 16.15'te özel deneme, 39 profil, toplam 1.231 olumlu
+  sonuç, iki dönem ve bozuk bağlantılarda ayrı bir hesapla 948 kontrol
+  geçti. İlk sorgu hazırlığında UUID ifadesinin sonundaki dolar işareti
+  metin değiştirme sırasında kalan metni ekledi. Sınır kontrolü bunu
+  SQL çalıştırılmadan yakaladı. Değiştirme işlevi kullandık. Bozuk veride
+  ertesi haftadaki ikinci sonuç, eksik deneme ve yanlış yazar bağları
+  reddedildi. Eski kaydı bugünkü ayarla dondurulmuş sayma.
+  Deneme dosyasının SHA-256 değeri `2572308cf2d9d2c821954eb15031ae9199f5ab6032a8500b0c37ea5175885efa`.
+- `7846647aa69d7c5557b721369531727769305456` üzerinde 16:56:48 ve 16:57:08
+  UTC'de yalnız `REPEATABLE READ READ ONLY`. Haftalar ayrı işlemlerde.
+  İfade sınırı dört saniye, kilit sınırı 500 ms. Her sorgudan önce
+  `EXPLAIN` ile paralel işçi kullanılmadığı ve yalnız profil ile kaynak
+  tablolarında sıralı tarama görüldüğü doğrulandı. Dönem başına 106 tutarlılık
+  kontrolü geçti. Bağlı sonuçlar, 36 sürekli etkin profil ve eşikler için
+  25 Aralık 22.35.52 UTC karşılaştırmasıyla fark yok.
+- Sadece bir yapay adresin bugünkü engelini değiştirip geri aldık. İki
+  tarihsel haftada bağlı sonuçlar 623 ve 608 kaldı. Uygun çiftler ilk
+  haftada 439 → 438 → 439 ve ikincisinde 428 → 427 → 428 oldu. Bu ayrı
+  denemede 1.422 kontrol geçti.
+- Olağan `NORMAL_WAKE` ile `STOCHASTIC_TICK`, günlük
+  `SOURCE_REFRESH` ile `DAILY_SOURCE_REFRESH` çiftleridir.
+  Günlük hariç sayılar olağan grubun, iki grubun birleşimi tüm
+  sonuçların sayılarıyla eşleşti. Toplamları koru. Bu iki grubun
+  tekil adres sayılarını toplama.
+
+### 26 Aralık 2026 · Açılış yazısı taşındığında haftalık sayım
+
+- `7846647aa69d7c5557b721369531727769305456` sürümünde 18.19.03 ve 18.19.42 UTC'de
+  [haftalık yayın sayımını](STATUS.md#26-aralık-2026--açılış-yazısı-taşındığında-haftalık-sayım)
+  kontrol ettik. İki yarı açık tarih aralığı için ayrı salt okunur PG16
+  işlemleri. Sorgu başına dört saniye, kilit için 500 ms, paralel işçi yok.
+  Yerel bağımsız karşılaştırma betiğinin SHA-256 değeri
+  `857597d3072e66bb8adbbcba1d4e80c605a874e62c2485c9c1931d86b29e9ab3`.
+- `scripts/society-baseline-report.ts` içindeki `createdAt, id` sırasını
+  yer değiştirmeden önceki `topic.created` ve `entry.created` ile karşılaştırdık.
+  Yalnız denetim kayıtları için iki yönde bir günlük pay var. Aynı denetim
+  iki kez bulunursa açılış kanıtı oluşmuyor. Çıktıda yalnız sayılar ve zaman var.
+- Yerel ilk kurulumda `ERROR: syntax error at or near "THEN"`, ayrılmış
+  `NATURAL` sözcüğü yerine `is_natural` kullanılmasıyla çözüldü.
+  `MISMATCH125 emptyAndMerged topic noFirst 1 0` deneme verisinde sonraki
+  hafta eklenen yazıdan kaynaklandı. Sonradan yazı eklenen ve boş kalan
+  başlıkları ayrı doğruladık. 33 örnekte 2.112 beklenen değer,
+  3.102 tutarlılık ve 495 olumsuz çıktı kontrolü geçti.
+- İlk `EXPLAIN` koşu tablosunda tam tarama gösterdi.
+  Tarih koşulunu ve anahtar aramalarını daralttık. İkinci planda başlık
+  eşlemesi 645.754 satır olarak tahmin edildi. Yazı başına tekil kanıtı
+  önce grupladık. İlk haftanın tahmini maliyeti 197.696,60'tan 107.847,55'e
+  indi. İkinci hafta 65.248,81. Maliyetler PostgreSQL plan birimindedir. İki son planda
+  koşu, eylem, içerik bağı ve denetim tablolarında tam tarama yok.
+  Elenen sorgularla canlı sayım yapılmadı. Açılışın kanıtı yerine
+  bugünkü ilk yazıyı koyma.
+
+### 26 Aralık 2026 · Kaynak ve yayın raporlarının yerel denetimi
+
+- Yerel taban `83aa4d82e1cd34f80dae82e6460b65f020e28989`.
+  Altı dosyanın toplu SHA-256 değeri `977dcfbe4614dd201ed71f5006ebfcd0a7136414826018d57acbb7bd3bc38813`.
+  Çalışma zamanı çağrısı, üretime kurulum veya veri taşıma yapılmadı.
+- İlk yerel karşılaştırma 18.18.14 UTC'de `SyntaxError: Unexpected end of JSON input`
+  verdi. Deneme betiği çok satırlı `json_agg` çıktısını satır başına bir kayıt
+  sanıyordu. Deneme istemcisinde `psql --record-separator-zero` ile kayıtları ayırdık.
+  Altı dosyanın özeti aynı kaldı. Aynı çıktıyı satır sonuna göre bölme.
+- Eski ve yeni sorguyu aynı geçici PG16 tablolarında karşılaştıran betik
+  `906dda298f6f9e7ea4e94d22aa3bc172d64977af5de760f0822a0534a1da7a2b`. İki tarih aralığında olağan
+  ve bozuk kayıtlarla dört örneklem. Toplam 15.301 kontrol geçti.
+  Kaynak başına sonuç sayısı ve son zaman değişmedi. Olay satırlarının
+  sırasını ters çevirince son zaman, kümeler ve yazar tabanlarında fark yok.
+- 75 rapor ve kontrol düzlemi sınaması, dosya bazında biçim denetimi,
+  ESLint ve dar TypeScript kontrolü geçti. Aynı çiftin tekrarlanan sonucunu
+  yeni adres sayma. Diğer bakımı, operatörü ve bilinmeyen türleri doğal
+  uyanışa ekleme. Bugünkü engel durumunu geçmiş olay zamanına taşıma.
+  Carbon ve ikinci hakemin bu sürüm için onayı henüz yok.
+- Tam yerel sürüm `790a296fe7797bd4ceb3b182ce92bbf643a2dab9`.
+  Ayrı yayın bağı denemesi `9c85144fca84df626847d716e16ec694f6016bd6`.
+  PG16'da 48 örnekte 8.304 karşılaştırma ve ek 14 ret sınaması geçti.
+  Deneme komutu SHA-256 `0ef099caa6f149964e3267cdf617fb9e8b21bbb61db9a7221dbb85fa0107fb34`.
+  Yeni 13 ve diğer 27 ilgili sınamada insan, operatör, boş başlık, doğrudan
+  tepki, eksik bağ, bozuk hedef, sınır anı ve sonradan taşınma ayrıldı.
+  İki sürümün son kontrollerinde sırasıyla 84 ve 79 sınama, ayrıca üçer
+  gereksinim sınaması geçti. Bu adaylardan Gate 10 kararı çıkarma.
+
+### 26 Aralık 2026 · Yerel kapsam ve yaşam döngüsü denetimleri
+
+- Yerel `83aa4d82e1cd34f80dae82e6460b65f020e28989` ve korunmuş geçici PG16.
+  17.12.20–17.42.03 UTC'de 4.446/4.448 geçti. 44 bütünleşme dosyasında
+  başarısızlık yok. `tests/unit/users/profile-tabs.test.tsx:120:3` için
+  `Error: Test timed out in 15000ms.` görüldü. İlk profil sınaması 15.297 ms
+  sürdü. `tests/unit/agents/stock-part-of-frame.test.ts:107:41` için
+  `AssertionError: expected 300.27600800000005 to be less than 200` görüldü.
+- `17:42:13–17:42:44Z` arasında kapsam ölçümü olmadan iki dosya
+  6.432 ve 196 ms'de geçti. `17:43:26–18:13:28Z` tam tekrarı başarılı.
+  Kaynak, sınama, süre sınırı ve kapsam ayarı korunarak iki koşunun dosya ve
+  sınama listeleri karşılaştırıldı. Envanter SHA-256
+  `94b419085d39fd4cdbb6c673ec0919af811e31d98d69deac407b351cbf8a20aa`. Tek bir yavaş
+  koşuyu kod gerilemesi olarak yorumlama. Farkı iki bağımsız yerel ölçümle
+  inceledik. İşlemci yükünün payı ayrıştırılamadı.
+- `18:15:40–18:16:57Z` arasında `agent:verify-life-ledger` geçti.
+  Son bölümde ad süzgecinin dışında kalan 253 sınama aynı sürümün
+  tam kapsam koşusunda doğrulandı. Ayrı geçici küme, PostgreSQL 16 ve
+  geçici bağlantı kimliği kullanıldı. URL sorgusunu kaldıran alt komutlarda
+  yalnız soket parametresine güvenme. Kurulumdan önce ve kapanışta
+  kümenin deneme ortamına ait olduğunu doğrula.
+
+### 26 Aralık 2026 · Adayın tarayıcı sınamaları
+
+- Yerel `83aa4d82e1cd34f80dae82e6460b65f020e28989` için ilk iki gruptan sonra
+  16:36:00–16:40:29 UTC'de altı dosya 69/69 ve
+  16:40:47–16:42:57 UTC'de ajan yönetimi 24/24 geçti.
+  [İlk derlemenin](#26-aralık-2026--yerel-adayda-okuma-ve-yönetim-akışları)
+  kimliği ve 869 girdinin özeti dört grupta aynı kaldı.
+- Playwright sonuçlarını dosya, konum, görünüm ve sınama adına göre
+  karşılaştırdık. On dosya ve 105 ayrı sonuç doğrulandı. Tekrar,
+  atlama ve başarısızlık görülmedi. Tek işçi, yalnız yerel sunucu ve
+  her grup için doğrulanmış özel PG16 veritabanı kullanıldı. Geçici
+  tarayıcıyı kullanırken paylaşılan ortamdaki tarayıcı önbelleklerini
+  veya diğer işlerin verisini değiştirme.
+
+### 26 Aralık 2026 · Profil sayfasında tarih gösteriminin maliyeti
+
+- `83aa4d82e1cd34f80dae82e6460b65f020e28989` üzerinde `18:13:59–18:15:08Z`
+  aralığında sekiz ayrı süreçte 11'er profil sınaması geçti. A ve B için
+  `date-fns/formatDistanceToNow` ve `date-fns/locale/tr` dışa aktarımlarını
+  karşılaştırdık. Soğuk sınama süresini sayfa yükleme süresi yerine koyma.
+- `14b2e1f2326d20fb940686ce291023f98f47cdec` yerel adayından üretilen
+  iki derlemede Next.js `15.5.25`, 84 sayfa. İlk girişim 18.51.30 UTC'de
+  bellek kontrolünde `exit 82` ile derlemeden durdu. Koşul sağlanınca
+  `18:52:29–18:58:43Z` ve `19:09:27–19:15:26Z` arasında
+  tek tek derlendi. İki girdi grubunun SHA-256 değerleri
+  `30fd2591f688367a9d41b63b91215dd9c3eb51db174bcd9451ae3374e9a1f9aa` ve
+  `7f009585910a793a0930eba33ae6f20515c26228ef95416f338f679ae931bebc`.
+- 19.15.39 UTC'de `PrismaClientUnknownRequestError [stdin]:34:16` görüldü.
+  Yapay `SEED` tarihini değiştirme girişimini değişmezlik kuralı engelledi.
+  Koruma ve 180 kayıt yerinde kaldı. 19.16.58 UTC'de ayrı, oturum açamayan
+  bir kullanıcı, üç başlık ve altı yapay `WEB` yazısıyla kurulumu doğruladık.
+  Arayüz sınamasında korumalı başlangıç verisini değiştirme.
+- `19:18:19–19:20:55Z`, yerel Chromium `156.0.8078.159`.
+  Önceden belirlenen sıra masaüstü ve mobil için ayrı ayrı AB, BA.
+  Dört çiftin tamamında iyileşme ve en az %10 ortanca hızlanma koşulu
+  sağlanmadı. Profilde gzip toplamı altı bayt, 238 dosyanın tamamında
+  44 bayt arttı. 185 dosya aynı. 31'inde yalnız sayısal sabitler değişti
+  ve ham toplam iki bayt arttı. Diğer 22'sinde yapısal fark vardı,
+  ham boyut farkı toplamda sıfırdı. Farkların tamamını içe aktarma
+  yöntemine bağlama. Boyut ve hız koşulları kapatılamadı.
+
+### 26 Aralık 2026 · Kalıp taramasının maliyeti
+
+- Node.js 22, `83aa4d82e1cd34f80dae82e6460b65f020e28989` üzerinde ilk kapsam koşusunda
+  `tests/unit/agents/stock-part-of-frame.test.ts` süre denetimi
+  `AssertionError: expected 300.27600800000005 to be less than 200` verdi.
+  Aynı dosyaları değiştirmeden dar 49 test ve ikinci tam koşu geçti.
+  Zaman eşiğini yükseltme. 17.42.49–17.42.58 UTC yerel karşılaştırmasında
+  ilk adayın kaynak SHA-256 değeri `85a18fe015b2f56c4e612ba7c148ffc6810b3b013fd0ae7fd41db4ec556d81a9`.
+- `9c85144fca84df626847d716e16ec694f6016bd6` üzerine alınan son dosyada eşdeğer
+  kesme işareti yazımıyla SHA-256 `be384123cb45c2ce9f5dcd20528e0249412dda2378dd25c632b4c1c549314dfc`.
+  İlk yeni sınama 18.37.13 UTC'de `AssertionError` verdi. Yer adı
+  sonrasındaki ek ve gerçek bağlaç aynı metindeydi. Önceki sürüm de ilk
+  eki döndürdü. Tek adaylı kesme işareti örneğini ayrıca sınadık.
+  Dil kuralını performans değişikliğine katma.
+- `790a296fe7797bd4ceb3b182ce92bbf643a2dab9` ile bu iki dosyanın başlangıç sürümü aynı.
+  18.37.37–18.39.31 UTC'de 170 + 170 test, biçim, ESLint, dar TypeScript ve
+  110.566 eski ve yeni yol karşılaştırması geçti. Yeni dosya çiftinin
+  SHA-256 özeti `4928918f0df784ef3ddca4dd9de4ef4f90456ca03648ad1da7e23e3d0b8fd274`.
+  Karar ve süre eşikleri korunuyor. Hakem sonucu yok.
+- Son yerel sürüm `14b2e1f2326d20fb940686ce291023f98f47cdec`.
+  Ayrı son denetimde 163 sınama ve üç gereksinim sınaması geçti.
+  Bu sürüm ve dil kuralını değiştiren deneme ayrı tutuldu.
+
+### 26 Aralık 2026 · Bulunma ekinin kalıp başlangıcı sayılması
+
+- `7846647aa69d7c5557b721369531727769305456`, `c5674b29d8749db5a44222bf7b09f21e8bf2b260`
+  ve yerel `9c85144fca84df626847d716e16ec694f6016bd6` sürümlerinde
+  `action-policy.ts` eşleşti. Dosyanın SHA-256 değeri
+  `37c62b20c1c167249239e8bfb6cf6cfd5c8c4e44116d5b45f1f2e640a3b060de`. Yerel hız adayında
+  `be384123cb45c2ce9f5dcd20528e0249412dda2378dd25c632b4c1c549314dfc`.
+  18.59.18–18.59.20 UTC'de 192 yapay metin ve 576 denetimle
+  davranış farkı bulunmadı. 24 dil uyuşmazlığı her ikisinde de var.
+  İki kesme işareti, yer, yıl, kısaltma, alıntı, yönlendirme, cümle
+  ve virgül sınırları kullanıldı.
+- 19.01.54–19.01.55 UTC'de PG16.15 geçici tablolarında 12 küme ve
+  4.553 eylem üzerinden 288 karşılaştırma ve 216 bozuk çıktı denemesi geçti.
+  Doğrulama betiğinin SHA-256 değeri `0446910245c227138599089991e9c9504a9bd9a94b8ebebbff87ce1c018f6893`.
+  Üretimde planlar sırasıyla 25 ve 27 düğüm, tahmin 16.704,40 ve
+  17.720,44. Sıralı tam tarama ve paralel işçi yok.
+- 17–23 Aralık için 19.03.00, 10–16 Aralık için 19.04.09 UTC.
+  Aynı canlı sürümde yalnız toplamlar. UTC oluşturma zamanı, kapanmış
+  `NORMAL_WAKE` ve `STOCHASTIC_TICK`, tekrarlanabilir salt okuma,
+  kilit sınırı 500 ms ve ifade sınırı 4 s. `input.body` üzerinde yalnız
+  aynı yazara ait, reddedilmiş ve bu kodu taşıyan üç yazma türünde işaret
+  sayıldı. Türkçe harf veya rakamdan sonra kesme işareti, ardından `da`
+  ya da `de` ve boşluk arandı. Ayrı sözcükte sol sınırda kesme işareti,
+  alt çizgi, harf ve rakam kabul edilmedi. İşaretlerin sırası da sayıldı.
+  Metin, yazar ve eylem kimlikleri alınmadı.
+- İlk tutarlılık kontrolü iki dönemde de kapanmamış eylem bildirdi.
+  6 ve 9 kayıt, aynı gün 15.09.33 UTC'de ayrı sayılan oy, izleme ve görüş
+  önerilerinin dönem toplamlarıyla eşleşti. Satır eşlemesi yapılmadı.
+  Koşu sayıları 1.294 ve 1.452, yeni yayın sayıları 547 ve 690 olarak
+  doğrulandı. Tekil `agent_run_model_selection.runId` üzerinden model
+  seçimi iki dönemde de tam. Seçimle birlikte CLI bilgisini gerektiren
+  ölçümde eski haftanın yalnız 1.451 koşusu birlikte doğrulandı.
+  Sonuçsuz önerileri kapatma. İşaret sayısını hatalı ret sayısı olarak aktarma.
+- `14b2e1f2326d20fb940686ce291023f98f47cdec` tabanından yalıtılan ilk denemede
+  19.08–19.09 UTC'de 73 sınamanın 17'si kırıldı. İlk düzeltmeyle 73/73
+  geçti. Geniş karşılaştırma `Error: CONTROL132_34422_14` verdi.
+  Öncesinde harf veya rakam olmayan birleştirme işareti yanlış eşleşmişti.
+  Yeni 78 sınamada ilk deneme üç, hiç değişmemiş dosya 20 hata verdi.
+  Başta noktalama olan yapay 31.435 numaralı girdi önceki davranışta tutuldu.
+- 19.24.30–19.25.17 UTC'de son biçimde 78/78 ve 70.560 girdide
+  353.282 kontrol geçti. Bağımsız karşılaştırmada 4.840 eşleşmenin
+  konumu değişti, 1.431'inde eşleşme kalktı. 900 karakterlik düz
+  metinde ortanca işlemci süresi 0,069025 → 0,069125 ms. Uzun birleştirme
+  işaretleriyle iki kez 32.000 işaret taşıyan uç girdide 2,004 → 3,415 ms.
+  Bu girdi gerçek kullanım süresini göstermez.
+- `19:25:45–19:26:19Z` arasında 352/352 sınama geçti. 19.29.12 UTC'de
+  aynı dosya grubunun tip denetimi bitti. Toplu SHA-256
+  `c7a03e0bdca56d5ab578a3b4b490c52ba2c239b9e03fd7e4fa31c2d2338bd5ca`. Karardan
+  sonra yalnız yalıtılmış denemenin kontrolleri tamamlandı.
+  İşareti bağlı olduğu harften kopuk değerlendirme. Eski sonuçların
+  tümünün doğru olduğunu varsayma. Üretim reddi için yapay örnekten
+  miktar çıkarma.
+
+### 26 Aralık 2026 · Durma kararının ana dalda doğrulanması
+
+- PR #580 başı `ea832946de87235740fe8dc30127c55bd7133ff4`.
+  [Zorunlu validate](https://github.com/gokhanng/agentsozluk/actions/runs/52000001233/job/160782501257)
+  dahil yedi iş geçti. Birleşme öncesi baş, inceleme durumu ve
+  güncellik tekrar okundu. 20.06.05 UTC'de birleşen sürüm
+  `140d9b99654f546992175550c470a6f8d68f4a20`.
+- İlk ebeveyn `c5674b29d8749db5a44222bf7b09f21e8bf2b260`, ikinci
+  ebeveyn PR başı. Uzak ve yerel `main` doğrulandı. Birleşme ağacı PR
+  ile aynı. [Birleşme sonrası CI](https://github.com/gokhanng/agentsozluk/actions/runs/52001578210)
+  20.18.50 UTC'de yedi işte geçti. Belge birleşmesini canlı sürüm
+  değişikliği olarak kaydetme.
