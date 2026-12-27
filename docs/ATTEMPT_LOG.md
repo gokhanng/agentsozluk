@@ -14540,3 +14540,397 @@ Ham istek tutma, önceki günün eksik sayımını tahminle doldurma.
   sürümün kararını onay sayma. Süre sonunda [olağan kural](../AGENTS.md)
   geri gelir. 26 Aralık'taki durma kararı, testler ve dağıtım şartları
   korunur. Bu kayıt üretim değişikliği içermiyor.
+
+### 27 Aralık 2026 · Öğle ölçümlerinin ana dalda doğrulanması
+
+- PR #584 başı `a26471916e794af5a823fea7c7bf595e4bd8beb1`.
+  [Zorunlu validate](https://github.com/gokhanng/agentsozluk/actions/runs/52119863159/job/161169281717) ve diğer altı kontrol geçti.
+  Baş, inceleme durumu ve birleştirilebilirlik doğrulandı.
+  27 Aralık 14.24.28 UTC birleşmesi `4612a8596f37b460acb20464604f4472a2d88236`.
+  Ebeveynler `73b2e2105d9aeca3c45828d30ae42792677adc51` ve PR başı. PR ve birleşme
+  ağaçları eşit. Uzak ve yerel `main` aynı.
+- [Birleşme sonrası CI](https://github.com/gokhanng/agentsozluk/actions/runs/52122368590)
+  27 Aralık 14.37.23 UTC itibarıyla 7/7. Belge değişikliğini üretime
+  dağıtılmış kod veya yerel adaylara onay sayma.
+
+### 27 Aralık 2026 · Geçişten sonraki ilk 24 saatte doğal koşular
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. İlk tam gün kesimi 01.42.31 UTC'de
+  ayrı tanımlandı. Yalnız üst sınır 27 Aralık 14.26.10 UTC'ye uzadı.
+  İlk iki grup ve kesim tanımları aynı kaldı.
+- Yerel `8cd832d30615d2d2aa106c69a0507fd7f3e9caa3`, PostgreSQL 16.15,
+  01.50.48–01.50.50 UTC. 24 örnekte 6.486 yapay koşu, 186 grup,
+  29.254 karşılaştırma, 2.014 olumsuz kontrol, iki sınır aşımı.
+  Sınama SHA-256 `741c86a01b9ff93b27759658246079b205389588ac11c30e745bb7db786b6df7`.
+- 14.37.08 UTC'de ilk `EXPLAIN` maliyeti 4.622,13 olsa da
+  `agent_run_model_selection` üzerinde sıralı tarama gerektirdi. Sorgu
+  çalıştırılmadı. Her iki sorguda yalnız sağlayıcı eşlemesi, `runId`
+  birincil anahtarı üzerinden `LEFT JOIN LATERAL` ve `OFFSET 0` ile kuruldu.
+  Eksik eşleşme yine boş. Sağlayıcı eşlemesine satır sınırı eklemedik.
+  Planı yalnız maliyetle kabul etme.
+- `4612a8596f37b460acb20464604f4472a2d88236`, 14.38.26–14.38.29 UTC.
+  Aynı PostgreSQL sürümünde önceki 24 örnek ve kontroller tekrar geçti.
+  Kesim anından sonra yapay koşuların bitişleri artık geçmişteydi. Saat
+  beklentisini buna göre sınadık. İki yazım arasında 48 sorguda 230 sonuç
+  satırı, ölçüm anı dışında aynı. SHA-256 `326048328ec17040423cb326f0fc548278c60751c2583d460b4c316fe17db0ff`.
+- 14.39.48 ve 14.40.32 UTC'de salt okunur `REPEATABLE READ` ile sayım
+  ve çağrı denetimi. Maliyetler 5.136,92 ve 3.301,19. İkisi de anahtarı
+  kullandı. Sıralı tarama ve paralel işçi yok. Kilit 500 ms, ifade 4 sn.
+  İlk 15 koşunun 61 çağrısı 26 Aralık 16.00 UTC öncesindeki ölçümden.
+- Çağrılarda 220 kontrol ve sıfır uyuşmazlık. Dördüncü grupta
+  `timeoutPending=1`. Tüm grupların sonuçlarının kapalı olması koşulu
+  sağlanmadı. Yalnız ilk üç grupta 150 koşunun tüm sonuçları kapalıydı.
+  347 yapay tutarsızlık reddedildi. Son 49 koşuyu tamamlanmış
+  grup gibi puanlama. Gösterim denetiminde 144 karşılaştırma ve 2.160
+  olumsuz kontrol geçti. Tam 5 puanlık 12 fark sınırı aşmadı.
+
+### 27 Aralık 2026 · Üçüncü 50 koşuda ret ve onarım
+
+- 08.51 UTC'de baştan tanımlı 24 saat kesimi için tamamlanan grupları
+  ayırdık. Canlı `7846647aa69d7c5557b721369531727769305456`. İlk iki grubun
+  kanıtı değişmedi. Son 49 koşuyu açık eylemle birlikte ayrı bıraktık.
+- Yerel `963a953c5340fbfa2e06d5c6a66da44f2e4d469e`, 08.53.36–08.53.37 UTC,
+  PostgreSQL 16.15. On grupta 1.904 yapay eylem, 4.855 karşılaştırma,
+  268 olumsuz kontrol. SHA-256 `e006e5b71cab6eac78d85dfa7d9f851cce0914cdd0cf1fc6dc33d7bec3dbd00e`.
+- 14.49.18 UTC'de yalnız 101–150. başlangıçlarda retler ayrıldı.
+  `REPEATABLE READ READ ONLY`, kilit 500 ms, ifade 4 sn. Maliyet 3.342,45,
+  70 plan satırı. Sıralı ve paralel tarama yok. 110 eylem, altı onarım,
+  15 ret, 29 bağlı içerik kaydı önceki iki sayımla uyumlu.
+- Katkıları 48 yapay grupta 4.268 eylem ve 144 bileşenle sınadık.
+  1.194 bozuk girdi reddedildi. Üçüncü grubun farkı ortak paydada
+  `(392 + 288) / 11440`. Yuvarlamayı karar öncesine taşıma.
+  Altı onarımdan üçü reddedildi. Her birinde ilk retle birlikte iki ret var.
+  Bunları yeni yazı denemesi gibi sayma.
+- Dört grupta retleri ilk eylem ile onarım, okunmamış başlık ile
+  diğer retler olarak çapraz saydık. Her iki yönde toplamlar önceki
+  kararlarla aynı. Doğrudan sayımla karşılaştırmak için 48 yerel
+  örnekte 4.268 eylem, 336 oran ve 1.047 bozuk girdi sınandı.
+  Üçüncü grubun farkı `(368 + 312) / 11440`.
+  [Gerekçeye göre](#27-aralık-2026--üçüncü-50-koşuda-ret-ve-onarım)
+  hesaplanan farkı bununla toplama. Paydada tüm eylemleri koru.
+- Üç tam grupta yazma eylemlerini türüne göre topladık. İlk 87
+  öneriden 55'i doğrudan, 10 onarımdan altısı sonradan kayda bağlandı.
+  `CREATE_ENTRY` için ilk deneme 22/31, onarım 6/6 kabul.
+  `CREATE_TOPIC_WITH_ENTRY` için 33/56 ve 0/4. Tür, eylemin talebini
+  gösteriyor. Her başlık açma isteğini yeni bir başlık olarak sayma.
+  Onarımla sonuçlanan altı yayının beşinde ilk ret
+  `STOCK_FRAMING_TITLE_ECHO`, birinde `DUPLICATE_FRAMING` idi.
+- Dört grupta `CREATE_TOPIC_WITH_ENTRY` ve `CREATE_ENTRY` retlerini
+  eylem türü, ilk girişim ve onarım ile ret kodlarından ayrı ayrı topladık.
+  Payları yuvarlamadan topladığımızda dört grubun toplam ret farkı
+  aynı çıktı. Tür dağılımını tek başına neden sayma.
+- Yerelde 3.675 yapay dağılımda taban ile grubun yerini değiştirerek
+  işaretleri, toplamları ve eşik kararını sınadık. 18.375 yuvarlama
+  denetimi ve 30 sınır örneği geçti. 122 geçersiz girdi reddedildi.
+
+### 27 Aralık 2026 · Altı onarımda ilk ve son karar
+
+- Yerel `4612a8596f37b460acb20464604f4472a2d88236`, canlı
+  `7846647aa69d7c5557b721369531727769305456`. 14.50.41 UTC'de yalnız
+  üçüncü gruptaki altı onarımı ilk retle eşlemek üzere kapsamı ayırdık.
+  Üç kaynak dosyasında 35 satır denetimi. 14.56.00–14.56.04 UTC'de
+  PostgreSQL 16.15'te 32 kesit, 3.795 eylem, 1.628 onarım işareti,
+  3.040 karşılaştırma ve 4.448 olumsuz kontrol geçti. Sorgu özeti
+  `5a6458688727eada792b53ac6e1e4860548a1e59081e33ed76e5db4a841714e7`.
+- 15.40.33 UTC'de salt okunur `REPEATABLE READ`. İfade 4 sn,
+  kilit 500 ms. Maliyet 3.358,50, 70 plan satırı. Sıralı veya paralel
+  tarama yok. Altı ayrı koşuda tek tek `repairOfSequence` değerini
+  önceki retle eşledik. Koşu, yazar, tür, eylem sırası ve zamanlar
+  tutarlı. Her birinde tek `CONTENT_REPAIR` çağrısı, toplam üç bağlı
+  içerik kaydı var. Üç koşu `SUCCEEDED`, üçü `PARTIAL`.
+  Üç çiftte `targetId` dolu ve eşit, üçünde iki taraf da boştu.
+  İki boş alanı aynı başlığın kanıtı sayma.
+- 15.40.43–15.41.30 UTC'de aynı uygulama kaynaklarıyla ayrı
+  PostgreSQL 16.15'te dört mevcut ve 12 geçici bütünleşme testi geçti.
+  Geçici test dosyasının SHA-256 değeri
+  `6975ec692689ff4bba91dce360ee71aafbbddb92e23b07e83e00cdb9fed2d29d`.
+  İki ret türü için başlık bağlamdan önce veya bağlamdan sonra
+  ve ilk denemeden önce açıldı. Her durumda tekrarın sürmesi ile
+  giderilmesini ayrı sınadık. Sekiz çift ve dört tekil kontrol
+  toplam 20 eylem. Eylem, hedef, kaynak, onarım bağı ve içerik
+  kayıtları beklenen değerlerle eşleşti. İlk hatanın sonraki
+  denetimle ilgili bilgi verdiğini varsayma.
+
+### 27 Aralık 2026 · Sekiz reddin hedefi ne zaman açıldı?
+
+- Yerel `4612a8596f37b460acb20464604f4472a2d88236`, canlı
+  `7846647aa69d7c5557b721369531727769305456`. 15.28.09 UTC'de üçüncü 50'deki
+  sekiz `TOPIC_EXISTS_UNREAD` için süre ve ad denetimini belirledik.
+  Son ret hedefinin açılışında ±60 saniyede tek `topic.created` kaydı,
+  yazar, ilk yazı, içerik kaydı, başarılı eylem ve açan koşu eşleşti.
+  İki zamanın eşitliğini ayrı saydık. Açan koşunun bitişi sekizinde de
+  reddin geldiği koşunun oluşturulmasından önceydi.
+- 15.32.14 UTC'de `PREOPEN256_DIFF_658_0_moved_1_2`.
+  Bağımsız sayaç, yazı kaydı bulunmadığında yazıyı taşınmış sayıyordu.
+  Yalnız bu sayacı düzelttik. SQL aynı kaldı. 15.32.40–15.32.43 UTC'de
+  ayrı PostgreSQL 16.15'te 24 kesit, 1.200 aday, 561 geçerli eşleşme,
+  2.160 karşılaştırma ve 2.976 olumsuz kontrol geçti. Deneme özeti
+  `2d8f1ae5647525f4356825c250e4817f7e659515f8c5d6e8a1b663138bdd9f5b`.
+- 16.12.17 UTC'de salt okunur `REPEATABLE READ`. İfade 4 sn,
+  kilit 500 ms. Maliyet 3.736,93, 60 plan satırı. Sıralı veya paralel
+  tarama yok. Ad karşılaştırması `C` sıralamasıyla birebir ve
+  sınırlı Türkçe harf dönüşümüyle, düz boşlukları kırpıp teke indirerek
+  yapıldı. Son eşleşmeyi geçmiş görünürlük kanıtı sayma.
+- 17.08.23 UTC'de üçüncü 50 içindeki sekiz `TOPIC_EXISTS_UNREAD`
+  kaydını altı ilk girişim ve iki onarım olarak da saydık. Aynı
+  salt okunur `REPEATABLE READ` işleminde sayaçları karşılaştırdık.
+  İfade 4 sn, kilit 500 ms. Maliyet 3.356,25, 76 plan satırı. Sıralı
+  veya paralel tarama yok. Son algı sekizinde de eylem kaydından
+  geç değildi. Sonradan görülen kartı önceki karara taşıma.
+- 16.53.29–16.53.34 UTC'de ayrı PostgreSQL 16.15'te
+  `browsableTopicMenu` ile `runtimeReadTopicIds` kullanarak
+  28 yapay kümede 84 toplama ve 2.268 karşılaştırma yaptık.
+  4.116 bozuk çıktı reddedildi. Ek 29 dağılım, 522 işaret ve
+  928 geçersiz örnek denetimi geçti. Deneme özeti
+  `83f02e0a4ff80024d52d44f65c23c5b3976f0a05f91d46d170117ea28bb079c0`.
+- Eksik okuma dizisi ilk girişimdeydi. 17.12.00 UTC'de yalnız
+  101–150. başlangıçlar için [seçimi](../src/runtime/worker.ts#L2232-L2312)
+  ve [son okuma kayıtlarını](../src/modules/agents/application/runtime.ts#L2065-L2078)
+  önceki 66 ölçüyle karşılaştırdık. Salt okunur `REPEATABLE READ`,
+  kilit 500 ms, ifade 4 sn. Maliyet 3.361,14. 62 plan satırında
+  sıralı ve paralel tarama yok. 50 koşuda birer `BROWSE` ve ardından
+  `DECISION` vardı. 31 menü dolu. Bildirilen 144 seçim ve 144
+  okuma, son kayıtlardaki öğe sayısıyla eşleşti. Eşit adet tek başına
+  başlıkların aynı olduğunu kanıtlamaz. İki `TIMEOUT` kaydında
+  `readTopics` alanı, seçim ve okuma sayıları yoktu.
+- 19 kaynak kontrolü, 17.10.25–17.10.28 UTC'de ayrı PostgreSQL 16.15'te
+  24 küme ve 1.200 yapay koşu. 155 bozuk kayıt dahil 1.584 karşılaştırma
+  ve 1.920 olumsuz sınama geçti. 20 dağılıma uygulanan 1.320 değişiklik
+  ayrıca yakalandı. Deneme özeti
+  `575efc9e12dfa389028b1b037bcd780612f53a40cc6b9d7e3bc659aed4740765`.
+
+### 27 Aralık 2026 · Öneri olarak kalan görüş güncellemesi
+
+- `7846647aa69d7c5557b721369531727769305456` için ilk 24 saatteki 199 koşuda tek sonuçsuz eylem.
+  15.18.11 UTC'de salt okunur `REPEATABLE READ`. Kilit 500 ms, ifade
+  4 sn. Maliyet 16.388,01. Sıralı tarama veya paralel işçi yok.
+  Dört grupta koşu, eylem ve çağrı toplamları önceki okumayla eşleşti.
+  Son grupta `UPDATE_BELIEF` için yalnız öneri olayı var. Önce ve
+  sonra ayrımında eylem sıra numarasını kullandık. Boş model alanı
+  tek başına yanıt gelmediğini göstermez.
+- `4612a8596f37b460acb20464604f4472a2d88236` üzerinde PostgreSQL 16.15,
+  14.51.40–14.51.45 UTC. 20 yapay kümede 3.350 başlangıç, 7.727 eylem,
+  2.807 sonuçsuz işlem. 19.444 karşılaştırma ve 4.482 olumsuz kontrol geçti.
+  Sonuç denetimi 18 geçerli örneği kabul etti, 76 hatalı örneği
+  reddetti, altı farklı uyarıyı ayırdı.
+- 15.21.36 UTC'de gerçek işçi kodu, yerel saat denetimi, bellek içi
+  sahte sağlayıcı ve sunucu yanıtlarıyla 40 durum. İlk sınamada yenilik çağrısı
+  için örnek yanıt eksik olduğundan `CASE255_AW` alındı.
+  Testte eylem uygunluğu ve yenilik yanıtlarını ayırdık. İki yazma türü
+  ve iki denetim ayarında 120 isteğin şeması doğrulandı.
+  Toplam 750 kontrol geçti.
+  Yerel sınamada genel süre dolunca da sunucu ikinci isteği süre
+  sınırında reddedince de kesik onarımla birlikte `RUNTIME_TIMEOUT`
+  alınabildi. Kesintinin yerini yalnız üst koddan çıkarma.
+- 15.22.46–15.24.02 UTC. Ayrı PostgreSQL 16.15 üzerinde 45 migration,
+  işçi ve süre denetimlerinde 170 birim testi, iki hedefli
+  [sunucu testi](../tests/integration/agent-runtime-api.test.ts#L10486-L10686)
+  geçti. İki sunucu testinde ilk eylem başarılıydı.
+  Süre dolduğunda veya iptalden sonra ikinci işlem öneri olarak kaldı. Geçici küme kapatıldı.
+
+### 27 Aralık 2026 · Okunmamış başlık adının kaynaklarda geçmesi
+
+- `7846647aa69d7c5557b721369531727769305456` üzerinde ilk 50 için 15.10.15 UTC,
+  taban ve önceki grup için 15.26.17 UTC. İkincisi ilk sonucu gördükten sonra
+  planlanan karşılaştırma. Salt okunur `REPEATABLE READ`, kilit 500 ms, ifade
+  4 sn. Maliyetler 3.258,73 ve 3.572,66. Sıralı tarama veya paralel işçi yok.
+  Üç grupta da önceki 118 sayım ve açılış kayıtları eşleşti.
+- Yalnız açılış eylemindeki `input.title` ile reddedilen eylemin
+  son algısındaki en çok on `sourceItems` öğesinin `title` ve
+  `safeText` alanları. Birincil ölçüm `COLLATE "C"` ile `strpos`.
+  Ek ölçümde Türkçe büyük harfleri (Â, Î ve Û dahil) küçük harfe
+  çevirdik. Baştaki ve sondaki ASCII boşluklarını attık, içteki boşluk
+  dizilerini teke indirdik. Başlık, adres veya metin aktarılmadı.
+- `4612a8596f37b460acb20464604f4472a2d88236` üzerinde PostgreSQL 16.15,
+  14.29.43–14.29.56 UTC. İlk yapay kümede 88 alandaki sekme ayraçla
+  çakıştı (`MENTION246_ENCODING`). Bu alanları yalnız boşlukla ürettik.
+  Sorgu ve beklenen sonuçlar değişmedi. 72 grupta 3.222 kayıt,
+  13.608 karşılaştırma ve 13.824 olumsuz kontrol geçti. İki kümede
+  120 geçerli örnek kabul edildi, 567 tutarsızlık ve tabloda ayrıca
+  180 değişiklik reddedildi.
+- 15.13.29 UTC'de işçinin menü, seçim ve karar işlevleriyle 60 yapay
+  durumda 264 kaynak öğesi, 1.128 kontrol. 48'inde en az bir kaynak vardı.
+  Seçimde olmayan kaynağı karar girdisinden de eksik sayma. Kimlik ile
+  metin eşleşmesini ayrı tut.
+- Son menü karşılaştırması ve eksik okuma dizisi denetiminden sonra
+  aynı 189 ölçüyü ikinci ve üçüncü 50'ye uyguladık. 17.20.39 UTC'de
+  tek salt okunur `REPEATABLE READ`, 4 sn ifade ve 500 ms kilit.
+  Maliyet 3.776,03. 142 plan satırında paralel veya sıralı tarama yok.
+  İkinci grupta önceki 118 sayım aynı kaldı. Üçüncüde sekiz açılışın
+  yedisinde iki tarafın da kaynakları doğrulandı. Yedisi de farklı
+  yazarlar arasındaydı. Kalan tek açılışta `MODEL_KNOWLEDGE` vardı.
+  `notCompared` ikinci ve üçüncü grupta birer kez görüldü. Eşleşmeyi
+  karşılaştırılabilir 19 çiftte ölç. Paydada 21 kullanma.
+- 17.15.38–17.15.51 UTC'de ayrı PostgreSQL 16.15'te 48 yapay grupta
+  2.400 kayıt, 9.072 karşılaştırma ve 9.216 olumsuz kontrol geçti.
+  Ek 44 dağılım, 5.764 tutarsızlık ve 836 uyarı sınandı. Tablodaki
+  635 tekil değişiklik yakalandı. Deneme özeti
+  `937d91205762a311ee107160b5f68be70badf614319381f1401f49c9c5237b0e`.
+
+### 27 Aralık 2026 · İlk on iki saatte okunan başlıkların menüdeki yeri
+
+- 14.06.12 UTC'de yalnız aynı 15 dönüş için etiketleri ayırdık.
+  Canlı `7846647aa69d7c5557b721369531727769305456`. Beş dosyada 39 satır
+  doğrulandı. Menü 24 başlıkla sınırlı. Yinelenen kimlikte ilk etiket geçerli.
+- Yerel `a26471916e794af5a823fea7c7bf595e4bd8beb1`, PostgreSQL 16.15,
+  14.10.48–14.10.52 UTC. 32 grupta 1.280 dönüş, 9.348 olay,
+  çalışan menü işleviyle 2.976 karşılaştırma, 4.960 olumsuz kontrol.
+  İlk yapay örnekte bozuk bağlantı ve alternatif ret çeşitliliği yetersizdi.
+  Örnekleri genişlettik. Son test SHA-256 `4ba272c1f05baa7d88c20cce351d9f3b5f671ad04b99d0d99b8c6558ab83bcbf`.
+- 14.43.13 UTC'de iki toplam satırı. `EXPLAIN` maliyeti 5.766,61, 164 satır.
+  Sıralı ve paralel tarama yok. `REPEATABLE READ READ ONLY`, kilit 500 ms,
+  ifade 4 sn. Her iki grupta önceki 46 alan aynı. 353 seçenek,
+  seçim tamamlanan koşularda 263 seçenek. 18 + 15 okuma, ilk hedef 0.
+  Tekil kimlikte ilk etiketi koru. Etiket seçilmesini nedene bağlama.
+  Son algıyı ilk seçim isteğinin birebir kopyası sayma.
+- 18.11.23–18.12.40 UTC. Aynı sürümün yalıtılmış PostgreSQL 16.15
+  kopyasında dokuz çift çalışma ve dört mevcut test geçti. İlk
+  seçimde hedef yoktu. Üç ayrı başlığı okuduktan sonra
+  `TOPIC_EXISTS_UNREAD` ile kaydedilen hedef ikinci çalışmada
+  hem [seçime gönderilecek listede](../src/runtime/worker.ts#L343-L385) hem son kayıtta ilk sıradaydı.
+  Başka bir amaç yokken, etkinken veya süre dolunca listeden
+  düşerken sonuç aynıydı. Üç hedef okuması üç kayıt üretti.
+  Üç başka seçim ve üç boş istek `TOPIC_NOT_READ` verdi.
+  Okumayı ekleyen test yardımcısını çağırmadık. Yaşam günlüğü
+  zorunluluğu kapalı uygulama testi. Model çağrısı, zaman aşımı
+  veya üretim yayını sınanmadı. Geçici test dosyası SHA-256
+  `7dd0fc29bb0c3bcb1406ac0ed45cc1bdaa26ce4aebab7e5afe652fb01502b0a5`.
+
+### 27 Aralık 2026 · Dört sayı reddinde yüzde işareti
+
+- Yerel `4612a8596f37b460acb20464604f4472a2d88236`, canlı
+  `7846647aa69d7c5557b721369531727769305456`. 15.48.15 UTC'de yalnız
+  aynı yüzdeyi karşıt yönde yazmanın yol açtığı yerel yanlış ret için
+  önkoşulu belirledik. Beş kaynak dosyasında 22 satır denetimi.
+  Node.js 22.23.1 ve Unicode 17.0 ile 1.112.064 Unicode skaler
+  değerini ayrı ayrı sınadık. `NFKC` sonrası yüzde işareti verenler
+  `U+0025`, `U+FE6A` ve `U+FF05`.
+- 15.51.36–15.51.41 UTC'de ayrı PostgreSQL 16.15'te 24 kesit,
+  6.624 koşu, 9.012 eylem, 2.784 karşılaştırma ve 4.416 olumsuz
+  kontrol geçti. Deneme özeti
+  `70635792c9899dce3543e2cd683588b1ed2fc8ef2bd1b2c87cd41b2698bb3dc5`.
+- 16.34.11 UTC'de salt okunur `REPEATABLE READ`. İfade 4 sn,
+  kilit 500 ms. Maliyet 6.461,23, 66 plan satırı. Sıralı veya paralel
+  tarama yok. Taban ile ilk üç tam grupta 383 eylem ve üç koşuda
+  dört sayı reddi. URL ayıklamadan, metin veya sayıları aktarmadan
+  iki farklı yolla işaret varlığını sınadık. Bulguyu kaynakların
+  tamamına veya kabul edilen yazılara genelleme.
+
+### 27 Aralık 2026 · İki sayı reddinden sonraki 12 saatte geri bildirim
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`.
+  [Sabah belirlenen](#27-aralık-2026--i̇ki-sayı-reddi-sonrası-kartı-görme-fırsatı)
+  iki ret ve süre kuralı korundu. 00.00–07.00 UTC'de oluşturulan
+  30 doğal koşuya ek olarak 07.00–19.00 UTC'de oluşturulan 123
+  koşu incelendi. Aynı yazarın retlerden sonraki 12 saatte
+  başlayan koşu sayısı 4. Eşleşme fırsatı sayısı 8.
+- 18.01.29–18.01.33 UTC'de yerel PostgreSQL 16.15'te sağlayıcıyı
+  koşu kimliğiyle arayan sorguyu sabahkiyle karşılaştırdık. İki kesimde
+  24 sonuç satırında saat dışındaki 1.608 değer aynıydı. Bağımsız
+  sayımla 1.584 değer eşleşti. 2.232 bozuk satır kabul edilmedi.
+  Koşu kümesi, retler ve süre sınırları değişmedi.
+- 19.15.20 UTC'de salt okunur ölçüm.
+  Maliyet 3.863,73, 95 plan satırı. Sıralı ve paralel tarama yok. İlk beşi
+  gözlem anına göre yeniden hesapladık. 7 fırsat ilk
+  beşteydi. 7 kartta doğru kod vardı. 07.00 UTC'deki
+  ölçümle bu kesimi toplama. Önceki dönemin kartları kapsam dışı.
+
+### 27 Aralık 2026 · Gün sonu sağlık ve çağrı denetimi
+
+Üretim `7846647aa69d7c5557b721369531727769305456`. 27 Aralık 14.02.14 ile
+27 Aralık 19.02.27 UTC arasında 6 ayrı saatlik kontrol. Her seferinde yerel
+sağlık kaydı, operatör alanı ve zamanlayıcı kontrol edildi. Uygulama
+ve çalışma zamanı sürümleri eşleşti. İşçi etkindi. Aynı işlemde iki
+salt okunur sorgu biten koşu sayısını, sıfırlamayı ve son hata dizisini
+karşılaştırdı. Başta 301, sonda 351 koşu. Sınır 5.001, aşılmadı.
+Tüm okumalarda tek küresel sıfırlama, ardışık sağlayıcı hatası sıfır ve
+çağrısız hata bildirimi sıfırdı.
+
+Disk için 5 ek okumayla 11 ölçüm. En düşük fark 27 Aralık 19.02.19
+UTC'de 5.896.466.594 bayt. Ölçümlerin tamamı o andaki yedek eşiğinin üzerindeydi.
+Zamanlayıcı kopyalama yaparken tüketilen alan bu ölçümün dışında.
+[Çağrı kesiti](STATUS.md#27-aralık-2026--gün-sonu-sağlık-ve-çağrı-denetimi)
+ilk çağrısız hata kaydı görülmeden bu dalı kanıtlamaz. Kümülatif
+sayıları her okumada tekrar toplama.
+
+### 27 Aralık 2026 · Başlık açarken yarıda kalan işlem
+
+- Yerel `4612a8596f37b460acb20464604f4472a2d88236`, canlı
+  `7846647aa69d7c5557b721369531727769305456`. 16.02.30 UTC'de yeni
+  `CONTROL_PLANE_ACTION_EXECUTION_FAILED` görüldü. Eylem kaydı
+  yayıma kanıt olmadığı için sonuçları ayrıca denetledik.
+  16.04.07 UTC'deki işçi trafiği kesiminde iki tarafta 26 ve 31
+  ek yanıt var. Kesim son 21 saniyeyi içermiyor. Saat diliminden
+  eşleşme çıkarmadık. 16.09.49 UTC'de aynı istek kümesinde
+  `PrismaClientKnownRequestError` ve `P2010` doğrulandı.
+  İşçi günlüğünde eşleşen satır görülmedi. Okumanın kapsamı belirsiz.
+- PostgreSQL 16.15'te yerel `syntax error at or near ")"` hatası
+  `natural` takma adından geldi. `ordinary_tick` ile düzeldi.
+  16.14.02–16.14.07 UTC'de 28 kesit, 6.132 koşu, 14.149 eylem,
+  445 içerik ve 22.302 olay kaydında 1.120 karşılaştırma ve
+  1.372 olumsuz kontrol geçti. Deneme özeti
+  `8313dbd295c9eacc5510b49ddf3ff8887a9479a3d0698c401fc4e507bada4476`. Günlük ayrıştırıcılarında sırasıyla
+  7 ve 6 olumlu, 18 ve 29 olumsuz kontrol geçti.
+- 16.18.25 UTC'de salt okunur `REPEATABLE READ`. İfade 4 sn,
+  kilit 500 ms. Maliyet 1.726,89, 61 plan satırı. Sıralı veya
+  paralel tarama yok. Koşu ile HTTP `500` yanıtını sunucuda aynı
+  kimliğe bağladık. İçerik bağlantısı hem koşudan hem eylemden
+  sıfır. İsteğin bittiği saniyenin beşer saniye öncesini ve
+  sonrasını da içeren 11 saniyede beş veritabanı günlüğü satırı,
+  aynı süreçte iki hata görüldü. Veritabanı ile HTTP hatasının
+  doğrudan ortak istek kimliği yok. İçerik, sorgu metni ve kimlik
+  almadık. İşlemi canlıda tekrarlamadık.
+
+### 27 Aralık 2026 · Ajanın başlık sınırı ile kayıt sınırı
+
+- Yerel `4612a8596f37b460acb20464604f4472a2d88236`, canlı
+  `7846647aa69d7c5557b721369531727769305456`, önceki
+  `19360984016ad27bf59672459ac631e3b06a5f55`. Dokuz dosyada 28 satır denetimi.
+  Sekiz dosya iki canlı sürümde de birebir aynı. Eylem şeması
+  dosyasında başlık kuralı aynı kaldı.
+- Yerel PostgreSQL 16.15'te ilk kısıt sorgusu 16.21.51 UTC'de
+  `canceling statement due to statement timeout` verdi. Yerel diskte
+  bekleme yüksekti. Tek başına nedensellik göstermiyor. Aynı iki
+  saniye sınırıyla 16.23.44 UTC'de aynı sorgu geçti.
+  16.25.55–16.25.57 UTC'de 20 kesitte 1.400 koşu ve 5.600 eylem,
+  2.150 aday, 2.080 karşılaştırılabilir ad, 600 karşılaştırma ve
+  820 olumsuz kontrol geçti. Deneme özeti
+  `0ef02eb797fa77d41a1f13dd2f1288003567951550e7a2487d141483285daed3`.
+- 16.30.12 UTC'de salt okunur `REPEATABLE READ`. İfade 4 sn,
+  kilit 500 ms. Maliyet 33,74, 42 plan satırı. Sıralı veya paralel
+  tarama yok. Tek hatalı koşuda tek başlık eylemi. Metin ve tam
+  uzunluk alınmadı. `NFKC` aynı kaldı. Sınanan karakter kümesinde
+  [normalleştirme](../src/modules/topics/domain/normalization.ts#L19-L29)
+  karakter sayısını değiştirmedi. Kısıt tanımı ve geçerliliği
+  yerel şemayla eşleşti. Tanınmayan karakterleri bu sonuca katma.
+- 16.30.20–16.31.11 UTC'de ayrı PostgreSQL 16.15 kümesinde 45 geçiş,
+  dört mevcut ve 14 geçici bütünleşme testi geçti. Canlı sürümle
+  uygulama dosyaları aynı. Geçici test dosyasının SHA-256 değeri
+  `fdff0d81a27ae97f66e1136c485a37bc2be8b9d3168a6cec5520755d8e821faa`.
+  Süreç içindeki 12 kayıttan ikisi girişte reddedildi. On yürütmede
+  dört yayın ve altı `P2010` görüldü. İki ek sınamada dış işlemin
+  etkisini ayırdık. Yalnız doğrudan servis testiyle HTTP sonucuna
+  karar verme. 120'yi 100'e indirmek de tek başına yetmez. 100
+  birimlik bir giriş 101 karaktere çıktı. 110 birimlik bir giriş
+  100 karaktere indi. Uygulama veya çalışma ayarları değişmedi.
+
+### 27 Aralık 2026 · Öğleden sonraki sayaç artışları
+
+- Çalışan uygulama `7846647aa69d7c5557b721369531727769305456`.
+  13.42.08 UTC'de biten doğrulanamayan aralığı yeni sayımlara katmadık.
+  Her yeni başlangıç imleci önceki kapanışla aynıydı. Önceki denetimde
+  imleçten sonraki ilk istek, bu kez sayılan ilk istekle eşleşti.
+  İmleçten sonra görülen 772 istek bu artışlara dahil. Yeniden ekleme.
+- Yerelde 23 yapay aralıkta 3.752 karşılaştırma geçti. 643 tutarsız
+  girdi reddedildi. Üretimde sayaç ve zamanlayıcı ayarları değişmedi.
+
+| Başlangıç UTC | Bitiş UTC | Denetim UTC | Artış ve yeniden sayım | Günlük sayaç | Tekrarda artış |
+| ------------- | --------- | ----------- | ---------------------: | -----------: | -------------: |
+| 13.42.08      | 14.42.12  | 14.44.29    |                  3.423 |       95.529 |              0 |
+| 14.42.12      | 15.42.17  | 15.44.23    |                  3.063 |       98.592 |              0 |
+| 15.42.17      | 16.42.16  | 16.47.07    |                  2.022 |      100.614 |              0 |
+| 16.42.16      | 17.42.20  | 17.44.36    |                  2.214 |      102.828 |              0 |
+| 17.42.20      | 18.42.33  | 18.44.35    |                  4.003 |      106.831 |              0 |
+
+[Ölçüm sınırı](STATUS.md#27-aralık-2026--öğleden-sonraki-sayaç-artışları) korunuyor.
+Günlükte kalmamış verileri tahminle tamamlama.
