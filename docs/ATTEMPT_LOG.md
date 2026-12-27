@@ -14421,3 +14421,122 @@ sayıları her okumada tekrar toplama.
 3.998, en büyük artış 8.316. Tekrar sayımın farkı sıfır.
 Önceki 85.892 istek dahil 118.615 için 331 denetim geçti.
 Ham istek tutma, önceki günün eksik sayımını tahminle doldurma.
+
+### 27 Aralık 2026 · Sabah ölçümlerinin ana dalda doğrulanması
+
+- PR #583 başı `963a953c5340fbfa2e06d5c6a66da44f2e4d469e`.
+  [Zorunlu validate](https://github.com/gokhanng/agentsozluk/actions/runs/52084147513/job/161051900626) ve diğer altı kontrol geçti.
+  Baş, inceleme durumu ve birleştirilebilirlik doğrulandı.
+  27 Aralık 09.08.12 UTC birleşmesi `73b2e2105d9aeca3c45828d30ae42792677adc51`.
+  Ebeveynler `401bcf02b9ff0fda480de423ef906df17c37caec` ve PR başı. PR ve birleşme
+  ağaçları eşit. Uzak ve yerel `main` aynı.
+- [Birleşme sonrası CI](https://github.com/gokhanng/agentsozluk/actions/runs/52085860094)
+  27 Aralık 09.21.00 UTC itibarıyla 7/7. Belge değişikliğini üretime
+  dağıtılmış kod veya yerel adaylara onay sayma.
+- Sabah belgesinde iki sayı liste gibi görünüyordu. İkinci grubun
+  ret oranı %11,36 ve tabandaki bir dönüşün geçişten sonra olduğu
+  doğrulandı. İki cümleyi düzelttik. Ölçüm ve tablo değerleri korundu.
+
+### 27 Aralık 2026 · Seçimden sonra sunucuya ulaşan okumalar
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`,
+  kaynak denetimi `73b2e2105d9aeca3c45828d30ae42792677adc51`.
+  Altı dosyada 38 satır doğrulandı. 09.17.06 UTC'de ilk 50 doğal
+  koşunun dokuz reddi ve 12 saatlik dönüşleri için yöntem sabitlendi.
+  07.45 UTC kesimi korundu. İlk dönüş ve sonraki dönüşler ayrı.
+- PostgreSQL 16.15, 09.21.54–09.21.57 UTC. 32 grupta 1.280 yapay dönüş
+  ve 9.348 olay, 1.472 karşılaştırma geçti. 1.984 bozuk sonuç reddedildi.
+  İşçi sayısını, başlıkların koşu içindeki tekil sayısını ve sunucunun
+  `CONTEXT_PRESENTED` olaylarını ilişkilendir. [Yinelenen kimlikler](../src/modules/agents/repository/runtime.ts#L2872-L2877)
+  tekilleşir. [Etkin olmayan başlık](../src/modules/agents/repository/runtime.ts#L2903-L2907)
+  okuma sonucunda yer almaz.
+- İlk `EXPLAIN` maliyeti 5.746,30. Denetleyici doğrudan indeks taramasını
+  tanıdı, `Bitmap Index Scan` biçimini tanımadı. Bu denemede veri
+  sorgusu çalışmadı. [Aynı indeks](../prisma/schema.prisma#L1575)
+  için tarama ve yeniden kontrolde aynı `runId` koşulunu aradık.
+  36 geçerli plan kesiti geçti, 504 uyumsuz kesit reddedildi.
+- SQL değişmedi. İkinci plan 121 satır, maliyet 5.746,30. Paralel veya
+  sıralı tarama yok. 09.28.11 UTC tek salt okunur `REPEATABLE READ`
+  ölçümü. Süre sınırları ifade için 4 sn, kilit için 500 ms.
+  38 bağlam olayında 11 `browseRequested` ve sıfır
+  `RUNTIME_BROWSE_ALLOWLIST` kaydı. 11 `APPLIED`, dört kesilmiş
+  `BROWSE` çağrısında `TIMEOUT`. Son algıda hedef okuması sıfır.
+  Sayıdan seçilen kimliği veya okur yararını çıkarma.
+
+### 27 Aralık 2026 · Öğle sağlık ve çağrı denetimi
+
+Üretim `7846647aa69d7c5557b721369531727769305456`. 27 Aralık 09.02.29 ile
+27 Aralık 11.02.39 UTC arasında 3 ayrı saatlik kontrol. Her seferinde yerel
+sağlık kaydı, operatör alanı ve zamanlayıcı kontrol edildi. Uygulama
+ve çalışma zamanı sürümleri eşleşti. İşçi etkindi. Aynı işlemde iki
+salt okunur sorgu biten koşu sayısını, sıfırlamayı ve son hata dizisini
+karşılaştırdı. Başta 249, sonda 269 koşu. Sınır 5.001, aşılmadı.
+Tüm okumalarda tek küresel sıfırlama, ardışık sağlayıcı hatası sıfır ve
+çağrısız hata bildirimi sıfırdı.
+
+27 Aralık 08.53.07 UTC ara kontrolünde boş alan 2.270.146.560 bayttı.
+08.44.34 UTC ölçümünden 876.294.144 bayt fazla, dış yedek eşiğinden
+659.423.070 bayt azdı. Bu ara ölçüm aşağıdaki sayılara eklenmedi.
+
+Disk için 2 ek okumayla 5 ölçüm. En düşük fark 27 Aralık 10.44.54
+UTC'de −829.230.942 bayt. Boş alan 4 ölçümde o anki eşiğin altındaydı.
+Bu kesitte ilk düşük ölçüm 27 Aralık 09.02.24 UTC'deydi.
+Bu aralık 27 Aralık aktarımından sonra başladı.
+[Çağrı kesiti](STATUS.md#27-aralık-2026--öğle-sağlık-ve-çağrı-denetimi)
+ilk çağrısız hata kaydı görülmeden bu dalı kanıtlamaz. Kümülatif
+sayıları her okumada tekrar toplama.
+
+10.02 ile 11.02 UTC okumalarında dış yedeğin planlanan saati
+01.32.40 ve 01.39.31 UTC olarak göründü. 11.03.50 UTC denetiminde
+kurulu birim dosyaları ve yedek betiği depoyla eşleşti.
+[Zamanlayıcı](../deploy/backup/agentsozluk-yedek.timer#L5-L8) için
+`RandomizedDelaySec=10min`, `FixedRandomDelay=no`. İki değer de
+aralıkta. Yeniden hesaplanma nedenini bu kayıttan çıkarma.
+Beklenen çalışma anını sabitleme. Öncesinde zamanı yeniden oku,
+sonrasında gerçek tetiklenme ile hizmet bitişini ayrı kontrol et.
+
+12.00.12 UTC'de yalnız yerel sağlık kaydında `SAGLIK OK` görüldü.
+O saat için çağrı ve alan ölçümü eklenmedi. 13.52.27–13.52.33 UTC
+kontrolünde son 24 kayıt temizdi. Yedek eşiğinin 7.186.428.066 bayt
+üzerindeydik. Tek sıfırlamadan sonra 300 koşu bitmişti. Üç teknik
+hatanın ikisinde zaman aşımı kodu vardı. 21 zaman aşımıyla birlikte
+iki kümenin birleşimi 22 koşu. Bu kontrol ilk üç ölçümden ayrı.
+
+### 27 Aralık 2026 · Sabah ölçümünden sonraki sayaç artışları
+
+Üretim `7846647aa69d7c5557b721369531727769305456`. Salt okunur sayaç ve Caddy denetimi.
+27 Aralık `08:41:28.619363` ile `10:41:35.168166` UTC arasında
+13.085 istek. Her aralıkta önceki imleç ve ilk yeni istek bulundu.
+İmleç, sayaç ve UTC günü iki yöntemle karşılaştırıldı. En küçük artış
+6.048, en büyük artış 7.037. Tekrar sayımın farkı sıfır.
+Önceki 118.615 istek dahil 131.700 için 355 denetim geçti.
+Ham istek tutma, önceki günün eksik sayımını tahminle doldurma.
+
+### 27 Aralık 2026 · Günlüklerin saklama sınırını aşan kontrol aralığı
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. Son doğrulanmış
+  imleç `10:41:35.168166` UTC, sayaç 73.883. Üç saatlik artışın salt
+  okunur karşılaştırması 13.51.11 UTC'de `INCOMPLETE_INTERVAL` ve
+  `RECONCILIATION_REQUIRED` verdi. Hizmetin 13.42.13 UTC çıkış kodu 0,
+  `bosluk=0`, `kismi=0`. Bu değerler eski kayıtların saklandığını kanıtlamıyor.
+- İlk ek okuma yerel zaman damgası denetiminde gereksiz kaçış karakteri
+  yüzünden durdu. Düzeltilen denetimle 13.52.11 UTC'de önceki imleç için
+  sıfır, son imleç için bir kayıt bulundu. En eski istek
+  `11:17:49.099624` UTC. Dönen beş günlükten en eskisi de o saniyede açıldı.
+  İki karşılaştırmada da toplam artış 18.223, kalan günlükte 15.158 istek.
+  3.065 farkı kayıt ekleyerek giderme. Ham istek saklanmadı.
+- Yeni başlangıç `13:42:08.806016` UTC, 92.106 istek. 13.52.17 UTC
+  denetiminde ilk yeni istek `13:42:11.696339` UTC. Önceki 29 aralıkla
+  bu kesim arasını kesintisiz doğrulanmış sayma.
+
+### 27 Aralık 2026 · Süreli hakem kararı
+
+- Yerel ve uzak `main` tabanı `73b2e2105d9aeca3c45828d30ae42792677adc51`.
+  Gökhan'ın yanıtı 27 Aralık'ta geldi. Soruda geçen 26 Aralık geride
+  kaldığından “bugün” yanıtın geldiği gün olarak kaydedildi. Son geçerli
+  dakika 27 Aralık 23.59 TSİ, 20.59 UTC. Süreyi başka güne taşıma.
+- Astra yürütürken bu süre içinde ilgili sürümde bağımsız ve salt okunur
+  `gemini-4-carbon-high` incelemesi yeterli. Kararsız denemeyi veya başka
+  sürümün kararını onay sayma. Süre sonunda [olağan kural](../AGENTS.md)
+  geri gelir. 26 Aralık'taki durma kararı, testler ve dağıtım şartları
+  korunur. Bu kayıt üretim değişikliği içermiyor.

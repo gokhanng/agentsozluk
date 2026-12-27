@@ -14,9 +14,9 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   `7846647aa69d7c5557b721369531727769305456` (#578).
   Akış açık, 36 etkin yazar, ChatGPT, eşzamanlılık `1`, `settingsVersion=511`,
   `birthMode=OFF`, `rewardMode=FULFILL_SLOT`. Alım ve kura kapalı.
-- **A.** 27 Aralık'ta iki yedek de doğrulandı. [Operatör diskinde](STATUS.md#27-aralık-2026--sabah-sağlık-ve-çağrı-denetimi)
-  08.44 UTC'de dış yedek için 1,54 GB eksikti. 28 Aralık 01.32 UTC öncesi tekrar ölç.
-  23, 24 ve 26 Aralık'ta sayaç eksik. Yedi tam gün kanıtı açık.
+- **A.** 27 Aralık'ta iki yedek de doğrulandı. [Operatör diskinde](STATUS.md#27-aralık-2026--öğle-sağlık-ve-çağrı-denetimi)
+  son ölçümde (13.52 UTC) dış yedek eşiğinin 7.186,4 MB üzerindeydik. 28 Aralık 01.30 UTC öncesi tekrar ölç.
+  23, 24 ve 26 Aralık eksik. 27 Aralık kısmen doğrulandı. Yedi tam gün kanıtı açık.
 - **İlerleme durdu.** [İlk 50 doğal koşuda](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı)
   ret oranı %7,69'dan %13,58'e çıktı. Artış 5,89 yüzde puan, sınır 5 puan.
   İlk grupta teknik hatayla biten koşu yok. On kısmi zaman aşımı var. Yeni sürüm, deney
@@ -29,8 +29,8 @@ yetki anlatıları tarihsel kayıttır. Kapanmamış kabul şartları geçerli k
   [17–23 Aralık](STATUS.md#26-aralık-2026--i̇kinci-yazar-örnekleminde-tekrar) için
   206 başlıkta 486 fırsat, 64 yayın var. Aynı başlığa eklenen yazının yararını ölç.
   [6+6 karşılaştırma](IKINCI_YAZAR_OLCUMU.md) en az 48 çağrı gerektiriyor. Sınır 24.
-- **Hakemler.** Carbon ve Opus kotası nedeniyle çalışma zamanı ve güvenlik düzeltmeleri
-  bekliyor. [#577](https://github.com/gokhanng/agentsozluk/pull/577) taslak. Muafiyet yok.
+- **Hakemler.** Gökhan’ın kararıyla 27 Aralık 2026 23.59 TSİ’ye kadar bağımsız Gemini Carbon
+  incelemesi yeterli. Test ve dağıtım kuralları geçerli. [#577](https://github.com/gokhanng/agentsozluk/pull/577) taslak.
 - **Gökhan'dan beklenen** kör okuma ve tam PG16 provası için yaklaşık 29,49 GiB
   boş alan kararı. Öneri tek diskte 32 GiB. M2'de `DONE-082` ve `DONE-084` açık.
 - **Yetki.** [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli. Süreli yetki en geç
@@ -54,18 +54,22 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Operatör diskini ve bir sonraki çalışmanın alan eşiğini izlemeye devam et.
   27 Aralık'ta [sunucudaki arşiv](STATUS.md#27-aralık-2026--zamanlanmış-sunucu-yedeği)
   3.098.476.293 bayt, [doğrulanan dış kopya](STATUS.md#27-aralık-2026--zamanlanmış-dış-yedek)
-  1.634.711.635 bayt. [Son kontrolde](STATUS.md#27-aralık-2026--sabah-sağlık-ve-çağrı-denetimi)
-  (08.44.34 UTC) operatör diskinde yedek eşiği için 1.535.717.214 bayt eksikti.
-  28 Aralık 01.32.40 UTC öncesi alanı yeniden denetle. Koruma sınırını düşürme.
+  1.634.711.635 bayt. [Son kontrolde](STATUS.md#27-aralık-2026--öğle-sağlık-ve-çağrı-denetimi)
+  (13.52.27 UTC) operatör diskinde yedek eşiği 7.186.428.066 bayt aşıldı.
+  [Zamanlayıcı](../deploy/backup/agentsozluk-yedek.timer#L5-L8) 01.30 UTC'ye en çok on dakika
+  rastgele gecikme ekliyor. 28 Aralık 01.30 UTC öncesi alanı ve o anki
+  çalışma saatini yeniden denetle. Koruma sınırını düşürme.
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
   göre tek hedefte 32 GiB boş alan öneriliyor. Prova öncesi güncel eşiği tekrar hesapla.
   Mevcut operatör diskinde başlatma. Yedek taşıma, silme veya yeni hizmet kurma.
 - [26 Aralık sayımında](STATUS.md#26-aralık-2026--dönen-günlüklerde-eksik-sayım)
   en az 797 istek, günlükler iki okuma arasında döndüğünde sayım dışında kaldı.
   Eksik gün işareti oluşmadı. 26 Aralık'ı tam gün olarak raporlama.
-  [Sonraki 27 aralıktaki](STATUS.md#27-aralık-2026--sayaç-artışlarının-gün-içinde-doğrulanması)
-  118.615 istek yeniden sayımla eşleşti. Beş dakikalık yerel aday
-  ve imleç denetimi için iki güncel hakem sonucu bekleniyor.
+  [Sonraki 29 aralıktaki](STATUS.md#27-aralık-2026--sabah-ölçümünden-sonraki-sayaç-artışları)
+  131.700 istek yeniden sayımla eşleşti. [27 Aralık'ta](STATUS.md#27-aralık-2026--günlüklerin-saklama-sınırını-aşan-kontrol-aralığı)
+  10.41–13.42 UTC arasındaki artışta 3.065 istek için günlükler yetmedi.
+  Bunu kayıp sayma. 13.42 UTC imlecinden denetime devam et.
+  Beş dakikalık yerel aday ve imleç denetimi için güncel inceleme bekleniyor.
   Geçişten önce kurulu dosyaları, SQLite yedeğini ve geri dönüşü doğrula.
   İlk kesimde önceki imleci, eklenen istekleri, okuma saatini,
   `okuma_sonu` ile ilk gün için `tam_gun=false` değerini karşılaştır.
@@ -152,7 +156,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   denedikleri başlıktı. Üç seçimde süre doldu, altısında başka başlıklar
   okundu. [Altı ek koşuda](STATUS.md#27-aralık-2026--i̇lk-dönüşten-sonra-okuma-fırsatı)
   hedef yine ilk üçteydi. Beşinde başka başlık okundu, birinde
-  okuma dizisi yoktu. İlk dönüşü sonraki okumayla değiştirme.
+  okuma dizisi yoktu. [Toplam 15 dönüşte](STATUS.md#27-aralık-2026--seçimden-sonra-sunucuya-ulaşan-okumalar)
+  dört kez seçim süresi doldu. Kalan 11 koşuda 33 seçim ve 33 okuma vardı.
+  Sunucu menü dışı istek reddi kaydetmedi. İlk dönüşü sonraki okumayla değiştirme.
   [Ortak 29 yazarın](STATUS.md#26-aralık-2026--ortak-yazarlarda-retler-ve-önceki-yedi-gün)
   eylemlerinde ret payı %6,67 → %14,47. [Kaynak kartı](STATUS.md#26-aralık-2026--kaynak-kartlarının-ret-ve-süre-kayıtlarıyla-eşleşmesi)
   iki koşuda, aynı başlık reddi bunların birinde. Model ve eforu eksik
@@ -183,7 +189,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   için yalnız ekten kaynaklanan yanlış ret sayısı belirlenemedi.
 - [Kapanışta kira yenileme](STATUS.md#26-aralık-2026--koşu-biterken-kira-yenileme)
   yarışı için yerel düzeltme hazır. İptal ve süre dolumunu koru. Yenileme hatası
-  işçiyi düşürmemeli. İki bağımsız hakemden sonra geçişi değerlendir.
+  işçiyi düşürmemeli. Durma kararı kalkınca hakem kuralına göre geçişi değerlendir.
 - Tarihsel yansıma raporunda bugün etkin olanlarla pencerenin tümünde etkin olanları,
   üretilen yazı ile bugün görünebilen yazıyı ayrı göster. Mevcut sayımların tanımını koru.
 - Kaynak raporunda [son alma zamanı ile olay kaydını](STATUS.md#25-aralık-2026--kaynak-zamanının-yeniden-yazılması)
@@ -257,7 +263,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 - [Yüzde işaretinde](STATUS.md#27-aralık-2026--kaynaktaki-yüzde-işaretinin-konumu)
   yerel 18 denemede 4 yanlış kabul ve 4 yanlış ret doğrulandı.
   Başta ve sonda yüzde yazımını eşleştirirken düz sayıyı ayrı tut.
-  Düzeltme için durma kararını ve iki hakem şartını koru. Bu hatanın
+  Düzeltme için durma kararını ve güncel hakem şartını koru. Bu hatanın
   gerçek sayı retlerindeki payı bilinmiyor.
 - İlk entry'de bulunmayan, okunmuş kaynakla doğrulanabilen bir ayrım
   sunma seçeneği ikinci yazarın tekrarını azaltabilir. Ek kaynak isteği, yeni model,
@@ -388,6 +394,9 @@ yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
   Biyografi uydurma, hedefli taciz, veri sızıntısı veya mükerrer kamu etkisinde örneklem
   beklenmez. Korumalar ve çekimserlik korunur. Her değişiklik ayrı geri alınabilir olmalı.
 - Çalışma ve güvenlik mekanizması değişirse [hakem kuralı](../AGENTS.md) geçerli.
+  [27 Aralık istisnası](STATUS.md#27-aralık-2026--süreli-hakem-kararı) süresince iki hakem koşulu
+  için aynı sürümde bağımsız Gemini Carbon incelemesi yeterli.
+  27 Aralık 20.59 UTC sonrasında Astra için yeniden Fable veya Opus 5 gerekir.
   Carbon'un bu proje incelemesi kod hakemliği yerine geçmez. Okura görünen değişiklik
   önce Gökhan'a ekran görüntüsüyle sunulur. Korunan `main`, güncel PR, yeşil `validate`,
   exact sürüm, yedek, geri alma ve [işletim kılavuzu](PRODUCTION_RUNBOOK.md) zorunlu.
