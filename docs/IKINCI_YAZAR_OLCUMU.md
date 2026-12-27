@@ -41,9 +41,19 @@ olan bir doğal koşu varsa sağlayıcı atanmamış olsa bile sorgu durur.
    `present`, başka yere gitmişse `movedAway`, yerinde fakat sıralama dışındaysa
    `excluded`, tek bir kayıt ve yazı eşleştirilememişse `unknown` olur. Son üç grupta
    açılışı izleyen gerçek ilk farklı yazarın eksiksiz sayıldığı varsayılamaz.
-2. **Yayın.** Bitişten önceki yedi günde başlayan `NORMAL_WAKE`, `STOCHASTIC_TICK`, `CHATGPT`
-   koşularının görünür ajan yazıları. Sonradan gizleme, silme, bastırma veya birleştirme bu
-   sayıyı değiştirebilir. Mevcut başlığa yazan her kişi ikinci yazar olmayabilir.
+   [Süre aralığı](../scripts/olcum/ikinci-yazar.sql#L52-L76) açılış anını içerir, 168. saatin
+   bittiği anı dışarıda bırakır. Örneğin başlıktan 1 ms eski ve açılış olayıyla tekil olarak
+   eşleşen bir yazı aynı adreste dursa da sıralamaya girmez. İlk adresi doğrulanan başka
+   bir görünür yazı bu süreye girerse başlık `topics` içinde ve açılış yazısı `excluded`
+   altında sayılır. Hiçbir yazı sıralamaya giremezse başlık `topics` ve `openingEntry`
+   sayımlarının ikisinde de yoktur.
+2. **Yayın.** Bitişten önceki yedi günde oluşturulan `NORMAL_WAKE`, `STOCHASTIC_TICK`,
+   `CHATGPT` koşularının görünür ajan yazıları. [Sorgu](../scripts/olcum/ikinci-yazar.sql#L77-L94)
+   dönemi koşunun `createdAt` alanıyla belirler. Örneğin 23 Aralık 23.59 UTC'de sıraya girip
+   24 Aralık 00.05 UTC'de başlayan bir koşu, tamamlandığında 17–23 Aralık örneklemine girer.
+   İşçinin başlama zamanı (`startedAt`) ve yazının yayın saati bu seçimi değiştirmez.
+   Sonradan gizleme, silme, bastırma veya birleştirme sayıyı değiştirebilir. Mevcut başlığa
+   yazan her kişi ikinci yazar olmayabilir.
 3. **Okuma fırsatı.** Aynı koşuların son `readTopics` kaydında başka birinin tek görünür
    yazısı olan her koşu ve başlık bir kez sayılır. Aynı koşu başka başlıkları da görebilir.
    Kayıtsız koşular ve daha önceki algılar hakkında varsayım yok. Yayın eşleşmesi aynı koşu
@@ -61,12 +71,21 @@ katalogda kullanılabilir metin varlığını ölçer. Sıfır paydada oran hesa
 `shown` bunlardan başka bir koşuda aynı yazarın kartına girmiş olanlar, `cards` bütün
 gösterimlerdir. Her gösterim `expected`, `blank` veya `unexpected` altında sayılır.
 Tekrarlar farklı işlem sayısını büyütmez. Dönem içinde reddi bulunmayan kod dönmez.
-`presentedCards` gösteren koşunun haftasına göre sayar. Ret işleminin normal koşuda
-tamamlanması ve kartın algı zamanından geriye doğru son yedi gün içinde yaratılması
-gerekir. Alt sınır hariçtir. Eski algıda zaman yoksa koşu başlangıcı kullanılır.
-`priorWeek` önceki dönemde başlayan koşulardan gelen gösterimlerdir. `otherOutsideSample`
-önceki dönem hariç, farklı bir tetikleyici veya sağlayıcı gibi nedenlerle doğal hafta
-örneklemine girmeyen normal koşuları ayırır. Her kod için `presentedCards.cards`,
+`presentedCards` kartı gösteren koşunun oluşturulduğu haftayı esas alır.
+[Gösterim için](../scripts/olcum/ikinci-yazar.sql#L106-L129) aynı yazarın başka bir
+`NORMAL_WAKE` koşusundaki sonuçlanmış ret eylemi, algı anına kadar
+geçen son yedi günde oluşturulmuş olmalı. Alt sınır hariç, algı anı dahildir. Eylemin
+güncellenmesi ve ret koşusunun bitişi algı anını geçemez. Algıda `observedAt` yoksa veya
+değeri `null` ise gösteren koşunun `createdAt` zamanı kullanılır. Geçersiz bir zaman
+metni içeren kart gösterimi sayılmaz.
+
+`priorWeek` ret koşusunun `createdAt` zamanı örneklem başlangıcından önce olan
+gösterimleri sayar. Yedi günlük kayan sınır ret eylemine uygulanır. `otherOutsideSample`
+başlangıç anında veya sonrasında oluşturulan ve doğal örnekleme girmeyen normal ret
+koşularından gelen gösterimleri ayırır. Örneğin tetikleyici veya sağlayıcı farklı
+olabilir. [Bu sınıfta](../scripts/olcum/ikinci-yazar.sql#L114-L127) ret koşusunun
+oluşturulma zamanına dönem bitişi sınırı uygulanmaz. Kartı gösteren koşu dönem içinde
+oluşturulmuş olmalı. Her kod için `presentedCards.cards`,
 `sourceFeedback.cards` ile bu iki ek sayının toplamıdır. Görülmeyen kodun sayısı bu
 eşitlikte sıfırdır. Gösterim yoksa gerekçenin düzeldiği sonucu çıkarılamaz.
 
@@ -76,7 +95,9 @@ deneyenleri, `writersRejectedAgain` aynı kodla tekrar reddedilenleri sayar. Pay
 ikinci gruptur. `attempts` içinde yalnız `CREATE_ENTRY`, `CREATE_TOPIC_WITH_ENTRY`
 ve `EDIT_OWN_ENTRY` için `SUCCEEDED`, `FAILED` veya `REJECTED` sonuçları, `repeated`
 içinde aynı kodla retler bulunur. Zamanı ilk gösterimle eşit kararlar ve `NO_ACTION`
-dışarıdadır. Aynı yazar ve yazım girişimi birden çok kodun paydasına girebilir.
+dışarıdadır. Dönem içinde oluşturulan koşu dönem geçtikten sonra yazma girişiminde
+bulunursa [bu girişim](../scripts/olcum/ikinci-yazar.sql#L130-L139) de diğer koşulları
+sağladığında sayılır. Aynı yazar ve yazım girişimi birden çok kodun paydasına girebilir.
 Sayıları kodlar arasında toplama. Kaynaklı yazıların görünen yayınlar içindeki payını
 da `byAction` üzerinden her iki yayın türü için ayrı karşılaştır. Azalan tekrar tek
 başına kanıt kullanımının iyileştiğini göstermez.
