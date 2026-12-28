@@ -15958,3 +15958,23 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   `"actionStatus"` kullan; `TOPIC_EXISTS_UNREAD` satırlarında `"targetId"` boş olduğu
   için `topics` tablosuyla doğrudan join bekleme. Astra'ya kendi yazdığı taslakları
   (`#577` gibi) inceletme.
+
+### 28 Aralık 2026 · İşçi boş beklemesinde dinleyici temizliği ve Astra high hakemliği
+
+- **Dal / taban / incelenen SHA:** `fix/worker-idle-abort-cleanup`, taban
+  `b9ad313f886795a4442eabf05bf5819f404766f8`, hakemli SHA
+  `89fdc806cdd16fc6b6545d31a7e49bf4bde29c75`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  "Beni doğrulama, ÇÜRÜT" çerçevesiyle — **`GO`**. Node.js `22.23.1` üzerinde `5/5`
+  hedefli test ve gerçek zamanlayıcılı `7 → 0` dinleyici / `8 → 7` zamanlayıcı /
+  `1 → 0` kalan dinleyici karşılaştırması geçti. Ek kenar durumlar (`undefined`, `0`,
+  `-1`, `1`, `1000`, `60000` ms, `AbortSignal.any`, yinelenen `abort()`, reddedilen
+  `runOnce()`, bekleyen ikinci işlem hattı) temiz.
+- **Takip test düzeltmeleri:** `src/runtime/worker.ts` `89fdc806` ile birebir aynı
+  bırakıldı; Astra'nın engelleyici olmayan iki test notu uygulandı (`removeSpy` kaldırıldı,
+  ikinci `lease` kapısı ile tur ortası asenkron bekleme doğrulandı).
+- **Kapsam:** Üretimde veya zamanlayıcılarda hiçbir değişiklik yapılmadı; B aşaması durma
+  kararı geçerli.
+- **Tekrarlama:** Dinleyici sızıntısı testlerinde iç uygulama casusu (`removeEventListener`)
+  yerine doğrudan `getEventListeners(signal, "abort")` ölç; tur ortası kapatma testlerinde
+  ikinci asenkron işi bekleyen promise ile tutmadan kapanışı kanıtlanmış sayma.

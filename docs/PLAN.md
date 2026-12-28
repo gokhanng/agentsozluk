@@ -170,7 +170,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   görüldü. İstekleri okur trafiğine katma. Okuma ve bakım işlerini koru.
   [Yerel testte](STATUS.md#28-aralık-2026--i̇şçi-boşta-kaldığında-ve-kapatılırken-ne-yapıyor) her boş turda bir kapanış dinleyicisi birikti.
   Tur sırasında kapanış istendiğinde turdan sonra da bir kez beklendi.
-  Durma kararı kalkınca turu bitirme hakkını koruyarak boş beklemeyi incele.
+  [Dinleyici temizliği ve kapatma düzeltmesi](STATUS.md#28-aralık-2026--i̇şçi-boş-beklemesinde-dinleyici-temizliği-ve-kapatma-düzeltmesi)
+  uygulandı ve `gpt-6.3-astra` (`high`, `GO`, `89fdc806`) incelemesinden geçti;
+  durma kararı sürdüğü için canlı dağıtım ve boş sorgu sıklığı ayrı bekliyor.
 - **Başlık açma.** [Ret oranı](STATUS.md#27-aralık-2026--üçüncü-50-koşuda-ret-ve-onarım)
   tabanda %22,73, sonraki üç grupta %44,44 ile %46,15 arasındaydı.
   [İlk önerilerde](STATUS.md#28-aralık-2026--başlık-açarken-ilk-öneri-ile-düzeltme-arasındaki-fark) başlığı okumama nedeniyle gelen retler sırasıyla
