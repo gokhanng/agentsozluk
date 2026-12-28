@@ -5,7 +5,11 @@ import {
   istanbulDayStart,
   properNounCapRejectionDetail,
 } from "@/modules/agents/domain/topic-creation-cap";
-import { inIsolatedTransaction, inTransaction } from "@/lib/db/transaction";
+import {
+  IsolatedTransactionRollbackError,
+  inIsolatedTransaction,
+  inTransaction,
+} from "@/lib/db/transaction";
 import type {
   DatabaseExecutor,
   InputJsonObject,
@@ -756,9 +760,10 @@ async function suggestRuntimeSourceForApproval(
 
 /**
  * Yazma yolunun içinden verilen çalışma zamanı reddi. Herkese açık HTTP `ErrorCode` kümesine
- * girmez; mevcut hata dönüşümü eylemi bu kodla REJECTED kaydeder. Ret, yazma
- * yolunda içerik/kayıt oluşturulmadan önce fırlatılır; dış idempotency işlemi açıksa
- * ACCEPTED→EXECUTING→REJECTED yaşam olayları birlikte kalır.
+ * girmez; mevcut hata dönüşümü eylemi bu kodla REJECTED kaydeder. İç işlem
+ * `inIsolatedTransaction` ile yalıtıldığı için dış idempotency işlemi açıkken de kapalıyken de
+ * ara `ACCEPTED→EXECUTING` yaşam olayları geri alınır ve eylem tek atomik
+ * `PROPOSED→REJECTED` geçişiyle kaydedilir.
  */
 class RuntimeActionRejectionError extends Error {
   constructor(
@@ -2008,6 +2013,7 @@ export async function executeRuntimeAction(
       return succeeded;
     });
   } catch (error) {
+    if (error instanceof IsolatedTransactionRollbackError) throw error.cause;
     if (!started) throw error;
     await dependencies.beforeFallback?.();
     const rejection =

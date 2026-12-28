@@ -138,7 +138,6 @@ import {
   createBulkAgentRuns,
   agentSourceAdminUpdateSchema,
   executeRuntimeAction as executeRuntimeActionApplication,
-  executeRuntimeActions,
   failRuntimeRun,
   getAgentDetail,
   getRuntimeCapacity,
@@ -192,6 +191,8 @@ import {
 import { searchAll } from "@/modules/search";
 import { createTopicWithFirstEntry } from "@/modules/topics";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { projectActionFeedback } from "@/modules/agents/domain/action-feedback";
+import { isRepairableContentRejectionCode } from "@/modules/agents/domain/action-policy";
 import { getPublicProfile } from "@/modules/users";
 import {
   closeIntegrationDatabase,
@@ -15828,6 +15829,8 @@ describe("topic title validation and isolated savepoint recovery", () => {
       "ﬃ".repeat(34),
       `${"a".repeat(99)}ﬀ`,
       "deneme--12",
+      "deneme--12\u200b",
+      "deneme--1\u200d2",
     ];
     const actions = [
       ...invalidTitles.map((title, index) => ({
@@ -15901,13 +15904,33 @@ describe("topic title validation and isolated savepoint recovery", () => {
       sequence: invalidTitles.length + 1,
       actionStatus: "SKIPPED",
     });
+    expect(isRepairableContentRejectionCode("VALIDATION_ERROR")).toBe(false);
+    const rejectedActions = await integrationDatabase.agentAction.findMany({
+      where: { runId, actionStatus: "REJECTED" },
+      orderBy: { sequence: "asc" },
+    });
+    expect(rejectedActions).toHaveLength(invalidTitles.length);
+    const feedbackCards = projectActionFeedback(
+      rejectedActions.map((action) => ({
+        id: action.id,
+        runId: action.runId,
+        actionType: "CREATE_TOPIC_WITH_ENTRY" as const,
+        actionStatus: action.actionStatus,
+        rejectionCode: action.rejectionCode,
+        validationResult: action.validationResult,
+        createdAt: action.createdAt,
+        updatedAt: action.updatedAt,
+      })),
+      new Date(),
+    );
+    expect(feedbackCards.length).toBeGreaterThan(0);
+    for (const card of feedbackCards) expect(card.reason).toBeNull();
     expect(await integrationDatabase.topic.count()).toBe(0);
   });
 
-  it("recovers from a real SQL abort inside an outer transaction via SAVEPOINT", async () => {
+  it("recovers from a write-phase SQLSTATE 23514 abort over HTTP /actions/execute with idempotent replay", async () => {
     const { fixture, workerId, runId, leaseToken, contextHash } =
       await leasePreparedRun("title-savepoint-worker");
-    const writePrincipal = await runtimePrincipal(fixture.credential, "runtime:write");
     const recorded = await actionsRoute(
       postBatchRequest(
         runId,
@@ -15917,10 +15940,10 @@ describe("topic title validation and isolated savepoint recovery", () => {
           {
             sequence: 1,
             actionType: "CREATE_TOPIC_WITH_ENTRY",
-            safeReason: "İlk eylem kasıtlı SQL hatası üretir.",
+            safeReason: "İlk eylem yazım aşamasında gerçek SQL 23514 hatası üretir.",
             input: {
               title: "kaydetme noktası denemesi",
-              body: "Beklenmeyen SQL hatasında dış işlem canlı kalmalıdır.",
+              body: "Beklenmeyen SQL hatasında kısmi yazımlar geri alınmalı ve dış işlem canlı kalmalıdır.",
             },
             provenance: {
               evidenceType: "MODEL_KNOWLEDGE",
@@ -15931,7 +15954,7 @@ describe("topic title validation and isolated savepoint recovery", () => {
           {
             sequence: 2,
             actionType: "NO_ACTION",
-            safeReason: "İkinci eylem aynı dış işlem içinde tamamlanmalıdır.",
+            safeReason: "İkinci eylem sonraki HTTP çağrısında tamamlanmalıdır.",
             input: {},
           },
         ]),
@@ -15940,48 +15963,295 @@ describe("topic title validation and isolated savepoint recovery", () => {
     );
     expect(recorded.status).toBe(200);
 
-    let failedOnce = false;
-    const outcome = await integrationDatabase.$transaction(async (tx) => {
-      return executeRuntimeActions(
-        tx,
-        writePrincipal,
-        runId,
-        { workerId, leaseToken, sequences: [1, 2] },
-        {
-          afterCanonicalTopicResolved: async () => {
-            if (!failedOnce) {
-              failedOnce = true;
-              await tx.$executeRaw`SELECT 1 / 0`;
-            }
-          },
-        },
+    const dropTestObjects = async () => {
+      await integrationDatabase.$executeRaw`DROP TRIGGER IF EXISTS savepoint_abort_test_entries_bi ON entries`;
+      await integrationDatabase.$executeRaw`DROP FUNCTION IF EXISTS savepoint_abort_test_trigger()`;
+      await integrationDatabase.$executeRaw`DROP SEQUENCE IF EXISTS savepoint_abort_test_hits`;
+    };
+    const readHits = async () => {
+      const rows = await integrationDatabase.$queryRaw<
+        Array<{ last_value: bigint; is_called: boolean }>
+      >`SELECT last_value, is_called FROM savepoint_abort_test_hits`;
+      return rows[0]?.is_called ? Number(rows[0].last_value) : 0;
+    };
+
+    await dropTestObjects();
+    await integrationDatabase.$executeRaw`CREATE SEQUENCE savepoint_abort_test_hits`;
+    await integrationDatabase.$executeRaw`CREATE FUNCTION savepoint_abort_test_trigger() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE topic_title text; BEGIN SELECT title INTO topic_title FROM topics WHERE id = NEW."topicId"; IF topic_title IS NULL THEN RAISE EXCEPTION 'topic_row_missing' USING ERRCODE = 'P0001'; END IF; IF topic_title = 'kaydetme noktası denemesi' THEN PERFORM nextval('savepoint_abort_test_hits'); RAISE EXCEPTION 'simulated_topic_entry_constraint' USING ERRCODE = '23514'; END IF; RETURN NEW; END; $$`;
+    await integrationDatabase.$executeRaw`CREATE TRIGGER savepoint_abort_test_entries_bi BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION savepoint_abort_test_trigger()`;
+
+    try {
+      const execKey1 = `savepoint-exec-1-${runId}`;
+      const execBody1 = { workerId, leaseToken, sequences: [1] };
+      const firstResponse = await executeActionsRoute(
+        postExecuteRequest(runId, fixture.credential, execKey1, execBody1),
+        { params: Promise.resolve({ runId }) },
       );
-    });
-    expect(outcome.actions).toHaveLength(2);
-    expect(outcome.actions[0]).toMatchObject({
-      sequence: 1,
-      actionStatus: "FAILED",
-      rejectionCode: "ACTION_EXECUTION_FAILED",
-    });
-    expect(outcome.actions[1]).toMatchObject({
-      sequence: 2,
-      actionStatus: "SKIPPED",
-    });
-    const stored = await integrationDatabase.agentAction.findMany({
-      where: { runId },
-      orderBy: { sequence: "asc" },
-    });
-    expect(stored.map((item) => item.actionStatus)).toEqual(["FAILED", "SKIPPED"]);
-    expect(
-      await integrationDatabase.agentRuntimeEvent.count({
+      expect(firstResponse.status).toBe(200);
+      const firstPayload = (await firstResponse.json()) as {
+        data: {
+          actions: Array<{ sequence: number; actionStatus: string; rejectionCode: string | null }>;
+        };
+      };
+      expect(firstPayload.data.actions).toHaveLength(1);
+      expect(firstPayload.data.actions[0]).toMatchObject({
+        sequence: 1,
+        actionStatus: "FAILED",
+        rejectionCode: "ACTION_EXECUTION_FAILED",
+      });
+      expect(await readHits()).toBe(1);
+
+      const replayResponse = await executeActionsRoute(
+        postExecuteRequest(runId, fixture.credential, execKey1, execBody1),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(replayResponse.status).toBe(200);
+      expect(replayResponse.headers.get("idempotent-replay")).toBe("true");
+      const replayPayload = (await replayResponse.json()) as {
+        data: {
+          actions: Array<{ sequence: number; actionStatus: string; rejectionCode: string | null }>;
+        };
+      };
+      expect(replayPayload.data.actions[0]).toMatchObject({
+        sequence: 1,
+        actionStatus: "FAILED",
+        rejectionCode: "ACTION_EXECUTION_FAILED",
+      });
+      expect(await readHits()).toBe(1);
+
+      const secondResponse = await executeActionsRoute(
+        postExecuteRequest(runId, fixture.credential, `savepoint-exec-2-${runId}`, {
+          workerId,
+          leaseToken,
+          sequences: [2],
+        }),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(secondResponse.status).toBe(200);
+      const secondPayload = (await secondResponse.json()) as {
+        data: { actions: Array<{ sequence: number; actionStatus: string }> };
+      };
+      expect(secondPayload.data.actions[0]).toMatchObject({
+        sequence: 2,
+        actionStatus: "SKIPPED",
+      });
+
+      const stored = await integrationDatabase.agentAction.findMany({
+        where: { runId },
+        orderBy: { sequence: "asc" },
+      });
+      expect(stored.map((item) => item.actionStatus)).toEqual(["FAILED", "SKIPPED"]);
+      const statusEvents = await integrationDatabase.agentRuntimeEvent.findMany({
         where: { runId, actionId: stored[0]!.id, eventType: "ACTION_STATUS_CHANGED" },
-      }),
-    ).toBeGreaterThanOrEqual(1);
+      });
+      expect(statusEvents).toHaveLength(1);
+      expect(statusEvents[0]!.beforeState).toMatchObject({ status: "PROPOSED" });
+      expect(statusEvents[0]!.afterState).toMatchObject({ status: "FAILED" });
+      expect(
+        await integrationDatabase.auditLog.count({
+          where: { action: "agent.action.failed", entityId: stored[0]!.id },
+        }),
+      ).toBe(1);
+      expect(await integrationDatabase.idempotencyRecord.count({ where: { key: execKey1 } })).toBe(
+        1,
+      );
+      expect(await integrationDatabase.topic.count()).toBe(0);
+      expect(await integrationDatabase.entry.count()).toBe(0);
+    } finally {
+      await dropTestObjects();
+    }
+  });
+
+  it("commits TOPIC_EXISTS_UNREAD atomically as PROPOSED to REJECTED over HTTP with replay", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } = await leasePreparedRun(
+      "topic-exists-unread-worker",
+    );
+    const existing = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "mevcut başlık denemesi",
+        entryBody: "Bu başlık koşu başlamadan önce sözlükte zaten vardır ve okunmamıştır.",
+      },
+    );
+    const recorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `exists-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Okunmamış mevcut başlığı yeniden açmayı dener.",
+            input: {
+              title: "mevcut başlık denemesi",
+              body: "Okunmamış başlığa yeni başlık yoluyla entry eklenmemelidir.",
+            },
+            provenance: {
+              evidenceType: "MODEL_KNOWLEDGE",
+              evidenceIds: [runId],
+              shortRationale: "Mevcut başlık reddi denemesi run kimliğine bağlıdır.",
+            },
+          },
+        ]),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(recorded.status).toBe(200);
+
+    const execKey = `exists-exec-${runId}`;
+    const execBody = { workerId, leaseToken, sequences: [1] };
+    const firstResponse = await executeActionsRoute(
+      postExecuteRequest(runId, fixture.credential, execKey, execBody),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(firstResponse.status).toBe(200);
+    const firstPayload = (await firstResponse.json()) as {
+      data: {
+        actions: Array<{ sequence: number; actionStatus: string; rejectionCode: string | null }>;
+      };
+    };
+    expect(firstPayload.data.actions[0]).toMatchObject({
+      sequence: 1,
+      actionStatus: "REJECTED",
+      rejectionCode: "TOPIC_EXISTS_UNREAD",
+    });
+
+    const replayResponse = await executeActionsRoute(
+      postExecuteRequest(runId, fixture.credential, execKey, execBody),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(replayResponse.status).toBe(200);
+    expect(replayResponse.headers.get("idempotent-replay")).toBe("true");
+
+    const stored = await integrationDatabase.agentAction.findFirstOrThrow({
+      where: { runId, sequence: 1 },
+    });
+    expect(stored.validationResult).toMatchObject({
+      valid: false,
+      code: "TOPIC_EXISTS_UNREAD",
+      rejectionDetail: { existingTopicId: existing.topic.id },
+    });
+    const statusEvents = await integrationDatabase.agentRuntimeEvent.findMany({
+      where: { runId, actionId: stored.id, eventType: "ACTION_STATUS_CHANGED" },
+    });
+    expect(statusEvents).toHaveLength(1);
+    expect(statusEvents[0]!.beforeState).toMatchObject({ status: "PROPOSED" });
+    expect(statusEvents[0]!.afterState).toMatchObject({ status: "REJECTED" });
     expect(
       await integrationDatabase.auditLog.count({
-        where: { action: "agent.action.failed", entityId: stored[0]!.id },
+        where: { action: "agent.action.rejected", entityId: stored.id },
       }),
     ).toBe(1);
+    expect(await integrationDatabase.entry.count()).toBe(1);
+  });
+
+  it("rethrows the original SQL error without running fallback locks when savepoint rollback fails", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } = await leasePreparedRun(
+      "savepoint-rollback-failure-worker",
+    );
+    const writePrincipal = await runtimePrincipal(fixture.credential, "runtime:write");
+    const recorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `rollback-fail-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Savepoint geri alımı başarısız olduğunda özgün hata korunmalıdır.",
+            input: {
+              title: "geri alma hatası denemesi",
+              body: "Rollback başarısızsa aynı kapalı transaction üzerinde fallback denenmemelidir.",
+            },
+            provenance: {
+              evidenceType: "MODEL_KNOWLEDGE",
+              evidenceIds: [runId],
+              shortRationale: "Geri alma hatası denemesi run kimliğine bağlıdır.",
+            },
+          },
+        ]),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(recorded.status).toBe(200);
+
+    const simulatedRollbackError = new Prisma.PrismaClientKnownRequestError(
+      "transaction already closed",
+      { code: "P2028", clientVersion: "test" },
+    );
+    const outerSentinel = new Error("abort-outer-test-transaction");
+    let capturedOriginal: unknown;
+    let thrownError: unknown;
+    let rollbackFailed = false;
+    let beforeFallbackCalled = false;
+
+    try {
+      await integrationDatabase.$transaction(async (tx) => {
+        const proxyTx = new Proxy(tx, {
+          get(target, prop) {
+            if (prop === "$executeRaw") {
+              return (strings: TemplateStringsArray | Prisma.Sql, ...values: unknown[]) => {
+                const sqlText = Array.isArray(strings)
+                  ? strings.join("")
+                  : strings && typeof strings === "object" && "strings" in strings
+                    ? (strings as { strings: readonly string[] }).strings.join("")
+                    : String(strings);
+                if (sqlText.includes("ROLLBACK TO SAVEPOINT app_isolated_work")) {
+                  rollbackFailed = true;
+                  return Promise.reject(simulatedRollbackError);
+                }
+                return (target.$executeRaw as (...args: unknown[]) => unknown).apply(target, [
+                  strings,
+                  ...values,
+                ]);
+              };
+            }
+            const value = Reflect.get(target, prop, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        try {
+          await executeRuntimeActionApplication(
+            proxyTx,
+            writePrincipal,
+            runId,
+            { workerId, leaseToken, sequence: 1 },
+            {
+              afterCanonicalTopicResolved: async () => {
+                try {
+                  await tx.$executeRaw`SELECT 1 / 0`;
+                } catch (error) {
+                  capturedOriginal = error;
+                  throw error;
+                }
+              },
+              beforeFallback: async () => {
+                beforeFallbackCalled = true;
+              },
+            },
+          );
+        } catch (error) {
+          thrownError = error;
+        }
+        throw outerSentinel;
+      });
+    } catch (error) {
+      if (error !== outerSentinel) throw error;
+    }
+
+    expect(rollbackFailed).toBe(true);
+    expect(beforeFallbackCalled).toBe(false);
+    expect(capturedOriginal).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+    expect((capturedOriginal as Prisma.PrismaClientKnownRequestError).code).toBe("P2010");
+    expect(thrownError).toBe(capturedOriginal);
+    expect(thrownError).not.toBe(simulatedRollbackError);
+    const stored = await integrationDatabase.agentAction.findFirstOrThrow({
+      where: { runId, sequence: 1 },
+    });
+    expect(stored.actionStatus).toBe("PROPOSED");
     expect(await integrationDatabase.topic.count()).toBe(0);
   });
 

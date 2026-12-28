@@ -71,6 +71,23 @@ export function inLockConflictRetryingTransaction<T>(
 }
 
 /**
+ * Savepoint geri alımı başarısız olduğunda dış transaction güvenilir değildir;
+ * çağıran aynı transaction üzerinde kurtarma veya fallback denememelidir.
+ */
+export class IsolatedTransactionRollbackError extends Error {
+  constructor(
+    override readonly cause: unknown,
+    readonly rollbackError: unknown,
+  ) {
+    super("Isolated transaction savepoint rollback failed.", { cause });
+    this.name = "IsolatedTransactionRollbackError";
+  }
+}
+
+// Aynı transaction'da yardımcı yalnız sıralı kullanılabilir; iç içe/paralel giriş reddedilir.
+const activeIsolatedSavepoints = new WeakSet<TransactionClient>();
+
+/**
  * Zaten açık bir transaction içindeyken alt işi PostgreSQL `SAVEPOINT` ile yalıtır;
  * beklenmeyen SQL hataları dış transaction'ı `25P02` durumuna düşürmez.
  */
@@ -82,18 +99,26 @@ export async function inIsolatedTransaction<T>(
     return inTransaction(client, work);
   }
   const transaction = client as TransactionClient;
-  await transaction.$executeRaw`SAVEPOINT app_isolated_work`;
+  if (activeIsolatedSavepoints.has(transaction)) {
+    throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
+  }
+  activeIsolatedSavepoints.add(transaction);
   try {
-    const result = await work(transaction);
-    await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
-    return result;
-  } catch (error) {
+    await transaction.$executeRaw`SAVEPOINT app_isolated_work`;
     try {
-      await transaction.$executeRaw`ROLLBACK TO SAVEPOINT app_isolated_work`;
+      const result = await work(transaction);
       await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
-    } catch {
-      // Dış transaction bağlantı kaybı veya süre aşımı nedeniyle kapanmışsa özgün hatayı koru.
+      return result;
+    } catch (error) {
+      try {
+        await transaction.$executeRaw`ROLLBACK TO SAVEPOINT app_isolated_work`;
+        await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+      } catch (rollbackError) {
+        throw new IsolatedTransactionRollbackError(error, rollbackError);
+      }
+      throw error;
     }
-    throw error;
+  } finally {
+    activeIsolatedSavepoints.delete(transaction);
   }
 }

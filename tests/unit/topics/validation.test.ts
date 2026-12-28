@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
-import { parseProposedTopicTitle, topicCreateSchema } from "@/modules/topics/validation/schemas";
+import {
+  parseProposedTopicTitle,
+  topicCreateSchema,
+  topicTitleSchema,
+} from "@/modules/topics/validation/schemas";
 
 describe("topic validation", () => {
   it("rejects titles that collide with numeric permalink syntax after normalization", () => {
-    for (const title of ["kimlik--123", "  kimlik--１２３  "])
+    for (const title of [
+      "kimlik--123",
+      "  kimlik--１２３  ",
+      "deneme--12\u200b",
+      "deneme--1\u200d2",
+    ]) {
+      expect(topicTitleSchema.safeParse(title).success).toBe(false);
       expect(parseProposedTopicTitle(title)).toBeNull();
+    }
     expect(parseProposedTopicTitle("kimlik-123")).toBe("kimlik-123");
   });
   it("preserves a cleaned display title while validating its normalized form", () => {
