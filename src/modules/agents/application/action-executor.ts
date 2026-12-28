@@ -5,7 +5,7 @@ import {
   istanbulDayStart,
   properNounCapRejectionDetail,
 } from "@/modules/agents/domain/topic-creation-cap";
-import { inTransaction } from "@/lib/db/transaction";
+import { inIsolatedTransaction, inTransaction } from "@/lib/db/transaction";
 import type {
   DatabaseExecutor,
   InputJsonObject,
@@ -123,6 +123,7 @@ import {
 } from "@/modules/interactions";
 import { createTopicWithFirstEntry, resolveCanonicalTopicProposal } from "@/modules/topics";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { topicTitleSchema } from "@/modules/topics/validation/schemas";
 import { appendOutboxEvent, type OutboxEventInput } from "@/modules/outbox";
 import {
   guardProductionRolloutRuntimeMutation,
@@ -1038,7 +1039,7 @@ export async function executeRuntimeAction(
 ) {
   let started = false;
   try {
-    return await inTransaction(client, async (transaction) => {
+    return await inIsolatedTransaction(client, async (transaction) => {
       await lockRuntimeAgent(transaction, principal.agentProfileId);
       await lockRuntimeRunForLeaseMutation(transaction, runId);
       const initial = await findRuntimeActionForExecution(transaction, {
@@ -1219,11 +1220,22 @@ export async function executeRuntimeAction(
           code: "SOURCE_CANDIDATE_OFF_SNAPSHOT",
           reason: "Kaynak adayı bu koşunun perception snapshot'ında sunulmadı.",
         });
+      let validatedTopicTitle: string | undefined;
+      if (parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY") {
+        const parsedTopicTitle = topicTitleSchema.safeParse(parsed.data.input.title ?? "");
+        if (!parsedTopicTitle.success)
+          return rejectAction(transaction, principal, actionRecord, {
+            code: "VALIDATION_ERROR",
+            reason:
+              parsedTopicTitle.error.issues[0]?.message ?? "Başlık geçerli sınırlar içinde değil.",
+          });
+        validatedTopicTitle = parsedTopicTitle.data;
+      }
       if (contentActions.has(parsed.data.actionType) && parsed.data.input.body) {
         const issue = constitutionalEntryWritingIssue(parsed.data.input.body, {
           topicTitle:
             parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY"
-              ? parsed.data.input.title
+              ? validatedTopicTitle
               : perceptionTopicTitle(actionRecord.run.perceptionSummary, parsed.data.input.topicId),
         });
         if (issue)
@@ -1246,18 +1258,18 @@ export async function executeRuntimeAction(
         `canonicalTopicProposal` ile taşınıyor.
       */
       const canonicalTopicProposal =
-        parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY" && parsed.data.input.title
-          ? await resolveCanonicalTopicProposal(transaction, parsed.data.input.title)
+        parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY" && validatedTopicTitle
+          ? await resolveCanonicalTopicProposal(transaction, validatedTopicTitle)
           : null;
       if (parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY")
         await dependencies.afterCanonicalTopicResolved?.();
       if (
         parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY" &&
-        parsed.data.input.title &&
+        validatedTopicTitle &&
         !canonicalTopicProposal
       ) {
         const issue = constitutionalTopicCreationIssue(
-          parsed.data.input.title,
+          validatedTopicTitle,
           parsed.data.input.body ?? "",
         );
         if (issue)
@@ -1273,7 +1285,7 @@ export async function executeRuntimeAction(
           Alt neden ve kota günü sonraki koşunun sonuç kartına gider.
         */
         if (
-          isProperNounTopicTitle(parsed.data.input.title) &&
+          isProperNounTopicTitle(validatedTopicTitle) &&
           agentProperNounTopicCapReached(
             await countAgentProperNounTopicsCreatedSince(
               transaction,
@@ -1338,9 +1350,9 @@ export async function executeRuntimeAction(
           : null;
       const fillsOpenTopicReference =
         parsed.data.actionType === "CREATE_TOPIC_WITH_ENTRY" &&
-        typeof parsed.data.input.title === "string" &&
+        validatedTopicTitle !== undefined &&
         openTopicReferenceTitles(actionRecord.run.perceptionSummary).has(
-          normalizeTopicTitle(parsed.data.input.title),
+          normalizeTopicTitle(validatedTopicTitle),
         );
       // NO_ACTION is an auditable abstention with no external or internal
       // mutation. A model-supplied claim must not turn that safe abstention
@@ -1852,7 +1864,12 @@ export async function executeRuntimeAction(
       const execution = await performAction(
         transaction,
         principal,
-        parsed.data,
+        validatedTopicTitle !== undefined
+          ? {
+              ...parsed.data,
+              input: { ...parsed.data.input, title: validatedTopicTitle },
+            }
+          : parsed.data,
         resolvedTarget,
         existingTopicGuard,
         newTopicGuard,
@@ -1884,7 +1901,7 @@ export async function executeRuntimeAction(
           metadata: {
             origin: "OPEN_TOPIC_REFERENCE",
             actionType: parsed.data.actionType,
-            normalizedTitle: normalizeTopicTitle(parsed.data.input.title ?? ""),
+            normalizedTitle: normalizeTopicTitle(validatedTopicTitle ?? ""),
           },
           occurredAt: now,
         });

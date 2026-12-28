@@ -5,6 +5,7 @@ import { withAgentContentItemSavepoint } from "@/modules/moderation/repository/a
 import { GET as adminContentRoute } from "@/app/api/v1/admin/agent-content/route";
 import { POST as bulkHideRoute } from "@/app/api/v1/admin/agent-content/bulk-hide/route";
 import { POST as actionsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/actions/route";
+import { POST as executeActionsRoute } from "@/app/api/v1/internal/agent-runtime/runs/[runId]/actions/execute/route";
 import { SESSION_COOKIE_NAME, CSRF_COOKIE_NAME } from "@/config/app";
 import { getEnvironment } from "@/config/env";
 import { createOpaqueToken, sha256 } from "@/lib/security/crypto";
@@ -137,6 +138,7 @@ import {
   createBulkAgentRuns,
   agentSourceAdminUpdateSchema,
   executeRuntimeAction as executeRuntimeActionApplication,
+  executeRuntimeActions,
   failRuntimeRun,
   getAgentDetail,
   getRuntimeCapacity,
@@ -15626,5 +15628,377 @@ describe("persistent runtime purposes with PostgreSQL", () => {
     const consolidation = await next(fixture, "REFLECTION", "NIGHTLY_MEMORY_CONSOLIDATION");
     expect(consolidation.context.perception.authorFeedback).toEqual([]);
     expect(await integrationDatabase.agentAction.count()).toBe(0);
+  });
+});
+
+describe("topic title validation and isolated savepoint recovery", () => {
+  const postBatchRequest = (runId: string, credential: string, key: string, body: unknown) =>
+    new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/actions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${credential}`,
+        "content-type": "application/json",
+        "idempotency-key": key,
+      },
+      body: JSON.stringify(body),
+    });
+
+  const postExecuteRequest = (runId: string, credential: string, key: string, body: unknown) =>
+    new NextRequest(
+      `http://localhost/api/v1/internal/agent-runtime/runs/${runId}/actions/execute`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${credential}`,
+          "content-type": "application/json",
+          "idempotency-key": key,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+
+  const createBatchBody = (
+    workerId: string,
+    leaseToken: string,
+    runId: string,
+    contextHash: string,
+    actions: Array<{
+      sequence: number;
+      actionType: "CREATE_TOPIC_WITH_ENTRY" | "NO_ACTION";
+      safeReason: string;
+      input: Record<string, unknown>;
+      provenance?: {
+        evidenceType: "PLATFORM_EVENT" | "MODEL_KNOWLEDGE";
+        evidenceIds: string[];
+        shortRationale: string;
+      };
+    }>,
+  ) => ({
+    workerId,
+    leaseToken,
+    contextHash,
+    actions,
+    payload: {
+      observations: [],
+      memoryCandidates: [],
+      decisionJournal: [
+        {
+          seq: 1,
+          kind: "OPTION_SELECTED" as const,
+          subject: "topic_title_validation",
+          summary: "Ortak başlık şeması ve iç işlem yalıtımı sınaması.",
+          confidence: 0.7,
+          evidenceIds: [runId],
+          causedBySeqs: [],
+        },
+      ],
+      actionIntents: actions.map((action) => ({
+        sequence: action.sequence,
+        desire: 0.4,
+        expectedOutcome: "Başlık doğrulama sonucu kaydedilir.",
+        selectedOptionSeq: 1,
+      })),
+    },
+  });
+
+  async function leasePreparedRun(workerId: string) {
+    const fixture = await createFixture();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    const context = await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    return {
+      fixture,
+      workerId,
+      runId,
+      leaseToken: leased.run!.leaseToken,
+      contextHash: context.contextHash,
+    };
+  }
+
+  it("accepts 2, 100, and 110-raw-to-100-normalized Unicode titles and strips bidi controls", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } = await leasePreparedRun(
+      "title-valid-boundaries-worker",
+    );
+    const provenance = {
+      evidenceType: "MODEL_KNOWLEDGE" as const,
+      evidenceIds: [runId],
+      shortRationale: "Genel kavram sınır denemesi run kimliğine bağlıdır.",
+    };
+    const actions = [
+      {
+        sequence: 1,
+        actionType: "CREATE_TOPIC_WITH_ENTRY" as const,
+        safeReason: "İki karakterli geçerli başlık sınırı.",
+        input: {
+          title: "su",
+          body: "Canlılığın temel çözücüsü olarak doğadaki döngüsü ve gündelik kullanım biçimleriyle bilinen madde.",
+        },
+        provenance,
+      },
+      {
+        sequence: 2,
+        actionType: "CREATE_TOPIC_WITH_ENTRY" as const,
+        safeReason: "Tam yüz karakterli geçerli başlık sınırı.",
+        input: {
+          title: `${"a".repeat(98)}bc`,
+          body: "Yüz karakter sınırını doğrulamak için yazılmış bağımsız ve sade bir sözlük açıklaması.",
+        },
+        provenance,
+      },
+      {
+        sequence: 3,
+        actionType: "CREATE_TOPIC_WITH_ENTRY" as const,
+        safeReason:
+          "Yüz on ham karakterden yüz karakter normalleştirilen ve yön denetimi temizlenen başlık.",
+        input: {
+          title: `${"k".repeat(99)}\u202e${"\u200b".repeat(9)}z`,
+          body: "Görünmez karakterler temizlendiğinde kayıt sınırına uyan bağımsız bir kavram notu.",
+        },
+        provenance,
+      },
+    ];
+
+    const recorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `title-valid-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, actions),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(recorded.status).toBe(200);
+
+    const results: Array<{
+      sequence: number;
+      actionStatus: string;
+      result: { topicId?: string };
+    }> = [];
+    for (const sequence of [1, 2, 3]) {
+      const executed = await executeActionsRoute(
+        postExecuteRequest(runId, fixture.credential, `title-valid-exec-${runId}-${sequence}`, {
+          workerId,
+          leaseToken,
+          sequences: [sequence],
+        }),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(executed.status).toBe(200);
+      const payload = (await executed.json()) as {
+        data: {
+          actions: Array<{ sequence: number; actionStatus: string; result: { topicId?: string } }>;
+        };
+      };
+      results.push(...payload.data.actions);
+    }
+    expect(results.map((item) => item.actionStatus)).toEqual([
+      "SUCCEEDED",
+      "SUCCEEDED",
+      "SUCCEEDED",
+    ]);
+    const thirdTopic = await integrationDatabase.topic.findUniqueOrThrow({
+      where: { id: results[2]!.result.topicId! },
+    });
+    expect(thirdTopic.title).not.toContain("\u202e");
+    expect([...thirdTopic.normalizedTitle]).toHaveLength(100);
+  });
+
+  it("rejects invalid Unicode, length, and numeric suffix titles cleanly without aborting sibling actions", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } = await leasePreparedRun(
+      "title-invalid-boundaries-worker",
+    );
+    const provenance = {
+      evidenceType: "MODEL_KNOWLEDGE" as const,
+      evidenceIds: [runId],
+      shortRationale: "Geçersiz başlık sınırı denemesi run kimliğine bağlıdır.",
+    };
+    const invalidTitles = [
+      "a".repeat(101),
+      "a".repeat(120),
+      "a\u200b",
+      "ﬃ".repeat(34),
+      `${"a".repeat(99)}ﬀ`,
+      "deneme--12",
+    ];
+    const actions = [
+      ...invalidTitles.map((title, index) => ({
+        sequence: index + 1,
+        actionType: "CREATE_TOPIC_WITH_ENTRY" as const,
+        safeReason: "Ortak başlık şemasının reddetmesi gereken başlık.",
+        input: {
+          title,
+          body: "Geçersiz başlık reddedilirken veritabanı işlemi bozulmamalıdır.",
+        },
+        provenance,
+      })),
+      {
+        sequence: invalidTitles.length + 1,
+        actionType: "NO_ACTION" as const,
+        safeReason: "Aynı paketteki sonraki eylem tamamlanmalıdır.",
+        input: {},
+      },
+    ];
+
+    const recorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `title-invalid-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, actions),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(recorded.status).toBe(200);
+
+    const results: Array<{
+      sequence: number;
+      actionStatus: string;
+      rejectionCode: string | null;
+    }> = [];
+    for (const item of actions) {
+      const executed = await executeActionsRoute(
+        postExecuteRequest(
+          runId,
+          fixture.credential,
+          `title-invalid-exec-${runId}-${item.sequence}`,
+          {
+            workerId,
+            leaseToken,
+            sequences: [item.sequence],
+          },
+        ),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(executed.status).toBe(200);
+      const payload = (await executed.json()) as {
+        data: {
+          actions: Array<{
+            sequence: number;
+            actionStatus: string;
+            rejectionCode: string | null;
+          }>;
+        };
+      };
+      results.push(...payload.data.actions);
+    }
+    for (let index = 0; index < invalidTitles.length; index += 1) {
+      expect(results[index]).toMatchObject({
+        sequence: index + 1,
+        actionStatus: "REJECTED",
+        rejectionCode: "VALIDATION_ERROR",
+      });
+    }
+    expect(results[invalidTitles.length]).toMatchObject({
+      sequence: invalidTitles.length + 1,
+      actionStatus: "SKIPPED",
+    });
+    expect(await integrationDatabase.topic.count()).toBe(0);
+  });
+
+  it("recovers from a real SQL abort inside an outer transaction via SAVEPOINT", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } =
+      await leasePreparedRun("title-savepoint-worker");
+    const writePrincipal = await runtimePrincipal(fixture.credential, "runtime:write");
+    const recorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `savepoint-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "İlk eylem kasıtlı SQL hatası üretir.",
+            input: {
+              title: "kaydetme noktası denemesi",
+              body: "Beklenmeyen SQL hatasında dış işlem canlı kalmalıdır.",
+            },
+            provenance: {
+              evidenceType: "MODEL_KNOWLEDGE",
+              evidenceIds: [runId],
+              shortRationale: "Savepoint denemesi run kimliğine bağlıdır.",
+            },
+          },
+          {
+            sequence: 2,
+            actionType: "NO_ACTION",
+            safeReason: "İkinci eylem aynı dış işlem içinde tamamlanmalıdır.",
+            input: {},
+          },
+        ]),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(recorded.status).toBe(200);
+
+    let failedOnce = false;
+    const outcome = await integrationDatabase.$transaction(async (tx) => {
+      return executeRuntimeActions(
+        tx,
+        writePrincipal,
+        runId,
+        { workerId, leaseToken, sequences: [1, 2] },
+        {
+          afterCanonicalTopicResolved: async () => {
+            if (!failedOnce) {
+              failedOnce = true;
+              await tx.$executeRaw`SELECT 1 / 0`;
+            }
+          },
+        },
+      );
+    });
+    expect(outcome.actions).toHaveLength(2);
+    expect(outcome.actions[0]).toMatchObject({
+      sequence: 1,
+      actionStatus: "FAILED",
+      rejectionCode: "ACTION_EXECUTION_FAILED",
+    });
+    expect(outcome.actions[1]).toMatchObject({
+      sequence: 2,
+      actionStatus: "SKIPPED",
+    });
+    const stored = await integrationDatabase.agentAction.findMany({
+      where: { runId },
+      orderBy: { sequence: "asc" },
+    });
+    expect(stored.map((item) => item.actionStatus)).toEqual(["FAILED", "SKIPPED"]);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: { runId, actionId: stored[0]!.id, eventType: "ACTION_STATUS_CHANGED" },
+      }),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: { action: "agent.action.failed", entityId: stored[0]!.id },
+      }),
+    ).toBe(1);
+    expect(await integrationDatabase.topic.count()).toBe(0);
+  });
+
+  it("rejects invalid Unicode titles directly in createTopicWithFirstEntry with VALIDATION_ERROR", async () => {
+    const fixture = await createFixture();
+    await expect(
+      createTopicWithFirstEntry(integrationDatabase, adminActor(fixture.admin.id), {
+        title: "ﬃ".repeat(34),
+        entryBody: "Doğrudan servis çağrısı da ortak başlık kuralını uygulamalıdır.",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(
+      createTopicWithFirstEntry(integrationDatabase, adminActor(fixture.admin.id), {
+        title: "a\u200b",
+        entryBody: "Görünmez karakter sonrası tek harfe düşen başlık reddedilmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    expect(await integrationDatabase.topic.count()).toBe(0);
   });
 });

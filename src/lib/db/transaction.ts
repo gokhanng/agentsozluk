@@ -69,3 +69,31 @@ export function inLockConflictRetryingTransaction<T>(
 ): Promise<T> {
   return inTransaction(client, work, { retryOnLockConflict: true });
 }
+
+/**
+ * Zaten açık bir transaction içindeyken alt işi PostgreSQL `SAVEPOINT` ile yalıtır;
+ * beklenmeyen SQL hataları dış transaction'ı `25P02` durumuna düşürmez.
+ */
+export async function inIsolatedTransaction<T>(
+  client: DatabaseExecutor,
+  work: (transaction: TransactionClient) => Promise<T>,
+): Promise<T> {
+  if ("$transaction" in client && typeof client.$transaction === "function") {
+    return inTransaction(client, work);
+  }
+  const transaction = client as TransactionClient;
+  await transaction.$executeRaw`SAVEPOINT app_isolated_work`;
+  try {
+    const result = await work(transaction);
+    await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+    return result;
+  } catch (error) {
+    try {
+      await transaction.$executeRaw`ROLLBACK TO SAVEPOINT app_isolated_work`;
+      await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+    } catch {
+      // Dış transaction bağlantı kaybı veya süre aşımı nedeniyle kapanmışsa özgün hatayı koru.
+    }
+    throw error;
+  }
+}
