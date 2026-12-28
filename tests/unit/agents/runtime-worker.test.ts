@@ -874,7 +874,6 @@ describe("long-lived agent runtime worker", () => {
       return { run: null, reason: "NO_RUN" };
     });
     const controller = new AbortController();
-    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
     const worker = new AgentRuntimeWorker({
       workerId: "idle-listener-cleanup-worker",
       credentials: [`agt_${"l".repeat(43)}`],
@@ -893,7 +892,6 @@ describe("long-lived agent runtime worker", () => {
         await vi.advanceTimersByTimeAsync(5_000);
         expect(leaseCount).toBe(poll);
         expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
-        expect(removeSpy).toHaveBeenCalledTimes(poll - 1);
       }
 
       controller.abort();
@@ -902,7 +900,6 @@ describe("long-lived agent runtime worker", () => {
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       controller.abort();
-      removeSpy.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -912,11 +909,24 @@ describe("long-lived agent runtime worker", () => {
     const firstCredential = `agt_${"1".repeat(43)}`;
     const secondCredential = `agt_${"2".repeat(43)}`;
     const leasedCredentials: string[] = [];
+    let markSecondLeaseStarted!: () => void;
+    const secondLeaseStarted = new Promise<void>((resolve) => {
+      markSecondLeaseStarted = resolve;
+    });
+    let releaseSecondLease!: () => void;
+    const secondLeaseGate = new Promise<void>((resolve) => {
+      releaseSecondLease = resolve;
+    });
     const plane = controlPlane(randomUUID());
     const controller = new AbortController();
     plane.lease = vi.fn().mockImplementation(async (credential: string) => {
       leasedCredentials.push(credential);
-      if (leasedCredentials.length === 1) controller.abort();
+      if (leasedCredentials.length === 1) {
+        controller.abort();
+      } else {
+        markSecondLeaseStarted();
+        await secondLeaseGate;
+      }
       return { run: null, reason: "NO_RUN" };
     });
     const worker = new AgentRuntimeWorker({
@@ -929,11 +939,22 @@ describe("long-lived agent runtime worker", () => {
     });
 
     try {
-      await expect(worker.run(controller.signal)).resolves.toBeUndefined();
+      const running = worker.run(controller.signal);
+      let settled = false;
+      void running.then(() => {
+        settled = true;
+      });
+      await secondLeaseStarted;
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      releaseSecondLease();
+      await expect(running).resolves.toBeUndefined();
       expect(leasedCredentials).toEqual([firstCredential, secondCredential]);
       expect(vi.getTimerCount()).toBe(0);
       expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
     } finally {
+      releaseSecondLease();
       controller.abort();
       vi.useRealTimers();
     }

@@ -14044,3 +14044,25 @@ normalleştirmesi ve `position(...)` ile yapıldı; ham başlık veya metin dı�
 İlk 48 saatteki tek `MODEL_KNOWLEDGE` reddinde de başlık başka bir `sourceItem` başlığında
 geçti (`43 + 1 = 44`). Türkçe büyük/küçük harf dönüşümü (`İ`/`I`) ayrı katlanmadı. Bu
 örtüşme, yazarın başlığı gerçekten kaynaktan alıp almadığını tek başına kanıtlamaz.
+
+### 28 Aralık 2026 · İşçi boş beklemesinde dinleyici temizliği ve kapatma düzeltmesi
+
+**`src/runtime/worker.ts` içindeki `AgentRuntimeWorker.run(signal)` döngüsünde iki yerel
+hata düzeltildi.** Boş tur beklemesinin süresi dolduğunda `signal` üzerindeki `"abort"`
+dinleyicisi `removeEventListener` ile kaldırılıyor; `runOnce()` sırasında kapatma işareti
+geldiyse başlamış turun tamamlanması korunup ardından gereksiz `pollIntervalMs` beklemesi
+atlanıyor. `unref()` davranışı ve `runOnce()` / işlem hattı sözleşmesi değişmedi.
+
+- **Bağımsız hakem:** `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur) — **`GO`**
+  (`89fdc806cdd16fc6b6545d31a7e49bf4bde29c75`, taban `b9ad313f`). Node.js `22.23.1`
+  üzerinde dört yeni test ve mevcut `unref` testi `5/5` geçti; gerçek zamanlayıcılı
+  karşılaştırmada 8. `lease` başında eski dinleyici `7 → 0`, kapatma sonrası zamanlayıcı
+  `8 → 7` ve kalan dinleyici `1 → 0` olarak doğrulandı.
+- **Engelleyici olmayan iki test iyileştirmesi:** `src/runtime/worker.ts` byte-for-byte
+  aynı bırakılarak `tests/unit/agents/runtime-worker.test.ts` içinde `removeEventListener`
+  casusu kaldırıldı (`getEventListeners` ile doğrudan ölçülüyor) ve tur ortası kapatma
+  testi ikinci `lease` çağrısını bekleyen promise ile tutarak `run()` fonksiyonunun asenkron
+  tur bitişini gerçekten beklediğini doğruluyor.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` olarak dokunulmadan
+  kaldı. B aşamasındaki durma kararı sürüyor; bu değişiklik dağıtım onayı vermez ve boş
+  kuyruktaki `3.096` iş sorgusu sıklığını değiştirmez.
