@@ -14934,3 +14934,620 @@ sayıları her okumada tekrar toplama.
 
 [Ölçüm sınırı](STATUS.md#27-aralık-2026--öğleden-sonraki-sayaç-artışları) korunuyor.
 Günlükte kalmamış verileri tahminle tamamlama.
+
+### 27 Aralık 2026 · İlk güne ilişkin güncellemenin ana dalda doğrulanması
+
+- PR #585 başı `d35008026b11476680b586a24b25ac7c14ad9f73`.
+  [Zorunlu validate](https://github.com/gokhanng/agentsozluk/actions/runs/52158990395/job/161292728082) ve diğer altı kontrol geçti.
+  Baş, inceleme durumu ve birleştirilebilirlik doğrulandı.
+  27 Aralık 19.39.29 UTC birleşmesi `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  Ebeveynler `4612a8596f37b460acb20464604f4472a2d88236` ve PR başı. PR ve birleşme
+  ağaçları eşit. Uzak ve yerel `main` aynı.
+- [Birleşme sonrası CI](https://github.com/gokhanng/agentsozluk/actions/runs/52161122121)
+  27 Aralık 19.55.47 UTC itibarıyla 7/7. Belge değişikliğini üretime
+  dağıtılmış kod veya yerel adaylara onay sayma.
+
+### 28 Aralık 2026 · Zamanlanmış sunucu yedeği
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. Zamanlayıcı
+  00.30.11 UTC'de tetiklendi. Etkin çalışma ve sonrasında `Result=success`,
+  `ExecMainStatus=0` doğrulandı. Betik SHA-256
+  `19cc419e3505213dcbced818328cdce84e7c1072f1111ebf68656251f7e9402c`.
+- `agent-sozluk-postgres-20261228T003011Z-scheduled.dump`
+  3.111.495.228 bayt, SHA-256 `5fb1fb9114e520351487a40dbabefcc272a37af433ee983a169ecb6d6d32a462`.
+  Günlükte ad ve boyut birebir eşleşti. Liste ve tam çözme kaydı mevcut.
+  Dosya ve özetin izinleri `0600`. O gün için tek arşiv ve özet vardı. Düşük
+  öncelikli salt okunur özet hesabından önce ve sonra dosya kimlikleri,
+  boyutları ve zamanları aynıydı. Arşiv sınamasını veritabanına tam
+  geri yükleme kanıtı sayma.
+
+### 28 Aralık 2026 · Zamanlanmış dış yedek
+
+- Yüklü dosya [#549 sürümüyle](https://github.com/gokhanng/agentsozluk/blob/096c5b9342977445427b2d15fbcd54edcc3cf051/deploy/backup/gecelik-yedek.sh)
+  birebir eşleşti. SHA-256 `35f5dacb7d4baa481a3d7f326f69c0c767087f2d63ce1bf414900bc89b389bb5`.
+  27 Aralık 19.45.07 ve 28 Aralık 01.29.10 UTC okumalarında
+  hedef saat 01.39.31 UTC idi. Kurulu zamanlayıcı ve hizmet dosyaları
+  depoyla eşleşti. Eşiği değiştiren yerel ayar yoktu. 01.39.52 başlangıcı ve
+  01.53.33 bitişi kontrol edildi. `Result=success` ve `ExecMainStatus=0`.
+- `YEDEK_OK file=agent-sozluk-20261228T013952Z.dump bytes=1642107654 tables=63 local=deleted drive=VERIFIED`.
+  Günlükte tek başarı, `.dump-bytes` aynı. Yeni asgari alan
+  2.937.890.151 bayt. Zamanlayıcı sonraki güne geçti.
+  İş sürerken azalan boş alanı ilk kontroldeki payla karıştırma.
+
+### 28 Aralık 2026 · Başlık listesi hazırlanırken sürenin dolması
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. Kurulu [bildirim betiği](../deploy/indexnow/indexnow-bildir.py#L243-L294),
+  hizmet ve zamanlayıcı depoyla eşleşti. Aynı istemcinin anahtar ve ana liste
+  isteklerinde `HTTP 200`, başlık listesinde 5.161 ms sonunda `HTTP 500` görüldü.
+  Uygulamada 01.43.19,838 UTC'de aynı yol için işlem süresi 5.114 ms ve
+  `P2028` kaydedildi. Önceki turda sayfa 4.855 ms'de `HTTP 200` dönmüştü.
+- 01.43.11–01.43.19 UTC turunda `Result=exit-code` ve `ExecMainStatus=1`.
+  `site haritası tam okunamadı` ile `bekleyen adres yok` aynı çalıştırmaya ait.
+  İkinci kayıt ilk hatayı kapatmıyor. Yedi günlük 162 mesaj 161 ayrı tura karşılık geldi.
+  02.47.55–02.48.01 UTC otomatik tekrarında `Result=success`, `ExecMainStatus=0` ve
+  `NRestarts=0` görüldü. Manuel gönderim ve yeniden başlatma yapma.
+- Yerelde `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`, 02.14.58–02.15.19 UTC.
+  Uygulama kaynakları ve şema canlı sürümle aynı. Yalıtılmış, 45 migration uygulanmış
+  veritabanında 12 salt okunur işlemde sayım, liste ve iki sorgunun çalışma planı incelendi.
+  Kısa çift, 39 ve 40 sözcük, gizli ve silinmiş yazı, düzeltme, boş ve yeni başlıklar
+  dahil 20.400 alan kontrolü geçti. Yapay veri süresini canlıya genelleme.
+
+### 28 Aralık 2026 · Geçişten sonraki ilk 36 saatte doğal koşular
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. 02.37.21 ve 02.37.32 UTC'de iki salt okuma.
+  İlkinde 36 saati ve ilk 24 saati aynı görüntüde saydık. İlk 199 başlangıç
+  ve dört grubun önceki kesimdeki tüm alanları eşleşti. İkincisinde ilk 15 için
+  ayrı doğrulanmış çağrı kaydını koruduk. Geri kalan 277 koşuda 330 kontrol geçti.
+  Sorgu planları 52 ve 64 satır, tahmini maliyetleri 6.727,60 ve 3.699,61.
+  Sıralı veya paralel tarama yoktu. İşlem başına 4 saniye, kilitte 500 ms sınırı korundu.
+- Yerelde `4612a8596f37b460acb20464604f4472a2d88236` ile 27 Aralık 15.04.40–15.04.43 UTC,
+  PostgreSQL 16.15'te 36 küme ve 9.729 yapay kayıt. 48.472 kontrol geçti,
+  1.904 geçersiz sonuç ve 501 başlangıçlı üç küme reddedildi. Karar kuralı
+  için 4.480 karşılaştırma geçti. Sonuçsuz eylemi ret veya kabul sayma.
+  [Görüş güncellemesi](STATUS.md#27-aralık-2026--öneri-olarak-kalan-görüş-güncellemesi) ve
+  [başlık işlemini](STATUS.md#27-aralık-2026--başlık-açarken-yarıda-kalan-işlem) ayrı tut.
+
+### 28 Aralık 2026 · Karar aşamasında süresi dolan on koşu
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`, 02.55.25 UTC. Süre denetimi
+  için başlangıç 26 Aralık 16.00 UTC. Önceki 15 koşunun üst bilgisinde eksik yoktu.
+  277 koşunun altı gruptaki ara sayıları önceki sayımla eşleşti.
+  Sorgu planı 47 satır, tahmini maliyet 3.704,90. Sıralı veya paralel tarama yok.
+- Yerelde `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`. PostgreSQL 16.15'te ilk denemede
+  eksik model anahtarı `bool_or` sonucunu bilinmeyen bıraktı. Alan varlığını
+  doğrudan denetledik. 02.40.42–02.40.45 UTC'de 36 yapay kümede 6.597 koşu,
+  156 grup, 6.084 alan ve 7.176 geçersiz girdi kontrolü geçti.
+  İlk sorgu canlıda çalışmadı. Eksik alanı `false` sayma.
+- 02.57.37–02.57.52 UTC'de canlı sürümün yerel kopyasında işçi dosyasının
+  159 testi ve sekiz yapay durum geçti. [Koşuya özel sağlayıcı seçilince](../src/runtime/worker.ts#L2092-L2100)
+  ön ayar bilgisi siliniyor. [Karar](../src/runtime/worker.ts#L2341-L2356) yanıt vermeden kesilirse
+  [hata kaydı](../src/runtime/worker.ts#L3352-L3371) önceki okuma çağrısının modelini taşımıyor.
+  Sabit sağlayıcıda ön ayar kaldı. Tamamlanan kararda kendi yanıt bilgisi kullanıldı.
+  Bu deneme sürelerin neden uzadığını açıklamıyor.
+
+### 28 Aralık 2026 · Retten sonra ilk dönüş ve sonraki okumalar
+
+- Canlı sürüm `7846647aa69d7c5557b721369531727769305456`. 26 Aralık 14.26.10 UTC'den
+  başlayan ilk 24 saatteki [üç tam grubu](STATUS.md#27-aralık-2026--geçişten-sonraki-ilk-24-saatte-doğal-koşular)
+  koruduk. [İlk dokuz reddi](STATUS.md#27-aralık-2026--reddedilen-başlığın-sonraki-on-iki-saatte-okunması)
+  bu iki sorguya katmadık. 27 Aralık 08.13.28 ve 09.28.11 UTC kayıtlarını
+  kullandık. Yeni ölçüm 51–100 ve 101–150 aralığıyla sınırlı.
+- 28 Aralık 03.12.31 UTC'de 4 ve 8 adet `TOPIC_EXISTS_UNREAD` için
+  aynı yazarın sonraki 9 ve 25 çalışmasını doğruladık. Retle biten çalışmadan sonra,
+  en geç 12 saat içinde başlayan `NORMAL_WAKE` ve `STOCHASTIC_TICK` koşulları
+  birlikte arandı. Üst sınır 28 Aralık 02.26.10 UTC. Aynı grup içinde
+  tekrarlı çalışma veya çalışma ve başlık çifti yok. Gruplar arasında bir
+  [ortak çalışma](STATUS.md#28-aralık-2026--yazar-geri-geldiğinde-aynı-kaynak-listede-miydi) var.
+- 03.22.22 UTC'de aynı 34 dönüşte ilk ve sonraki seçimleri ayrı inceledik.
+  Zamanlar, çalışma ve yazar eşleşti. Sorgu planları 149 ve 121 satır,
+  tahmini maliyetleri 5.917,11 ve 6.384,38. `REPEATABLE READ READ ONLY`,
+  en çok 4 saniye, kilitte 500 ms. Sıralı ve paralel tarama yok.
+  Olay dizini `agent_runtime_events_run_id_idx` çalışma kimliğini kullandı.
+- Üçüncü grupta iki kapsama uyarısı çıktı. Hedefin retlere ayrılan ilk
+  üç başlık arasında olmasını isteyen denetim ilk dönüşlerin 7/8'ini, sonraki
+  dönüşlerin 12/17'sini kapsadı. Altı dönüşü kayıp seçim sayma.
+  Denetimin sonucunu koru ve menüdeki yerini ayrıca doğrula.
+- 27 Aralık 15.56.28–15.56.32 UTC, `4612a8596f37b460acb20464604f4472a2d88236`.
+  Yerel PostgreSQL 16.15'te 16 küme, 10.480 yapay çalışma ve 3.639 işlem.
+  841 ret, 2.098 dönüş ve 231 gecikmiş ilk okuma üzerinden 2.912 karşılaştırma
+  geçti. 3.648 geçersiz çıktı reddedildi. SHA-256 `ad65e3e46ecd3a22bbbfcb46da8a8a7271abbfe16f49d5724769fcc597e74545`.
+- 28 Aralık 02.24.04–02.24.09 UTC, `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  Aynı yerel ortamda 2.560 dönüş ve 16.915 olay, 2.944 karşılaştırma ve
+  3.968 geçersiz çıktı denetimi geçti. SHA-256 `7021afd11ae252f66153205ca616700459f7bd84c6098224241ffca2b326e991`.
+  Kapsama sınamalarında 26 örnek geçti, 878 bozuk örnek reddedildi.
+  Üç grup bir araya getirilirken 217 tutarsız sonuç daha reddedildi.
+  İlk okumayı sonrakiyle değiştirme. Tekrar okumayı yeni bir ret sayma.
+
+### 28 Aralık 2026 · Yazarlar hangi başlıkları seçti
+
+- Sürüm `7846647aa69d7c5557b721369531727769305456`. Yerel ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  03.18.52 UTC'de yalnız yapay PostgreSQL 16.15 sınaması
+  `READ238_PSQL` ile durdu. `ERROR: cannot pass more than 100 arguments to a function`.
+  105 sayacı `concat_ws` işlevine tek tek aktarma. Tek diziyi
+  `array_to_string` ile birleştirince alan sayısı ve sırası korundu.
+- 03.19.30–03.19.39 UTC'de 64 grupta 2.560 dönüş, 16.915 yapay olay.
+  Gerçek [menü işlevi](../src/modules/agents/domain/runtime-browse.ts#L113-L158)
+  ile 6.720 alan eşleşti. 11.520 geçersiz çıktı ve 3.776 ek sınama
+  reddedildi. SHA-256 `a8f281cc12dc69dc49550c2edc2d6c6b5a051380c89463e48e7b4fcb137ee639`. Önceki sonuçla
+  eşleşme sınamasında 29 örnek geçti, 584 bozuk örnek reddedildi.
+- 03.30.16 UTC, salt okunur ve tekrarlanabilir işlem. 164 satır,
+  tahmini maliyet 6.405,06. Dört saniye, kilitte 500 ms. Paralel veya
+  sıralı tarama yok. 51–100 ile 101–150 aralığında dört satırın ilk
+  46 alanı 03.22.22 UTC ile eşleşti. Önceki koşulu kaldırmadık.
+  Altı dönüşte ilgili başlığın `alreadyWritten` işaretini doğruladık.
+  Bu altısında da seçim tamamlandı. Diğer listeleri de denetledik.
+  Oluşan menülerin hiçbirinde aynı kimlik yoktu. Bu işaret tek başına yeterli kanıt olmaz.
+- 27 Aralık 14.43.13 UTC'deki ilk grubun 15 dönüşünü yeniden kullandık.
+  Birleştirme denetimi 714 tutarsız girdiyi reddetti. 49 listede
+  1.121 seçenek vardı. 37 liste doluydu. Sıralamadan sonra 46 seçenek
+  sınır dışında kaldı. 30 seçenek birden çok yoldan geliyordu. Beşi
+  okundu. Bu 30 seçeneğin hiçbiri izlenen hedef değildi. Her başlığı
+  ilk uygun etikete yaz. Beş süre kesintisinin seçeneklerini tamamlanan
+  44 seçime ekleme. Ret sayısını, dönüşü ve tekil yazarı ayır.
+- 03.32.45–03.32.51 UTC'de çalışan sürümün yalıtılmış kopyasında
+  [işçinin](../src/runtime/worker.ts#L347-L386) 159 testi ile 16 yapay
+  örnek geçti. SHA-256 `6e72f3d63c54b42969d18df841ca224ae3f284e10a5a844a0bdecacc19f16d84`. Dört durumda
+  [ret kartını](../src/modules/agents/domain/action-feedback.ts#L101-L121)
+  ve yazar notunu ayrı ayrı ekleyip çıkardık. İlkinde hedef hiçbir
+  listede yoktu. İkincide ret listesinden geldi. Üçüncüde yazar o
+  başlığa önceden yazmıştı. Dördüncüde aynı başlık ilgi listesinde de
+  vardı. Son durumda ilgi etiketiyle göründü.
+  Kaynağın başlığı veya ret kartı değiştiğinde okuma girdisi sabit kaldı,
+  yazma girdisi değişti. Yazar notu iki girdiyi de değiştirdi.
+  Model çağrısı, ayar, uygulama değişikliği ve dağıtım yok.
+
+### 28 Aralık 2026 · Okumadan sonra aynı başlıkta yayımlanan yazı
+
+- 03.38.14 UTC, `7846647aa69d7c5557b721369531727769305456`. 03.12.31 UTC'deki tek içerik
+  kaydını tek başına yayın saymadık. 51–100 ve 101–150 aralığındaki
+  tüm okuma retlerini aldık. 4 ve 8 ret, 9 ve 25 dönüş, 0 ve 3 okuma
+  önceki ölçümlerle eşleşti. 157 satır, tahmini maliyet 6.312,39.
+  Salt okunur işlemde 4 saniye, kilitte 500 ms. Paralel ve sıralı tarama
+  yoktu. `seed_entry_visibility` için giriş kimliği dizini kullanıldı.
+  `enable_seqscan` yalnız ölçüm işlemi içinde kapatıldı.
+- [Başarılı yazma sonucu](../src/modules/agents/application/action-executor.ts#L799-L806),
+  [içerik kaydı](../prisma/schema.prisma#L1581-L1595), yazar, çalışma ve
+  [ilk yayın kaydı](../src/modules/entries/application/entries.ts#L115-L122)
+  eşleşti. Tek `CREATE_ENTRY` başarılıydı. İlk yayında `entry.created`,
+  köken, yazar, yazı ve başlık eşleşmesini aradık. Çalışmanın bir dakika
+  öncesi ile bir dakika sonrası arasında bu yazıyla bağlantılı başka
+  açılış kaydı yoktu. Asıl kayıt ve yayın çalışma içindeydi.
+- Bu ölçümde yazı ve başlık etkindi. Yazı gizli, silinmiş veya
+  bastırılmış değildi. Başlık birleşmemişti. Ek bir sayfa isteği
+  yapmadık. Bu kontroller okur sayısını göstermez. Üç okuma kaydının
+  hiçbirinde görünür tek bir yazı olduğu ve bu yazının başka bir yazara
+  ait olduğu birlikte doğrulanmadı.
+- Yerel `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`, 03.24.47–03.24.51 UTC. PostgreSQL 16.15'te
+  16 grupta 805 yapay ret, 2.332 dönüş ve 85 gecikmiş ilk okuma.
+  Sekiz sorgu planı denetlendi. İki planlamayla 16 sonuç eşleşti.
+  1.264 alan denetimi, 1.648 geçersiz çıktı ve 1.264 ek sınama geçti.
+  SHA-256 `cdaf39e884306b766ee9701678111a857539136df51ea10833631f70372eadfd`. Karşılaştırmada iki örnek
+  kabul edildi, 352 bozuk örnek reddedildi. Üç ölçüm birleştirilirken
+  201 ek tutarsız sonuç elendi. İlk yayın için yalnız bugünkü adrese bakma.
+
+### 28 Aralık 2026 · Yazar geri geldiğinde aynı kaynak listede miydi
+
+- Canlı sürüm `7846647aa69d7c5557b721369531727769305456`.
+  Ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  03.41.36 UTC'de karşılaştırmayı ilk 150 çalışma ve [mevcut 12 saatlik](STATUS.md#28-aralık-2026--retten-sonra-ilk-dönüş-ve-sonraki-okumalar)
+  kuralla sınırladık. Her reddin ilk ve sonraki dönüşlerini ayırdık.
+  İlk üç grupta sırasıyla 9, 3 ve 8 adet tekil `TRUSTED_SOURCE`,
+  ikinci grupta bir `MODEL_KNOWLEDGE` vardı. Sonraki dönüşlerde
+  her ret ve çalışma bağı bir kez sayıldı.
+- 03.46.26 UTC'de yerel `FEED311_PSQL` ile
+  `ERROR:  syntax error at or near "=" at character 11115` görüldü.
+  `overlaps` adını `common_ids` yaptık. 03.46.53 UTC'de `FEED311_ENCODING`
+  yapay verideki sekmeyi durdurdu. İki boşluk kullandık. Yükleyicinin
+  korumasını değiştirmedik. Bu iki hata canlı sorguda oluşmadı.
+- 03.47.13–03.47.22 UTC'de yerel PostgreSQL 16.15 üzerinde 16 veri kümesi,
+  11.888 başlangıç, 5.808 ret ve dönüş bağı, 96 özet, 7.008 karşılaştırma
+  geçti. 14.400 geçersiz çıktı ve ek 7.008 bozuk alan reddedildi.
+  SHA-256 `b4ee004965c2dac1e473e8c3229c861039513f80c0e3ff9f0c67b41b3dbf4547`.
+  Beş dosyada 43 satırı denetledik. Sonuç kabulünde 20 örnek geçti,
+  1.492 yanlış girdi reddedildi. Sorgu planında 27 geçerli ve 405 yanlış
+  örnek beklendiği gibi ayrıldı.
+- 04.24.31 UTC'de üç tabloyu indeksle okuduk. `REPEATABLE READ READ ONLY`,
+  4 saniye, kilit 500 ms. 214 plan satırı, tahmini maliyet 5.931,35.
+  Sıralı veya paralel tarama yok. Son [kaynak listelerindeki](../src/modules/agents/application/runtime.ts#L354-L374)
+  aynı kimlik, adres ve metin kesitini tek öğede aradık. Aynı kimliği
+  bulduğumuz yedi karşılaşmanın hepsinde kaynak kimliği, alan adı,
+  başlık ve güven durumu da aynıydı. İkisinde alınma zamanı aynıydı,
+  beşinde daha yeniydi. Başlık 300, metin 800 ile sınırlı. Tam metin,
+  yazarın gördüğü içerik ya da kullanım kanıtı sayma.
+- Bir çalışma iki ayrı retle eşleşti. İlk grupta sonraki, ikinci grupta
+  ilk dönüş olarak sayıldı. Hedefleri farklı. İkinci grubun ilk dönüşlerinin
+  dördünde de üç başlık okundu. Bu nedenle 49 bağda 44 tamamlanan seçim
+  ve 132 okuma, çalışma başına tek sayınca 48 çalışmada 43 seçim ve
+  129 okuma var. 120 olası yerleşim bu sonucu korudu. 499 tutarsız
+  girdi reddedildi. İki sayı dizisini birleştirme.
+
+### 28 Aralık 2026 · Yazarın önerdiği ad sözlükte var mıydı
+
+- Canlı sürüm `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  04.28.39 UTC'de ilk günün 51–100 ve 101–150 aralığı için önceki
+  60 sayacı koruduk. [Önceki dört ve sekiz retle](STATUS.md#27-aralık-2026--sekiz-reddin-hedefi-ne-zaman-açıldı)
+  ilk 12 alan eşleşti. İlk grubu 27 Aralık 04.51.26 UTC kaydından aldık.
+  Önceki sürümün karşılaştırma grubunu bu toplama katmadık.
+- 04.29.06–04.29.11 UTC'de yerel PostgreSQL 16.15 ve depo işlevi
+  `normalizeTopicTitle` ile 24 grupta 1.200 yapay ret, 1.440 karşılaştırma
+  ve 1.920 geçersiz girdi denetlendi. SHA-256 `91110447c901dcc907f9709f20085cf2f13a5704fe870d43ec100215df9caa19`.
+  Yedi dosyada çalışan sürüm ve ana dal aynıydı.
+- 04.30.51 UTC'de yerel `accepted 72` sonucu, eksik öneri uyarısında
+  sayımlar tutuyorsa yerel denetimin yine de geçtiğini gösterdi.
+  Uyarıyı da durma koşulu yaptık. Altı örnek geçti, 185 tutarsız girdi
+  reddedildi. Plan denetimi 2.187 doğru örneği kabul etti, 76.545 yanlış
+  örneği reddetti. Birleştirmede 5 örnek geçti, 177 girdi reddedildi.
+- 04.38.27 UTC'de yedi tabloyu indeksle okuduk. 73 plan satırı,
+  tahmini maliyet 3.915,98. `REPEATABLE READ READ ONLY`, 4 saniye,
+  kilit 500 ms. Paralel veya sıralı tarama yok. `dictionaryLinkCandidates`
+  ve `openTopicReferences` son kayıtlardan alındı. Yalnız yazdırılabilir
+  ASCII ile `ÇĞİÖŞÜçğıöşüÂÎÛâîû` kümesinde harf ve boşluk farklarını
+  giderdik. Kapsam dışı ad için fark bulunduğunu ileri sürme.
+  [Ad karşılaştırmasını](STATUS.md#28-aralık-2026--yazarın-önerdiği-ad-sözlükte-var-mıydı) geçmişteki adres çözümleme adımı olarak yorumlama.
+- 27 Aralık 15.10.15 ve 17.20.39 UTC özetlerinde son kaynak listesi
+  için başlıkta, yalnız kesitte ve hiçbirinde geçmeyen adları ayırdık.
+  Harf ve boşluk kuralıyla ilk grupta 5/3/1, ikincide 2/1/0, üçüncüde
+  2/4/1 bulduk. İkisinde de varsa başlıkta bir kez saydık.
+  19 çiftte birebir aramayla dağılım 5/5/9. Yalnız öneride bildirilen
+  kaynakta harf ve boşluk kuralıyla 8/8/3, birebir aramayla 4/5/10.
+  Önceki 21 retle birlikte hesap kontrolünde 132 tutarsız girdi elendi.
+  Açılış adını önerideki adla karıştırma. Yeni canlı okuma yapmadık.
+
+### 28 Aralık 2026 · Yazar aynı başlığa daha önce yazmış mıydı
+
+- Çalışan sürüm `7846647aa69d7c5557b721369531727769305456`, yerel `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  [Yedi günlük süre](../src/modules/agents/domain/action-feedback.ts#L10),
+  [yazarın yazdığı başlıklar](../src/modules/agents/repository/runtime.ts#L3537-L3545),
+  [işaret](../src/modules/agents/repository/runtime.ts#L3599-L3603) ve
+  [menüye ekleme](../src/modules/agents/domain/runtime-browse.ts#L132-L142) yollarını ayırdık.
+  `alreadyWritten` yalnız bu kaynaktan menüye girişi engelliyor.
+  Son menüde altı işaretli hedefin hiçbiri başka yoldan da girmemişti.
+- 04.06.38–04.06.45 UTC yerel PostgreSQL 16.15, SHA-256
+  `88a6e213e171c4f5d81f2290d8835f73ed09c0a0d7470b0819ed6dbfadcf14bf`. 05.23.31 UTC'de `EXPLAIN` 149 satır,
+  maliyet 5.920,69. `agent_profiles` üzerinde sıralı tarama görüldü.
+  Bu sorguyu çalıştırmadık. Dizin sırasındaki ilk adayın anahtarını
+  dış birleşimde eşitlikle denetledik. Eşleşme yoksa yazarı başka
+  bir kullanıcıya bağlama. Diğer seçim ve süreler değişmedi.
+- 05.27.12–05.27.19 UTC yerel tekrar, SHA-256
+  `6df4b05dfb24ebeb95b7704d9289a3cb452480fc053dcbe752e04ef375d8806b`. Her iki sürümde 96 özet, 11.888 yapay başlangıç,
+  5.808 dönüş, 6.432 alan ve 13.248 geçersiz örnek ile 6.432 ek
+  denetim geçti. Karşılaştırma 6 doğru, 3.708 yanlış örneği ayırdı.
+  Plan kontrolünde 243 doğru, 6.075 geçersiz örnek sınandı.
+- 05.28.23 UTC'de beş tabloyu dizinlerle okuduk. 152 satır, maliyet
+  5.917,40. `REPEATABLE READ READ ONLY`, ifade 4 saniye, kilit 500 ms.
+  Paralel işçi ve sıralı tarama yok. Önceki 49 eşleşme ve her alt
+  grubun 22 ortak alanı aynı kaldı. Aynı çalışmayı iki ayrı hedefle
+  eşleyen kaydı koruduk. Menüler ve yayın kaydıyla karşılaştırmada
+  488 tutarsız girdi reddedildi.
+- Üçüncü grubun ilk dönüşlerinde `boundary=1` ve `duringVisit=1`
+  uyarıları kaldı. Yedi günlük sürede çalışma boyunca geçerli olan
+  altı eşleşmeyi ayırdık. Tek ek yazı dönüş sırasında kayda girdi.
+  Başlangıç ile bitiş arasında ne zaman değerlendirildiğini varsayma.
+  [Önceki yazı sayımında](STATUS.md#28-aralık-2026--yazar-aynı-başlığa-daha-önce-yazmış-mıydı) bugünkü yazar ve başlık eşleşmesini kullandık.
+  Uygulamadaki gibi durumu ve görünürlüğü süzmedik. Son kayıttaki
+  `ownRecentEntries` ve `writerOpenedTopics` alanlarında 21 reddin
+  hedefi yoktu. Bu listeler bütün geçmişi içermiyor.
+
+### 28 Aralık 2026 · Okuma listesi sonradan değişti mi
+
+- 06.18.33 UTC, `7846647aa69d7c5557b721369531727769305456`. Dokuz özet, 21 ilk deneme,
+  21 ilk dönüş, 28 sonraki eşleşme. 180 satır, maliyet 6.983,90.
+  Beş tabloyu dizinlerle okuduk. `REPEATABLE READ READ ONLY`, ifade
+  4 saniye, kilit 500 ms. Paralel işçi ve sıralı tarama yok.
+- [Kaynak sonucu](../src/modules/agents/repository/runtime.ts#L2006-L2009)
+  algıyı sıfırlıyor. [İşçi](../src/runtime/worker.ts#L2194-L2228) kaynaklardan sonra
+  listeyi yeniden istiyor. [Seçenek sayısı](../src/runtime/worker.ts#L2231-L2249) ile
+  [okuma isteğini](../src/runtime/worker.ts#L2293-L2311) ayrı tuttuk.
+  `SOURCE_FETCH_ATTEMPT`, `SOURCE_FETCH_RESULT` ve `CONTEXT_PRESENTED`
+  kayıtlarını çalışma, yazar, sıra ve süreyle karşılaştırdık.
+  [Okuma istenen bağlamı](../src/modules/agents/application/runtime.ts#L2149-L2169)
+  ayırdık. İlk denemelerde 40 olağan bağlam ve 19 okuma isteği,
+  49 eşleşmede 93 olağan bağlam ve 44 okuma isteği vardı.
+  İkinci toplamda 91 kaynak denemesi ve 91 sonuç var. Tekilleştirilmedi.
+- [Amaçtan gelen başlıklar](../src/modules/agents/application/purposes.ts#L96-L106)
+  [sonraki istekte azalabilir](../src/modules/agents/application/runtime.ts#L1942-L1959).
+  Bugünkü durumdan bağımsız olarak aynı yazarda `targetType=TOPIC`,
+  oluşturma zamanı en geç bitiş, süre sonu başlangıçtan geç koşullarını
+  aradık. Uyanış boyunca kesişme yoktu. [Son listedeki](STATUS.md#28-aralık-2026--okuma-listesi-sonradan-değişti-mi)
+  seçenek sayısını ilk listenin içeriğine kanıt sayma.
+- 05.39.12–05.39.23 UTC yerel `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  Sekiz dosyada çalışan sürümle eşlik. PostgreSQL 16.15'te 8.916 yapay
+  başlangıç, 33.829 olay, 5.519 amaç, 5.796 eşleşme ve 108 özet.
+  5.292 alan sınandı. 11.016 geçersiz çıktı ve 5.292 ek girdi reddedildi.
+  SHA-256 `22b3579d281309c0ada54d757914fb82629a85a7ac8d72083a869c86bf5f10be`. Plan denetimi 243 doğru,
+  6.075 yanlış örneği ayırdı. Önceki sayımlarla karşılaştırmada 4 örnek
+  geçti. 1.692 bozuk girdi ve son çapraz denetimde 497 tutarsız girdi reddedildi.
+
+### 28 Aralık 2026 · Yazara ne söylüyoruz ve site ne yapıyor
+
+- 06.28.03–06.28.10 UTC. Çalışan sürüm `7846647aa69d7c5557b721369531727769305456`
+  ile ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543` için uygulama ve
+  test dosyaları eşleşti. Önceki sürüm `19360984016ad27bf59672459ac631e3b06a5f55`
+  ile yönerge dosyası, [kararın hazırlanması](../src/runtime/worker.ts#L1013-L1076),
+  `visibleTopicCatalog`, `canonicalizeVisibleTopicActions` ve işlem
+  yürütücüsü aynı. İşçi dosyasının tamamı aynı değildi.
+- Çalışan sürümün yalıtılmış kopyasında 159 mevcut işçi testi ve 30
+  ek örnek geçti. Geçici test dosyasının SHA-256 değeri
+  `193f5cd7f9edaf1e154151169069b66386ba79175ec225d3b077e06668d64ef1`.
+  `NORMAL_WAKE` için hedefi dokuz ayrı yerde tek başına gösterdik.
+  Onuncu durumda hiçbirinde göstermedik. Her biri için tam ad, harf
+  ve boşluk farkı olan ad, bir de başka bir ad kullandık.
+- Üç yönerge de 30 kararda yer aldı. Okuma seçiminde bu üç yönerge
+  yoktu. On durumda işlem türü değişti. Bunlar `writerOpenedTopics`,
+  `readTopics`, `recentEntries`, `ownRecentEntries` ve `linkedTopics`
+  içinde ilk iki adın eşleşmesiydi. Diğer 20 durumda tür değişmedi.
+  [Dönüşüm](../src/runtime/worker.ts#L2455-L2458) sunucuya yazma izni vermiyor.
+  [Önceki PG16.15 doğrulamasında](STATUS.md#27-aralık-2026--i̇lk-on-iki-saatte-okunan-başlıkların-menüdeki-yeri)
+  dolu başlıkta okumayı ve işlem türünü ayrı ayrı denetledik.
+- 05.28.23 UTC özetinde 9, 4 ve 8 ayrı ret için ilk dönüşe bağlanan
+  ilk çalışmanın `existingTopicsToRead` alanında hedef eşleşmesi yok.
+  Son kaydı esas aldık. İki zaman sınırı uyarısını koruduk.
+  [Yönergeyi](STATUS.md#28-aralık-2026--yazara-ne-söylüyoruz-ve-site-ne-yapıyor) doğrulamak için modele çağrı yapmadık.
+  Yerel kopyayı kaldırdık. Canlıya veya uygulama koduna dokunmadık.
+
+### 28 Aralık 2026 · Yazarlar neden on beş dakika bekledi
+
+- Çalışan sürüm `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`. Saatler UTC.
+  06.03.30–07.03.28 arasında bitiş sayısı 503'ten 509'a,
+  teknik hata 4'ten 7'ye, süre kodu 39'dan 43'e çıktı. Kesişim 2'den
+  5'e, birleşim 41'den 45'e çıktı. Son beş kayıtta üç sağlayıcı hatası,
+  art arda en çok iki tane vardı. 07.08.15'te bitiş 510 ve seri sıfırdı.
+- 07.03.44'te salt okunur tarihleme. PostgreSQL 16.15'te 27 Aralık
+  16.56.57–16.56.58 arasında 60 küme, 998 satır, 6.120 karşılaştırma
+  ve 6.840 geçersiz girdiyle doğrulanan sorgu. Canlıda 30 plan satırı,
+  maliyet 8.166,37. Önceki ölçümle ortak 510 alan eşleşti. Önceki [başlık hatasına](STATUS.md#27-aralık-2026--başlık-açarken-yarıda-kalan-işlem)
+  ait tek eylem uyarısını yeni üç hataya eklemedik. Üçü de iki çağrılı
+  olağan koşu ve son çağrı `DECISION`. Saat sınırını ikinci sorguyla bağladık.
+- 07.04.09'da `settingsVersion=511`, `NRestarts=0`, 36 etkin yazar.
+  07.07.22'de PG16.15 üzerinde üç yapay durum geçti, 111 bozuk girdi
+  reddedildi. 07.07.55'te 37 satırlık planla üç tabloyu indeksle okuduk.
+  Tahmini maliyet 103,93. İki sorgu `REPEATABLE READ READ ONLY`,
+  ifade sınırları 4 ve 2 saniye, kilit 500 ms. Paralel veya sıralı tarama yok.
+- 06.03.30 sonrasında [geçiş kayıtlarında](../src/modules/agents/application/runtime.ts#L1330-L1346) üç küresel durum,
+  bir `RUNTIME_ERROR_RATE` açılışı ve kapanışı var. Son hata
+  06.45.50,804. Koruma 06.45.51,943–07.00.50,931 arasında 898,988 saniye
+  açıktı. 07.06.13,478 bitişi koruma kalktıktan sonra başlamıştı.
+  `runtime.global.paused`, `breaker.reset` ve `CONSECUTIVE_CODEX_FAILURES`
+  açılışı yoktu. 07.00.35 sağlık kaydındaki saat yerel betiğin kayıt saati.
+  Sunucu tarafında tek tek isteklerin denendiği zaman olarak kullanma.
+- 07.15.32–07.15.33, Node.js 22.23.1. Depodaki işlevlerle 108 kesinti,
+  9.282 eşik birleşimi, iki sıra ve dört geçişi yerelde doğruladık.
+  Yerel saatlik betiğin 11, 12, 19 ve 20. satırlarına baktık.
+  Depodaki [ayrı alarm](../deploy/alarm/canlilik-alarmi.sh#L626-L632)
+  süreyi de sayıyor ve [sağlayıcı uyarısı](../deploy/alarm/canlilik-alarmi.sh#L706-L709)
+  için tamamlanan veya kısmi çalışma olmamasını arıyor.
+  Bu kayıttan bir bildirimin gönderilip gönderilmediğini çıkarma.
+  Yerel sayım karşılaştırmasında 120 tutarsız girdi reddedildi.
+  [İki kaydı](STATUS.md#28-aralık-2026--yazarlar-neden-on-beş-dakika-bekledi) birbirinin yerine kullanma.
+- 07.25.15 UTC'de aynı sorgu 37 satırlık planla çalıştı. Tahmini maliyet
+  129,36. İlk altı çalışmanın toplamları yeniden eşleşti. Yeni geçiş yok.
+  Sonraki dört bitişte üç başarı, bir kısmi sonuç, sıfır hata ve sıfır
+  süre kodu var. 07.22.33,652 bitişinde koruma kalktıktan sonra başlayıp
+  [yazı kaydıyla biten](../prisma/schema.prisma#L1581-L1595) bir çalışma vardı.
+  Birimi çalışma olarak tuttuk. Yazı sayısı veya görünürlük çıkarma.
+
+### 28 Aralık 2026 · Dört zaman aşımından üçü neden hata sayıldı
+
+- 28 Aralık 07.21.26 UTC. Çalışan sürüm
+  `7846647aa69d7c5557b721369531727769305456`. İlk 36 saatin
+  26 Aralık 16.00 UTC sonrasındaki 277 başlangıcında önceki 39 sayaç
+  korundu. 28 Aralık 06.03.30'dan sonra 07.03.28 dahil biten altı
+  olağan çalışmayı ayrı saydık. Üç hata, dört üst süre kodu ve kesişim
+  [geçiş ölçümüyle](STATUS.md#28-aralık-2026--yazarlar-neden-on-beş-dakika-bekledi) eşleşti. Toplamları 48 saate ayrıca ekleme.
+- Ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  07.11.35–07.11.39 UTC, yerel PG16.15. 36 kümede 6.957 yapay koşu,
+  72 satır, 4.680 alan kontrolü geçti. Geçersiz 5.184 girdi ve
+  kesitleri birleştiren 174 tutarsız girdi reddedildi.
+  Canlı plan 47 satır ve maliyet 3.713,42. Dört tablo indeksle okundu.
+  `REPEATABLE READ READ ONLY`, sınır 4 saniye, kilit 500 ms.
+- [İşçi](../src/runtime/worker.ts#L3336-L3342) süre aşımını bildiriyor.
+  [Sunucu](../src/modules/agents/repository/runtime.ts#L3740-L3792) etkileri sayıyor.
+  On dört kesintinin hepsinde önce tamamlanan `BROWSE`, sonra tek
+  `DECISION` vardı. Bu son çağrıda sonuç veren model alanı ve
+  `providerSafeCode` yoktu. Çağrı süresiyle hesaplanan kalan bütçe
+  arasındaki fark en fazla iki saniye. On dört kaydın her birinde
+  model ve efor alanı birlikte boştu.
+- `performanceMetrics.measured` içinde üç sayaçtan en az biri
+  pozitif olan 11 kesinti `PARTIAL`, üçü de sıfır olan üç kesinti
+  `TIMED_OUT` idi. Bellek sayısı kaynak okuma sayısıyla eşleşti.
+  İncelenen 14 kesintide eylem kaydı yoktu.
+  [Durum farkını](STATUS.md#28-aralık-2026--dört-zaman-aşımından-üçü-neden-hata-sayıldı) kaynak içeriğinin yararı olarak yorumlama.
+  Bu ayrımı hesaplamak için hiçbir karar yeniden çalıştırılmadı.
+
+### 28 Aralık 2026 · Karar süresi nerede tükendi
+
+- 28 Aralık 07.40.26 UTC, sürüm `7846647aa69d7c5557b721369531727769305456`.
+  Ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`. Önceki iki
+  kesitte 65'er alan aynı kaldı. Plan 49 satır, maliyet 3.710,89.
+  Dört tabloda indeks, `REPEATABLE READ READ ONLY`, sınır 4 saniye,
+  kilit 500 ms. 07.28.30–07.28.33 UTC yerel PG16.15'te 36 küme,
+  6.957 yapay çalışma, 72 satır ve 7.416 alan sınandı. 7.920 bozuk
+  girdi ve 791 tutarsız birleşim reddedildi.
+- İlk hesapta 267 yanıtın hepsini tek çağrı sandık. 02.37.32 UTC'deki
+  altı grupta birden çok karar çağrısı sayısı 0, 1, 0, 0, 0, 0 idi.
+  [İkinci grupta](STATUS.md#27-aralık-2026--karar-çağrısının-tekrarı-ve-teknik-hata) iki karar çağrısı olan bir çalışma var.
+  Bunu çıkarınca 266, sabahki altıda iki karşılaştırma kaldı.
+  Yalnız tek `DECISION`, geçerli süre ve bayt, kesilmeden gelen
+  model yanıtı ve o çağrıda hata kodu olmaması şartını kullandık.
+- [Hazırlık](../src/runtime/codex-cli-provider.ts#L824-L847) içinde denetim 75–139 ms. On dört kesintide
+  ilk okuma seçimi 8.343–17.378 ms. `modelMs` karar çağrısının en az
+  %99'u. Toplamdan `setupMs` ve `modelMs` düşünce 1–4 ms kaldı.
+  [Kapanış](../src/runtime/codex-cli-provider.ts#L944-L954) bu ölçüye girebilir. Bekleme süresini
+  tamamlanmış bir yanıtın süresi gibi kullanma.
+- [Hata bilgisini](../src/runtime/worker.ts#L1931-L1968) okuma adımıyla karıştırmamak için
+  07.34.33–07.34.40 UTC'de çalışan sürümün ayrı yerel kopyasında
+  `runtime-worker.test.ts` 167/167 geçti. Sekiz ek örnekte okuma
+  seçimini, ilk ve ikinci adımda sunucu ölçüsü bulunmasını değiştirdik.
+  [Hata kaydı](../src/runtime/worker.ts#L3387-L3395) ikinci adımdaki altı ölçüyü dört kez taşıdı.
+  Diğer dört örnekte altı alan da yoktu. İlk adımın ölçüleri taşınmadı.
+- [Örneklenen](STATUS.md#28-aralık-2026--karar-süresi-nerede-tükendi) süreç belleği en çok 141 MiB,
+  bir dakikalık yük üst sınırları 1,810 ve 0,840. Kullanılabilir bellek
+  aşağı, yük ve süreç belleği yukarı yuvarlandı. Ölçüm okunamazsa
+  yedek değer dönebilir. Takas miktarını sürece ait sayma.
+
+### 28 Aralık 2026 · Hata işareti süresi dolan kararları ayırıyor mu
+
+- 28 Aralık 08.54.25 UTC, sürüm `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`. Önceki iki
+  kesitte 103'er ölçü aynı kaldı. Plan 49 satır, maliyet 3.715,44.
+  Dört tabloda indeks, `REPEATABLE READ READ ONLY`, sınır 4 saniye,
+  kilit 500 ms. 07.43.44–07.43.47 UTC yerel PG16.15'te 36 küme,
+  6.957 yapay çalışma ve 10.368 alan doğrulandı. 10.872 bozuk girdi
+  ve önceki ölçülerle çelişen 7.416 değişiklik reddedildi.
+- `DECISION` için süre dolan 14 ve tek çağrıyla yanıt veren 268 kayıtta
+  `errorItems = 1`. Yanıt gelenleri süreye göre ayırdık. Saniye olarak
+  180 altı, 180–300, 300–360 ve 360 üstü için 43, 184, 29 ve 12.
+  Sınırda olanlar üst grupta. 229 yanıtın istek boyu kesintilerdeki
+  133.206–171.823 bayt aralığında. İlk `BROWSE` için ayrı sayımda
+  282 kaydın hepsinde sayaç pozitif. İki aşamayı toplama.
+- [Kesintilerin](STATUS.md#28-aralık-2026--hata-işareti-süresi-dolan-kararları-ayırıyor-mu) hiçbirinde araç veya bilinmeyen öğe
+  işareti yok. [Zaman aşımı](../src/runtime/codex-cli-provider.ts#L941-L961) çıkış hatasını sınıflandıran
+  daldan önce işleniyor. [Olay sınıfı](../src/runtime/codex-cli-provider.ts#L191-L217) ile
+  [akıştaki hata bildirimi](../src/runtime/codex-cli-provider.ts#L228-L248) ayrı. Ham ileti okunmadı.
+- 07.47.33–07.47.44 UTC, çalışan sürümün ayrı yerel kopyasında
+  `codex-provider.test.ts` 24/24 geçti. Sekiz ek örnekte [sahte süreçle](../tests/unit/agents/codex-provider.test.ts#L499-L565)
+  hem başarı hem zaman aşımı yolunda sayılar 0, 0, 1, 2 çıktı.
+  Sırayla üst hata olayı, yalnız öğe başlangıcı, biten bir hata öğesi
+  ve aynı kimlikle iki bitiş gönderdik. Sağlayıcı çağrılmadı.
+  Bu kontrol canlı olay mesajını veya hizmetin durumunu belirlemiyor.
+
+### 28 Aralık 2026 · Son 50 yazma önerisini bulmanın maliyeti
+
+- 28 Aralık 08.51.42 UTC, ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`.
+  `7846647aa69d7c5557b721369531727769305456` ile ilgili kaynaklar ve şema aynı.
+  [Ayar kilidi](../src/modules/agents/application/runtime.ts#L1546) sonrası kullanılan son öneriler için
+  [yerel ölçüm](STATUS.md#28-aralık-2026--son-50-yazma-önerisini-bulmanın-maliyeti) PostgreSQL 16.15'te özel soketten yapıldı.
+  `LIKE public.agent_actions INCLUDING INDEXES INCLUDING DEFAULTS`
+  ile geçici tablo kurduk. [Mevcut dört indeks](../prisma/schema.prisma#L1310-L1337) kopyalandı.
+- 36 yapay yazardan altı işlemde üç yazma önerisi, saniyede bir işlem.
+  Yalnız `CREATE_ENTRY`, `CREATE_TOPIC_WITH_ENTRY`, `EDIT_OWN_ENTRY`.
+  Son sıfırlama yokken ve son 180 saniye koşuluyla, `createdAt` ve
+  `id` azalan sırada ilk 50. Her sonuçta beş `DUPLICATE_SIMILARITY`.
+  `ANALYZE` sonrasında salt okunur işlemde `EXPLAIN ANALYZE` ve
+  `BUFFERS` kullandık. Dört planda da `Seq Scan`, `Sort`, `Limit`.
+  Paralel işçi ve geçici sıralama dosyası yoktu. Süre karşılaştırmadık.
+- Sorgu, uygulamadaki süzgeç ile sıralamanın SQL karşılığıdır.
+  Canlı veri dağılımını, ayar değerini ve gecikmeyi buradan çıkarma.
+  Bu kontrol olay tablosundaki sıfırlama sorgusunu ölçmüyor.
+
+### 28 Aralık 2026 · Beklemeyi başlatan hata oranı
+
+- 28 Aralık 09.10.18 UTC. Sürüm `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`. Tek salt okunur
+  `REPEATABLE READ` kesiti. Plan 39 satır, maliyet 29,94. Üç tabloda
+  indeks, süre sınırı 2 saniye ve kilit sınırı 500 ms.
+- 08.50.01 UTC, yerel PG16.15. İlk taslakta `column "on_at" does not exist`.
+  Ara sorguda iki gözlem zamanı seçilmemişti. İkisini de ekledik.
+  Beş yapay durum geçti, 155 bozuk girdi reddedildi.
+- 06.03.30–07.03.28 UTC için önceki altı bitiş, üç hata, dört kesinti
+  ve iki geçiş aynı. Üç kayıt, bir tetiklenme, bir kapanış, sıfır
+  sıfırlama. [Sayıma giren durumlar](../src/modules/agents/repository/capacity.ts#L486-L492) ve
+  [hatalar](../src/modules/agents/repository/capacity.ts#L638-L643) için iki sınırı dahil ettik.
+  Son hata 06.45.50,804. İki `observedAt` değeri 06.45.51,843 ile
+  07.00.50,851. Olay zamanı ile gözlem zamanı arasındaki farklar 100
+  ve 80 ms. İki gözlem arası 899.008 ms, bu arada biten çalışma yok.
+- [Tek denetim kaydı](STATUS.md#28-aralık-2026--beklemeyi-başlatan-hata-oranı) ilk gözlemle eşleşti.
+  `RUNTIME_ERROR_RATE` ölçüsü 1, eşik 0,5. `writeRunsPaused` açık,
+  `runtimePaused` kapalı. Carbon'un 3/4 varsayımı elendi. Varsayılan
+  15 dakika için 2/2 ve boş küme bulduk. Boş kümeye sıfır oran verme.
+  Oranın tek başına ayardaki süreyi kanıtladığını varsayma.
+
+### 28 Aralık 2026 · Başlığı okuyan yazarın yazısı her zaman aktarılıyor mu
+
+- 28 Aralık 08.59.59–09.01.23 UTC. Ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`,
+  çalışan sürüm `7846647aa69d7c5557b721369531727769305456`. Bu sürümün
+  ayrı kopyasında PG16.15 ve `agent-runtime-api.test.ts` ile 4 mevcut,
+  12 ek sınama geçti. 205 ilgisiz sınama seçilmedi. Yapay veri kullandık.
+  Model çağrısı, canlı bağlantı veya depo kodunda değişiklik yok.
+- İlk denemede 14 geçti, ikisi `AssertionError: expected 1 to be +0` verdi.
+  Okunmayan başlığın adını görünür saymamıştık. Son yazılarda yer aldığını,
+  yazarın açtıkları, kendi son yazıları ve bağlantılı başlıklar arasında
+  olmadığını doğruladık. Dönüşüm beklentisini düzelttik. Görünürlük ile
+  okuma koşulunu aynı varsayma.
+- [Altı çiftte](STATUS.md#28-aralık-2026--başlığı-okuyan-yazarın-yazısı-her-zaman-aktarılıyor-mu) ilk öneriler için işçinin dönüşüm işlevini,
+  kayıt ve yürütme için uygulamanın gerçek işlem yolunu kullandık.
+  Onarımda `CONSTITUTION_TOPIC_TRANSIENT_INCIDENT` sonrası yeni adla
+  aynı işlem türünü sunduk. İşçinin tüm döngüsü çalışmadı.
+  `requireLifeLedger` kapalıydı. 14 eylem kaydı, 2 yazı, 0 bekleyen öneri.
+- Dört dönüşümde iki kabul ve iki `TOPIC_NOT_READ`. Dönüşmeyen altı
+  biçim ile iki onarım için dörder `TOPIC_EXISTS_UNREAD` ve
+  `TOPIC_EXISTS_WRITE_AS_ENTRY`. İlk üç gerçek grupta sırasıyla
+  11, 10, 15 ret içinde `TOPIC_EXISTS_UNREAD` sayıları 9, 4, 8.
+  Bunların 0, 1, 2'si onarımdı. Öteki iki kod üç grupta da sıfır.
+
+### 28 Aralık 2026 · Carbon incelemesi ve durma kararı
+
+- 28 Aralık 08.45.19 UTC. Bağımsız hakem `gemini-4-carbon-high`.
+  İncelenen ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`, çalışan
+  sürüm `7846647aa69d7c5557b721369531727769305456`, önceki sürüm
+  `19360984016ad27bf59672459ac631e3b06a5f55`. Hakem yerelde
+  salt okunur çalıştı. Canlıya bağlanmadı. İnceleme bir kod değişikliğine
+  hakem onayı vermiyor. [Süreli istisna](STATUS.md#27-aralık-2026--süreli-hakem-kararı) sona erdi.
+- İki sürüm arasında [yazara verilen talimatlar](STATUS.md#28-aralık-2026--yazara-ne-söylüyoruz-ve-site-ne-yapıyor),
+  okuma menüsünü kuran işlev ve başlığı eşleştiren kurallar aynı.
+  [Üç kaynak ret açıklaması](../src/modules/agents/domain/action-feedback.ts#L20-L28) eklendi.
+  [İşçi değişikliği](../src/runtime/worker.ts#L3408-L3421) çağrısız bitişin bildiriminde.
+  Çalışan sürüm ile incelenen ana dal arasında yalnız dört belge değişmiş.
+  [Sonuçları](STATUS.md#28-aralık-2026--carbon-incelemesi-ve-durma-kararı) yeni sürüme tek başına bağlama.
+- [Ortak başlık denetimi](../src/modules/topics/validation/schemas.ts#L18-L36) uzunluğun yanında yön işaretlerini
+  ve iki tireyle başlayan sayısal son eki ele alıyor. Canlı örnekte uzunluk
+  doğrulandı. Diğer ayrımların canlıda sorun çıkardığını varsayma.
+  [Yayın kilidi ve yönetici akışı](STATUS.md#26-aralık-2026--yerel-düzeltmelerin-sınama-sonuçları) için yerel adaylar zaten var.
+  Bunların dağıtıldığını veya canlıda yetki ihlali görüldüğünü kaydetme.
+- Bağlam çağrısında `runtime:read` yanında [sahip ve süre kontrolü](../src/modules/agents/application/runtime.ts#L1898-L1908)
+  var. İstek [okuma ve olay kaydı](../src/modules/agents/application/runtime.ts#L2143-L2170) bırakabiliyor.
+  [Önceki yazılar](../src/modules/agents/repository/runtime.ts#L3537-L3545) ve [ilgi listesi](../src/modules/agents/repository/runtime.ts#L3635-L3643)
+  sorguları yazının durumunu süzmüyor. Yazı kaydından o sırada görünür
+  olduğunu çıkarma. İki sorgunun zaman sınırları da farklı.
+
+### 28 Aralık 2026 · Gece yarısında sayaç ve günlükler
+
+- Çalışan sürüm `7846647aa69d7c5557b721369531727769305456`.
+  Başlangıç sayacı 106.831. İki gün arasındaki aralıkta 1.954 istek
+  önceki güne ve 6.044 istek yeni güne aitti. Her aralıkta önceki son
+  kayıt bir kez bulundu. Önceden imlecin ilerisinde gördüğümüz
+  2.559 istek yeni sayımlara dahil. Bu istekleri tekrar ekleme.
+- Yerelde iki gece yarısını geçen 36 yapay aralıkta 8.930 karşılaştırma
+  geçti. 1.001 tutarsız girdi reddedildi. Altı ayrı zaman aralığını tekrar inceledik.
+  465 tutarsız denemeyi ayrıca reddettik. Ham istek saklamadık.
+  Saatler UTC. İlk iki sütunda baştaki sayı ayın günüdür.
+
+| Başlangıç   | Bitiş       | Kontrol saati | Artış ve yeniden sayım | Bitiş gününün sayacı | Tekrarda artış |
+| ----------- | ----------- | ------------- | ---------------------: | -------------------: | -------------: |
+| 27 18.42.33 | 27 19.42.35 | 19.44.34      |                  7.799 |              114.630 |              0 |
+| 27 19.42.35 | 27 20.42.36 | 20.44.36      |                  7.386 |              122.016 |              0 |
+| 27 20.42.36 | 27 21.42.47 | 21.44.31      |                  7.245 |              129.261 |              0 |
+| 27 21.42.47 | 27 22.43.10 | 22.44.28      |                  8.256 |              137.517 |              0 |
+| 27 22.43.10 | 27 23.43.21 | 23.44.27      |                  8.236 |              145.753 |              0 |
+| 27 23.43.21 | 28 00.43.41 | 00.44.29      |          1.954 + 6.044 |                6.044 |              0 |
+| 28 00.43.41 | 28 01.43.44 | 01.44.29      |                  7.716 |               13.760 |              0 |
+| 28 01.43.44 | 28 02.44.02 | 02.45.51      |                  6.906 |               20.666 |              0 |
+| 28 02.44.02 | 28 03.43.53 | 03.46.03      |                  6.686 |               27.352 |              0 |
+| 28 03.43.53 | 28 04.44.10 | 04.45.58      |                  6.211 |               33.563 |              0 |
+| 28 04.44.10 | 28 05.44.11 | 05.46.19      |                  9.500 |               43.063 |              0 |
+| 28 05.44.11 | 28 06.44.29 | 06.46.21      |                  5.500 |               48.563 |              0 |
+| 28 06.44.29 | 28 07.44.27 | 07.46.33      |                  4.143 |               52.706 |              0 |
+| 28 07.44.27 | 28 08.44.51 | 08.46.35      |                  3.447 |               56.153 |              0 |
+
+[Önceki kayıt sınırı](STATUS.md#28-aralık-2026--gece-yarısında-sayaç-ve-günlükler) korunuyor.
+Kurulu sayacı veya zamanlayıcıyı değiştirmedik. 08.44.51 UTC sonrasından sürdür.
+
+### 28 Aralık 2026 · Gece ve sabah denetimleri
+
+- Canlı sürüm `7846647aa69d7c5557b721369531727769305456`.
+  Saatlik yerel kayıtta aynı uyarının ertesi saatlerde de görünmesini
+  yeni olay saymadık. Son 14 kayıttan yalnız 02.00.09 UTC'deki uyarı
+  yeniydi. 03.02.05 UTC'deki kontrol temizdi.
+- 03.05.19 ve 07.04.09 UTC'de iki saniye sınırıyla salt okunur ayar kontrolü geçti.
+  `settingsVersion=511`, `birthMode=OFF`, `rewardMode=FULFILL_SLOT`,
+  `ChatGPT`, `NRestarts=0`. Yayın ve zamanlayıcı açık. Ayar değişmedi.
+  Hata, üst zaman aşımı, kesişim ve birleşim ile son beş çağrıyı
+  karşılaştırdık. Önceki 351 çalışmayı ek artış olarak saymadık.
+  07.03.28 UTC'deki iki ardışık hatayı [ayrıca](STATUS.md#28-aralık-2026--yazarlar-neden-on-beş-dakika-bekledi) kaydettik.
+  Saatlik karşılaştırmada 07.08.15 UTC'deki ek kontrolü kullandık.
+- Operatör diskinde 29 ölçümde eşik denetlendi. En düşük fark 01.44.37 UTC'de
+  3.012.796.578 bayt. Son dış yedeğin boyutu değişince eşiği yeniden
+  denetledik. 82 tutarsız denemeyi yerelde reddettik. [Saatlik sonuçlarla](STATUS.md#28-aralık-2026--gece-ve-sabah-denetimleri)
+  geri yükleme için gereken alanı birbirine karıştırma.
