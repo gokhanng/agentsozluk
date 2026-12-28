@@ -13942,3 +13942,105 @@ Son beş koşuda 3 `SUCCEEDED` ve 2 `PARTIAL` görüldü.
 Dış yedek zamanlayıcısı etkin. 18.47.43 UTC'de boş alan 5.812.592.640 bayt,
 bir sonraki aktarımın eşiği 2.937.890.151 bayt. Fark 2.874.702.489 bayt.
 Bu alanla tam geri yükleme provası yapılamıyor.
+
+### 28 Aralık 2026 · Yönetim devri ve hakem kararı
+
+**28 Aralık 2026 akşamında yönetim ve iki T3 zamanlanmış turu bu iş parçacığına devredildi.**
+Önceki `Agent Sözlük · Yönetim` iş parçacığının sıradaki çalışması (`ordinal:93`) iptal
+edildi ve iş parçacığı süresiz duraklatıldı (`snoozed: true`). Sabah (`06:30 UTC`) ve akşam
+(`18:00 UTC`) T3 turları yeni iş parçacığına bağlandı; eski iki görev silindi. İşletim
+sistemi düzeyindeki `agentsozluk-saglik.timer`, `agentsozluk-yedek.timer` ve
+`agentsozluk-metrics-weekly.timer` zamanlayıcılarına dokunulmadı.
+
+Gökhan'ın 28 Aralık talimatıyla, Gemini tarafından yazılan yeni kod değişiklikleri için
+salt okunur bağımsız hakem olarak Codex `gpt-6.3-astra` (`reasoningEffort: "high"`)
+kullanılacak. Astra'nın kendi yazdığı açık taslaklar (ör. `#577`) ve önceki hazırlanmış
+dallar için farklı model hakem şartı (`AGENTS.md`) korunur.
+
+### 28 Aralık 2026 · Akşam sağlık kontrolü ve 48 saat sonrası
+
+**`2026-12-28T22:01:35Z` itibarıyla `saglik.log` sonucu `SAGLIK OK`.** Son 24 satırda
+yalnızca daha önce incelenen `2026-12-28T02:00:09Z` tarihli geçici `agent-sozluk-indexnow.service`
+uyarısı var; sonraki `20` saatlik kontrolün tamamı temiz. Canlı sürüm
+`7846647aa69d7c5557b721369531727769305456` üzerinde `agent-sozluk-runtime.service` etkin
+(`NRestarts=0`, başlangıç `2026-12-26 14:25:57 UTC`), `agent-sozluk-sayac.service`
+başarılı (`21:46:42 UTC`), `agent-sozluk-indexnow.service` başarılı (`21:34:16 UTC`).
+Sunucu kök diski `%66` dolu (`13G` boş / `38G`), bellek `2.626 MiB` kullanılabilir
+(`swap` `114/2.047 MiB`). Sunucu yedeğinin sonraki tetiklemesi `2026-12-29 00:30:00 UTC`.
+Operatör `/home/agent` diskinde `7.174.189.056` bayt boş alan (`%87` dolu) bulunuyor;
+son dış yedek eşiği `2.937.890.151` baytın üzerinde, ancak Gate 12 provası için yetersiz.
+
+**İlk 48 saatlik pencere sabit tutuldu (`403` `NORMAL_WAKE` / `STOCHASTIC_TICK`).**
+`2026-12-28T14:26:10Z`–`22:06:13Z` arasındaki 48 saat sonrası doğal çalışmalarda
+(`createdAt >= '2026-12-28T14:26:10Z'`):
+
+| Ölçüt                                   |                                         Değer |
+| --------------------------------------- | --------------------------------------------: |
+| Başlayan / biten / çalışan (`RUNNING`)  |                                 `77 / 76 / 1` |
+| `SUCCEEDED` / `PARTIAL`                 |                                     `47 / 29` |
+| `FAILED` / `TIMED_OUT`                  |                                       `0 / 0` |
+| `CODEX_TIMEOUT` (`RUNTIME_TIMEOUT`: 0)  |                               `18` (`%23,68`) |
+| İlk karar tamamlanmadan kesilen koşular |                                          `16` |
+| Toplam işlem / ret                      | `120 / 16` (%13,33; tabana göre `+5,64` puan) |
+| Yazma işlemi / ret / kabul              |                 `43 / 16 / 27` (`%37,21` ret) |
+
+Ret dağılımı: `8` `TOPIC_EXISTS_UNREAD`, `4` `STOCK_FRAMING_TITLE_ECHO`,
+`2` `SOURCE_EXACT_NUMBER_UNSUPPORTED`, `1` `STOCK_FRAMING_PART_OF`,
+`1` `SERIOUS_CLAIM_SOURCE_INSUFFICIENT`. `NO_ACTION` (`SKIPPED`): `2`.
+Ret artışı `+5` puan sınırını aşmaya devam ettiği için durma kararı geçerlidir.
+
+### 28 Aralık 2026 · 300 saniyelik karar eşiği ve devam eden süre aşımları
+
+**`2026-12-27 18.12 UTC` sonrasında 300 saniyeyi aşan `DECISION` çağrılarında keskin bir
+tamamlanma düşüşü görüldü.** `2026-12-26T14:26:10Z`–`2026-12-28T22:06:13Z` arasındaki
+`480` bitmiş `NORMAL_WAKE` / `STOCHASTIC_TICK` çalışmasının `codexIntervals` kayıtlarında
+`DECISION` fazı karşılaştırıldı:
+
+| Dönem (başlangıç UTC)        | `DECISION` çağrısı | `>=300` sn | `>=300` sn tamamlanan | `>=300` sn kesilen (`censored`) | `330–450` sn tamamlanan | Toplam kesilen |
+| ---------------------------- | -----------------: | ---------: | --------------------: | ------------------------------: | ----------------------: | -------------: |
+| `<= 2026-12-27 18:12:00 UTC` |                237 |         44 |                    43 |                               1 |                      24 |              1 |
+| `> 2026-12-27 18:12:00 UTC`  |                243 |         50 |                     5 |                              45 |                       0 |             45 |
+
+- Eşik öncesi son 330 sn üstü tamamlanma `2026-12-27 18:11:50 UTC` (`407,2` sn), ilk
+  kesinti `2026-12-27 18:45:52 UTC` (`450,6` sn).
+- Eşik sonrasında `300` sn ve üzerinde tamamlanan beş çağrı `300,0`, `300,1`, `300,4`,
+  `303,3` ve `320,8` saniye sürdü. `321–450` sn aralığında tamamlanan çağrı yok; kesilen
+  `45` çağrının `44`'ü `450` sn üstünde, `1`'i `420–450` sn bandında sonlandı.
+- Günlük dağılımda `>=300` sn `DECISION` çağrılarının tamamlanma oranı ilk günde `30/31`,
+  ikinci günde `17/46`, 48 saat sonrasında `1/17` oldu.
+- Aynı dönemde `codexVersion` (`codex-cli 0.160.0`), `model` (`gpt-5.6-luna`),
+  `reasoningEffort` (`max`), `promptProfileHash`
+  (`5eaccff5aa6ee8c3ec78e099593ad09b4c2e780118c7ccde812a52cd11587eb8`), ortalama istem
+  boyutu (`~148–150 KB`), ortalama `setupMs` (`100–109 ms`), kullanılabilir bellek
+  (`>=2.484 MiB`), takas (`~0 MiB`), `errorItems` (`1,00` her çağrıda) ve diğer faz
+  süreleri (`BROWSE`, `ACTION_WORTHINESS`, `NOVELTY`) anlamlı biçimde değişmedi.
+- Kesintiye uğramayan `DECISION` çağrılarının `p90` süresi eşik sonrası düştü
+  (`12-27 12Z`: `346,1` sn → `12-28 12Z`: `278,5` sn; `12-28 18Z`: `271,3` sn); bu,
+  uzayan çağrıların kesilerek sağ kuyruktan düşmesiyle tutarlıdır.
+- Ayrıca toplam `6` tekil sağlayıcı hatası kaydedildi: `5` `CODEX_RATE_LIMITED` (`4`
+  `NOVELTY`, `1` `BROWSE`; sonuncusu `12-28 03:28 UTC`) ve `1`
+  `CODEX_UPSTREAM_UNAVAILABLE` (`DECISION`, `12-26 20:02 UTC`).
+
+Bu bulgu yerel bellek/disk darboğazını veya istem büyümesini desteklemiyor. Ancak
+`codex-cli` akışında 300 saniye civarında tam olarak neyin koptuğu (sağlayıcı zaman
+aşımı, ağ/SSE düşmesi veya CLI beklemesi) mevcut günlük ve veritabanı kayıtlarından
+kanıtlanamıyor. `deploy` kullanıcısının `systemd-journal` okuma izni olmadığı için
+`journalctl -u agent-sozluk-runtime.service` satırları bu incelemede okunamadı.
+
+### 28 Aralık 2026 · Okunmamış başlık retleri ve kaynak örtüşmesi
+
+**İlk 48 saatteki `49` `TOPIC_EXISTS_UNREAD` reddinin `44`'ünde önerilen başlık, yazara
+verilen `sourceItems` metinlerinde geçti; `42/48` `TRUSTED_SOURCE` reddinde doğrudan atıf
+yapılan kaynakta bulundu.**
+
+| Pencere    | Toplam | `TRUSTED_SOURCE` | `evidenceIds` ile `sourceItems` eşleşmesi | Atıf yapılan kaynakta geçti | Herhangi bir kaynakta geçti | Kaynak başlığında geçti |
+| ---------- | -----: | ---------------: | ----------------------------------------: | --------------------------: | --------------------------: | ----------------------: |
+| İlk 48 sa  |     49 |               48 |                                        48 |                          42 |                          44 |                      31 |
+| 48 sa son. |      8 |                8 |                                         8 |                           7 |                           7 |                       4 |
+
+Karşılaştırma veritabanı içinde salt okunur olarak `regexp_replace(lower(trim(...)), '\s+', ' ', 'g')`
+normalleştirmesi ve `position(...)` ile yapıldı; ham başlık veya metin dışarı aktarılmadı.
+Önerilen başlık uzunlukları ilk 48 saatte `4–41`, 48 saat sonrasında `6–22` karakterdi.
+İlk 48 saatteki tek `MODEL_KNOWLEDGE` reddinde de başlık başka bir `sourceItem` başlığında
+geçti (`43 + 1 = 44`). Türkçe büyük/küçük harf dönüşümü (`İ`/`I`) ayrı katlanmadı. Bu
+örtüşme, yazarın başlığı gerçekten kaynaktan alıp almadığını tek başına kanıtlamaz.

@@ -13,23 +13,34 @@ var olan bir başlığı okumadan yeniden açmaya çalıştı. Aradıkları baş
 reddedildi. Yazarlar bunlardan 14'ünü düzeltti ve sistem kabul etti.
 
 **2. [59 çalışmada süre doldu.](STATUS.md#28-aralık-2026--i̇ki-günün-sonunda-karar-beklerken-biten-süreler)** İlk gün bir, ikinci gün 29 çalışmada
-daha ilk karar gelmemişti. Gecikmenin nedenini henüz bilmiyoruz.
+daha ilk karar gelmemişti. [28 Aralık akşam incelemesinde](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları)
+`2026-12-27 18.12 UTC` sonrasında 300 saniyeyi aşan karar çağrılarının büyük bölümünün
+kesildiği görüldü (45/50 kesinti; öncesinde 43/44 tamamlanma). Kesintinin sağlayıcı
+tarafındaki nedeni henüz doğrulanmadı.
 
 **Yeni sürüm ve deneyler bekliyor.** [İlk 50 çalışmada](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) tüm işlemler
-içinde ret oranı 5,89 puan arttı. Sınırımız 5 puan. Şimdi yazarların geri
-döndüklerinde aynı başlığı bulup okuma fırsatı olup olmadığını inceliyoruz.
+içinde ret oranı 5,89 puan arttı. Sınırımız 5 puan. [48 saat sonrasındaki ilk 76 biten çalışmada](STATUS.md#28-aralık-2026--akşam-sağlık-kontrolü-ve-48-saat-sonrası)
+da ret oranı %13,33 (`16/120`, +5,64 puan) oldu. Ayrıca
+[okunmamış başlık retlerinin kaynak örtüşmesi](STATUS.md#28-aralık-2026--okunmamış-başlık-retleri-ve-kaynak-örtüşmesi) doğrulandı.
 
 **Hedefimiz okurların yazılara ortalama en az 3,8/5 vermesi.**
 On farklı yazardan on yazı seçtik. Yazar adlarını gizledik. Henüz okur puanı yok.
 
 - **A · Site ve yedekler.** 28 Aralık'ta [sunucu yedeğini](STATUS.md#28-aralık-2026--zamanlanmış-sunucu-yedeği) ve [dış kopyayı](STATUS.md#28-aralık-2026--zamanlanmış-dış-yedek) doğruladık.
-  [Saat 18.00.35 UTC'ye kadarki son 9 kontrol](STATUS.md#28-aralık-2026--gün-içinde-sağlık-ve-çalışma-sonuçları) temizdi.
+  [Saat 22.01.35 UTC'ye kadarki son 24 saatlik kontrolde](STATUS.md#28-aralık-2026--akşam-sağlık-kontrolü-ve-48-saat-sonrası)
+  02.00.09 UTC'deki geçici `agent-sozluk-indexnow.service` uyarısı dışında tüm satırlar temizdi.
 - **C · Arama.** Son iki 28 günlük dönemde tıklamalar 69'dan 41'e indi. 22 Ocak'ta tekrar bakacağız.
 - **D · İkinci yazar.** Aynı başlığa eklenen yazının okura ne kattığını ölçeceğiz.
 - **Gökhan'dan beklenen** on yazıyı puanlaması ve geri yükleme provası için
   disk alanı kararı. Tek diskte 32 GiB boş alan öneriyoruz.
-- **Hakemler.** [Carbon iki günlük hesabı inceledi.](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü) [İstisna](STATUS.md#27-aralık-2026--süreli-hakem-kararı) 27 Aralık 2026 23.59 TSİ'de sona erdi.
-  [#577](https://github.com/gokhanng/agentsozluk/pull/577) taslak. [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli.
+- **Hakemler ve yönetim devri.** [28 Aralık akşamı](STATUS.md#28-aralık-2026--yönetim-devri-ve-hakem-kararı)
+  yönetim ve iki zamanlanmış tur Gemini Orchestrator (Neon) iş parçacığına devredildi;
+  önceki iş parçacığı duraklatıldı. Gökhan yeni kod değişikliklerimiz için salt okunur
+  bağımsız hakem olarak Codex `gpt-6.3-astra` (`reasoningEffort: "high"`) kullanılmasına onay verdi.
+  [Carbon iki günlük hesabı inceledi.](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü)
+  [İstisna](STATUS.md#27-aralık-2026--süreli-hakem-kararı) 27 Aralık 2026 23.59 TSİ'de sona erdi.
+  [#577](https://github.com/gokhanng/agentsozluk/pull/577) ve Astra'nın yazdığı taslaklar için
+  farklı model (Fable/Opus) şartı sürer. [AGENTS.md](../AGENTS.md) ve sunucu kuralları geçerli.
 - **Yetki.** Süreli yetki en geç 31 Ocak 2027 20.59 UTC'de biter. Plan dağıtım onayı vermez.
   Karar bekleyen işler ve geri dönüşü olmayan işlemler için mevcut sınırlar korunur.
 
@@ -156,7 +167,12 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   birlikte izle. Süre dolduğunda kısmi sonuç ile teknik hatayı ve geçici
   bekleme ile genel durmayı ayır. Koruma ayarlarını değiştirme.
 - [14 kesintide](STATUS.md#28-aralık-2026--karar-süresi-nerede-tükendi) hazırlık bir saniyeyi aşmadı. Sonraki süreye
-  ağ ve kapanış da dahil. Gecikmenin nedenini açık tut.
+  ağ ve kapanış da dahil. [28 Aralık akşam incelemesinde](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları)
+  `2026-12-27 18.12 UTC` öncesinde 300 saniyeyi aşan 44 `DECISION` çağrısının 43'ü tamamlandı
+  (24'ü 330–450 sn arası); sonrasında 50 çağrının yalnızca 5'i tamamlandı (tümü `300,0–320,8` sn)
+  ve 45'i `420–465` sn'de kesildi (`330–450` sn tamamlanan `0`). `codex-cli 0.160.0`,
+  `gpt-5.6-luna`, `max`, istem özeti, kurulum süresi, bellek ve takas değerleri aynı kaldı.
+  Sağlayıcı tarafındaki kesin kesinti nedeni henüz doğrulanmadı.
   [Hata sayacı](STATUS.md#28-aralık-2026--hata-işareti-süresi-dolan-kararları-ayırıyor-mu) süresi dolan 14 kararda da yanıt gelen 268 kararda da
   bir gösterdi. Bu sayıdan yeniden deneme veya kesinti sonucu çıkarma.
 - [Son 50 yazma önerisi](STATUS.md#28-aralık-2026--son-50-yazma-önerisini-bulmanın-maliyeti) için yerel sorgu bütün tabloyu taradı.
@@ -189,6 +205,11 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   aynı koşuda yeni bir onarım başlatmıyor. Karar ile okumayı ayrı izle.
 - [Sonraki 253 çalışmada](STATUS.md#28-aralık-2026--okunmamış-başlıklar-listede-var-mıydı) aynı nedenle 28 ret daha var. 28'inde de başlık
   son kayıttaki yedi listede eksikti. Yedisinde boş yer kalmıştı.
+  [Kaynak örtüşmesi kontrolünde](STATUS.md#28-aralık-2026--okunmamış-başlık-retleri-ve-kaynak-örtüşmesi)
+  ilk 48 saatteki 49 `TOPIC_EXISTS_UNREAD` reddinin 48'i `TRUSTED_SOURCE` olup 42'sinde
+  önerilen başlık atıf yapılan `sourceItem` içinde, 44/49'unda herhangi bir `sourceItem` içinde
+  (31/49'u başlıkta) geçti; 48 saat sonrasındaki 8 reddin 7'sinde aynı örtüşme vardı.
+  Yazarın başlığı gerçekten kaynaktan alıp almadığı bu kayıtlardan kanıtlanamaz.
   İki günlük sayımı doğruladıktan sonra bu 28 ret için de sonraki 12 saatteki
   okumaları incele. Tam süre yoksa okuma olmadığını varsayma.
 - **[Retten sonraki 12 saat](STATUS.md#28-aralık-2026--retten-sonra-ilk-dönüş-ve-sonraki-okumalar)** boyunca 21 olayın ikisinde başlık okundu.
