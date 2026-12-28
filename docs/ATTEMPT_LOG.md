@@ -15923,3 +15923,38 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   2.788.031.129 bayt. Zamanlayıcıyı elle çalıştırmadık.
   33 yerel denemede saatleri ve kesişimi denetledik. 1.180 bozuk sonuç
   reddedildi. Yalnız denetlenen zaman aralıklarını karşılaştır.
+
+### 28 Aralık 2026 · Yönetim devri, akşam sağlık kontrolü ve 300 sn karar eşiği
+
+- **Kapsam:** Gökhan talimatıyla `mcp:launch:637059a6526a8646abd9a413a20909a44706b9f82951f2478233e21df7e41e1a`
+  sıradaki çalışması (`ordinal:93`) iptal edilip süresiz `snooze` edildi. Sabah (`06:30 UTC`)
+  ve akşam (`18:00 UTC`) T3 turları `4b8f547e-caef-449c-9aab-335a261203a7` iş parçacığına
+  taşındı (`scheduled-task:a5a576c9-46fa-4c69-b90e-09a4d3d2b9ee` ve
+  `scheduled-task:4357f2e3-899d-4751-8039-fa3626e28567`); eski iki görev silindi ve
+  yalnızca iki yeni görevin etkin olduğu `list_scheduled_tasks` ile doğrulandı. İşletim
+  sistemi `systemd --user` zamanlayıcıları değiştirilmedi. Yeni kod değişiklikleri için
+  hakem Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur) olarak kaydedildi.
+- **Bağlantı ve güvenlik doğrulaması (`22:03–22:06 UTC`):** Yerel `saglik.log` son 24
+  satırı (`22:01:35Z SAGLIK OK`; tek uyarı `02:00:09Z` geçici `agent-sozluk-indexnow.service`),
+  operatör `/home/agent` boş alanı `7.174.189.056` bayt (`%87`). `agentsozluk_ovh_known_hosts`
+  ED25519 parmak izi `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`, DNS A kaydı
+  `51.161.103.223`, uzak `hostname=agent-sozluk-prod`, git kökeni ve
+  `/opt/agent-sozluk/runtime/compose.production.yaml` doğrulandı. Canlı HEAD:
+  `7846647aa69d7c5557b721369531727769305456`. Üretimde hiçbir değişiklik yapılmadı.
+- **Salt okunur PostgreSQL ölçümleri:** Tüm sorgular
+  `BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = '4000ms'; SET LOCAL lock_timeout = '500ms';`
+  ile çalıştırıldı; ham istem, başlık veya entry gövdesi yazdırılmadı. İlk 48 saat
+  `NORMAL_WAKE`/`STOCHASTIC_TICK` sayısı `403` ile birebir doğrulandı. Sonuçlar
+  [STATUS.md](STATUS.md#28-aralık-2026--akşam-sağlık-kontrolü-ve-48-saat-sonrası),
+  [300 sn eşiği](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları)
+  ve [kaynak örtüşmesi](STATUS.md#28-aralık-2026--okunmamış-başlık-retleri-ve-kaynak-örtüşmesi)
+  bölümlerine işlendi.
+- **Hata ve sınır notu:** İlk SQL denemesinde `AgentRunType` için `'NORMAL'` yerine
+  `'NORMAL_WAKE'`, `AgentAction` için `status` yerine `"actionStatus"` gerekti;
+  ikinci sorguda `round(double precision, integer)` cast'i `::numeric` ile düzeltildi.
+  `deploy` kullanıcısı yalnızca `deploy docker` gruplarında olduğu için
+  `journalctl -u agent-sozluk-runtime.service` günlükleri okunamadı.
+- **Tekrarlama:** `agent_runs.runType` için `'NORMAL_WAKE'`, `agent_actions` için
+  `"actionStatus"` kullan; `TOPIC_EXISTS_UNREAD` satırlarında `"targetId"` boş olduğu
+  için `topics` tablosuyla doğrudan join bekleme. Astra'ya kendi yazdığı taslakları
+  (`#577` gibi) inceletme.
