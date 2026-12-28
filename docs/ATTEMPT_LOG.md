@@ -15551,3 +15551,375 @@ Kurulu sayacı veya zamanlayıcıyı değiştirmedik. 08.44.51 UTC sonrasından 
   3.012.796.578 bayt. Son dış yedeğin boyutu değişince eşiği yeniden
   denetledik. 82 tutarsız denemeyi yerelde reddettik. [Saatlik sonuçlarla](STATUS.md#28-aralık-2026--gece-ve-sabah-denetimleri)
   geri yükleme için gereken alanı birbirine karıştırma.
+
+### 28 Aralık 2026 · Sabah ölçümlerinin ana dalda doğrulanması
+
+- 28 Aralık 09.34.36 UTC. PR #586 başı `72e773bfed92b8e9acf816c14c09180fd7c7b994`.
+  [Zorunlu validate](https://github.com/gokhanng/agentsozluk/actions/runs/52264627955/job/161633938586) ve diğer altı kontrol geçti.
+  Baş, inceleme durumu ve birleştirilebilirlik doğrulandı.
+  Ana dal `4bc0c97413d8a2973745e5cd6ef920fcc84f9543` iken
+  `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647` birleşmesi yapıldı.
+  İki ebeveyn ve dosya ağacı doğrulandı. Yerel ve uzak ana dal eşleşti.
+- [Birleşme sonrası CI](https://github.com/gokhanng/agentsozluk/actions/runs/52267281075) 09.46.53 UTC itibarıyla 7/7.
+  Yerelde biçim, lint, tip, gereksinim ve sürüm denetimleri geçti.
+  Sekiz dosyada 159 test, ayrıca üç izlenebilirlik testi geçti.
+  Uygulama, şema ve üretim ayarları değişmedi. Belge birleşmesini
+  yerel adaylara onay veya M2 kabulü sayma.
+
+### 28 Aralık 2026 · Yazma izni dönerken işçi trafiği
+
+- 28 Aralık 09.51.08 UTC. Uygulama `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`. Bir önceki ölçümden
+  bu yana yalnız belgelerdeki değişikliği denetledik. Önceki gözlemin
+  sürüm bağını o günkü ana dalla doğruladık. Tek günlük okuması.
+  Her iki sınırın dışında ikişer dakika içinde 504 ve 27 yanıt.
+  Analiz için [saatin içini](STATUS.md#28-aralık-2026--yazma-izni-dönerken-işçi-trafiği) kullandık.
+- 3.166 satırda saat içi ayrıştırma hatası yok. Dıştaki her satırı
+  HTTP yanıtı varsayan ilk yerel toplam denetimi `sums` ile durdu.
+  Dıştaki 466 ek satır yanıt sayacına girmiyor. Altı yerel örnekte
+  iki taraftaki yanıt dışı satırları ayırdık. 78 değişiklikte ret veya
+  uyarı doğrulandı. Aynı toplamları yeniden değerlendirdik.
+  İstek gövdesi, adres, sorgu ve kimlik taşımadık.
+- İç `POST` sınıfı belirsiz 0, 4xx ve 5xx sıfır. Kira işlemi ile kira
+  isteği 576'şar adet. İki sayıyı toplama. 500 ms altında 562 işlem.
+  Zamanlayıcı HTTP süresi ortanca 74, üst sıradan yüzde 95 değeri 91 ms.
+  Bu ölçüm, bir karara neden yanıt gelmediğini belirlemiyor.
+
+### 28 Aralık 2026 · Yazı işleri beklerken neden bu kadar istek geldi
+
+- 28 Aralık 10.10.21 UTC, sürüm `7846647aa69d7c5557b721369531727769305456`,
+  ana dal `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`. Önceki [saatlik okumanın](STATUS.md#28-aralık-2026--yazma-izni-dönerken-işçi-trafiği)
+  başından hemen önceki iki dakikada 504 yanıt görünce arşivden
+  06.29–07.17 UTC arasını bir kez taradık. Uygulama imajını ve işçinin
+  değişmediğini doğruladık. 7.896 satır. Etkin aralıklar 06.31–06.45,
+  06.46–07.00 ve 07.01–07.15 UTC. Başlangıç dahil, son hariç.
+  [Sonuçlar](STATUS.md#28-aralık-2026--yazı-işleri-beklerken-neden-bu-kadar-istek-geldi) için iki yanındaki iki dakikada yanıt aradık.
+- Tüm HTTP yanıtları 225, 3.371 ve 308. İç `POST` sayıları 125,
+  3.194 ve 203. Yanıtların tamamı 2xx. Ortada 3.096 iş sorusu,
+  86 liste eşitlemesi ve 12 zamanlayıcı adımı var. Eşitleme sınırlarında
+  beraberlik ve hatalı yol biçimi yok. 06.58–07.00 UTC içinde aynı
+  504 yanıtı bulduk. Bu aralıkta 466 kira isteği, ayrıca 466 kira
+  işlemi var. Üç ayrı sayımı birbiriyle toplama.
+- 09.55.07 UTC, yerelde tek taramayı önceki ayrıştırıcıyla
+  karşılaştırdık. 48 aralıkta 5.184 alan aynıydı. 121 bozuk girdi
+  reddedildi. İlk taslakta boş dosya yerine bir boş satır verilmişti.
+  İki durumu ayrı sınadık. Sonuç denetiminde 12 küme ve 1.008 bozuk
+  girdi kullandık. Ayrıştırıcı SHA-256
+  `30b08d1113c22a78e5c4632942c2b2efbb7f6a897ad253d931ee853ef8d82cd2`.
+- Kaydedilen [toplam sürelerin](../src/modules/idempotency/repository/idempotency.ts#L25-L34) toplamı için ms cinsinden alt ve üst
+  sınırlar önce 5.019–10.891, ortada 506.820–843.507, sonra 11.118–19.562.
+  Her sırada en küçük, ortanca, p95, en büyük ve 500 ms altı sayısıyla
+  uyumlu en dar aralığı kullandık. 118.222 yapay sıralı diziden elde edilen
+  1.646 kümenin uçlarıyla eşleşti. 40.853 tutarsız girdi reddedildi.
+  [Süreler](../src/modules/idempotency/repository/idempotency.ts#L63-L90) yuvarlanmış ve birbiriyle örtüşebilir.
+  Bunlardan işlemci tüketimi veya saat süresi çıkarma.
+
+### 28 Aralık 2026 · İşçi boşta kaldığında ve kapatılırken ne yapıyor
+
+- Canlıdaki sürümün `7846647aa69d7c5557b721369531727769305456` arşivi ve
+  `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647` üzerinde işçiyle test kaynakları aynı.
+  Node.js 22.23.1, bir test süreci, sahte zaman ve 36 yapay tanım.
+  [İşçi sınıfı](../src/runtime/worker.ts#L3433-L3488) gerçek. İş dağıtan uç ve sağlayıcı yerel test nesneleri.
+  [Mevcut kapanış testi](../tests/unit/agents/runtime-worker.test.ts#L831-L865) ilk istekten sonra beklemenin başlamasına izin veriyor.
+- 10.10.39–10.10.55 UTC, 159 mevcut ve 8 ek test geçti.
+  Bir ve iki şerit, `QUEUE_EMPTY` ve `CAPACITY_FULL`, varsayılan 5.000 ve
+  özel 1.000 ms. Her turda sıra, 36 yoklama, bağlam, yenileme, sayaç ve
+  `getEventListeners` ile bağlantıları kontrol ettik. Test dosyası SHA-256
+  `9834d5685010ca52f8db0058eb23f6888aec665f8ac7726bdb3a4b97d633f6ed`.
+- 10.22.02–10.22.15 UTC, aynı 159 ve 24 ek test geçti. Bir ve iki
+  şeritte dört işaret anı, 1.000, 5.000 ve 60.000 ms. Tur içinden iptalde
+  beklemenin bitimine bir ms kalana kadar sonuç dönmedi. Tam sürede döndü.
+  Süre dolana kadar tek zamanlayıcı vardı. İptal işaretine sonradan bağlı
+  tek dinleyici sonuç döndüğünde de duruyordu. Test dosyası SHA-256
+  `266f0b40cbb7eb92678cb76b825518c69c9bd01a495da3d4362588f2173d4288`.
+- [Bu sonuçtan](STATUS.md#28-aralık-2026--i̇şçi-boşta-kaldığında-ve-kapatılırken-ne-yapıyor) canlıda durdurma veya bellek ölçümü çıkarma.
+  Yeni iş verilmeyen turlarda bir sonraki beklemeyi ve kapanışı ayrı sına.
+  [Mevcut bekleme yardımcısı](../src/runtime/worker.ts#L256-L269) işareti önceden kontrol ediyor ve süre dolduğunda
+  dinleyiciyi kaldırıyor. Çalışan işin kapanış yazısını ve boşta işçinin
+  süreçte kalmasını koru. Bu incelemede kod ve servis ayarı değişmedi.
+
+### 28 Aralık 2026 · Başlık açarken ilk öneri ile düzeltme arasındaki fark
+
+- 28 Aralık 10.22.11 UTC, yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`.
+  [Taban ve ilk iki grup](STATUS.md#27-aralık-2026--i̇lk-yazma-denemeleri-ve-onarımla-gelen-kayıtlar) ile
+  [üçüncü grubun](STATUS.md#27-aralık-2026--üçüncü-50-koşuda-ret-ve-onarım) önceki toplu kayıtlarını kullandık.
+  Yeni sunucu okuması yok. Önceden belirlenmiş oran hesabı değişmedi.
+- Dört grupta da `TOPIC_EXISTS_UNREAD` yalnız `CREATE_TOPIC_WITH_ENTRY`
+  sınıfındaydı. Bu nedenle kodun onarım sayısını yalnız bu türden düştük.
+  Birden fazla türe yayılan kodlarda aynı çıkarımı yapma. İlk 150 çalışmada
+  56 ilk öneri ve 4 düzeltme, toplam 60 başlık açma girişimi var.
+  18 ilk ve 3 düzeltme reddinde başlık okunmamıştı. Diğer nedenler 5 ve 1.
+  Mevcut başlığa ekleme 37 girişimde 9 ret. Hepsi 279 eylem içinde 36 retle eşleşti.
+- İlk deneme ve onarımı ayrı tutan 144 yapay grupta 12.804 eylem.
+  2.448 alan doğrudan sayımla eşleşti. 6.306 bozuk sonuç reddedildi.
+  [Sonuçları](STATUS.md#28-aralık-2026--başlık-açarken-ilk-öneri-ile-düzeltme-arasındaki-fark) yazıya ait tekil olay sayısı gibi kullanma. Bir girişim
+  hem ilk denemede hem düzeltmede ayrı gerekçelerle geri çevrilebilir.
+
+### 28 Aralık 2026 · Yazma istekleri ve toplam ret oranı
+
+- 10.49.07 UTC, yerel `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`.
+  [Aynı taban ve ilk üç 50](STATUS.md#28-aralık-2026--yazma-istekleri-ve-toplam-ret-oranı) için saklanan sayımları kullandık.
+  Tabanda süre kaydı olan 4 çalışmada, sonrasında sırasıyla 10, 6 ve 1
+  çalışmada işlem yapılmadı. Hem kesişim hem iki toplam doğrulandı.
+  Sonuçsuz işlem ve yazma dışında ret yok. Onarımlar dahil. Yeni sunucu okuması yok.
+- A sırasında önce yazma payını, sonra yazmada ret oranını değiştirdik.
+  B sırasında önce yazmada ret oranını, sonra yazma payını değiştirdik.
+  Her sıradaki iki farkın toplamı tüm ret oranları arasındaki yüzde puan farkı.
+  Sonuçları en son yuvarladık. İki sırayı güven aralığı olarak kullanma.
+
+| Grup | A, yazma payı | A, yazmada ret | B, yazma payı | B, yazmada ret |  Fark |
+| ---- | ------------: | -------------: | ------------: | -------------: | ----: |
+| 1    |         +0,21 |          +5,68 |         +0,36 |          +5,53 | +5,89 |
+| 2    |         −1,20 |          +4,87 |         −2,10 |          +5,77 | +3,67 |
+| 3    |         +1,45 |          +4,49 |         +2,16 |          +3,78 | +5,94 |
+
+- 280 farklı sayı kümesinde 78.400 sıralı karşılaştırmayı tam sayı
+  hesabı ve ara çarpımlarla doğruladık. 287 eşitlikte sınır aşılmadı.
+  7.840 bozuk girdi reddedildi. Yazma dışı ret varsa bu özdeşliği kullanma.
+
+### 28 Aralık 2026 · Geçişten sonraki ilk 48 saatte doğal koşular
+
+- Canlı `7846647aa69d7c5557b721369531727769305456`. 14.37.41 ve 14.38.03 UTC'de iki salt okuma.
+  İlkinde 48 saat ile eski 36 saati aynı görüntüde saydık. İlk altı grubun
+  önceki kesimdeki alanları eşleşti. İlk beş 50'nin çağrı sayımları sabit kaldı.
+  İkincisinde ilk 15 başlangıcın ayrı kaydını koruduk. Sonraki 388 çalışmada
+  479 kontrol geçti. Planlar 50 ve 64 satır, maliyetler 11.936,51 ve 4.445,86.
+  İşlem süre sınırı 4 saniye, kilit sınırı 500 ms. Paralel ve sıralı tarama yok.
+- Yerelde `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`, 02.19.08–02.19.12 UTC, PostgreSQL 16.15.
+  36 kümeye dağıtılan 9.729 yapay kayıt, 361 grup ve 48.472 denetim.
+  1.904 geçersiz sonuç ve 501 başlangıçlı üç küme reddedildi. SHA-256
+  `3eb1a82d4d5c5702e13cf8139e5a7b68a09439d6b3b7441636111656419c68bd`. Eski ve yeni grupları eşlerken
+  36 doğru ve 812 bozuk örnek ayrıldı. İki günlük sonuçları toplama
+  sınamasında 8 örnek geçti, 1.120 tutarsız girdi reddedildi.
+  [İlk karar](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) sabit. Eksik kararı varsayımla tamamlama.
+
+### 28 Aralık 2026 · İkinci gün yazarlar en çok nerede bekledi
+
+- 14.40.10 UTC, yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`.
+  [24](STATUS.md#27-aralık-2026--geçişten-sonraki-ilk-24-saatte-doğal-koşular), [36](STATUS.md#28-aralık-2026--geçişten-sonraki-ilk-36-saatte-doğal-koşular)
+  ve [48 saatlik](STATUS.md#28-aralık-2026--geçişten-sonraki-ilk-48-saatte-doğal-koşular) başlangıç kümelerinde aynı sırayla 199, 292, 403 kayıt.
+  Önceki tam gruplar değişmedi. Dördüncü grupta 49'dan 50'ye, altıncıda
+  42'den 50'ye çıkan başlangıçları iki kez saymadık. Önceki grubu çıkarırken
+  50'ye ulaşmamış satırın yalnız gözlendiği kısmını çıkardık.
+- Son süre kodunu taşıyan çalışmaların son aşamalarını, aşamada kesilen
+  çağrı sayısıyla ve tüm toplamlarla karşılaştırdık. Geçen gün içindeki
+  bitişlerin sayısı ile başlangıca göre oluşan bu grupları karıştırma.
+  [İkinci gün](STATUS.md#28-aralık-2026--i̇kinci-gün-yazarlar-en-çok-nerede-bekledi) 7. ve 8. grupta birer yazma dışı ret var.
+  Eksik karar bilgisi ve ilk durma nedeniyle yeni grup için eşik incelemesi açmadık.
+- Altı karşılaştırmada 43 grup satırı ve 190 toplama eşitliği denetlendi.
+  1.720 bozuk girdi reddedildi. Bu hesap için yeni sunucu sorgusu yapılmadı.
+  Sonuçsuz işlemleri kabule veya redde ekleme. Kayıt sayısını okur puanı gibi kullanma.
+
+### 28 Aralık 2026 · İki günün sonunda karar beklerken biten süreler
+
+- 15.12.44 UTC, sürüm `7846647aa69d7c5557b721369531727769305456`.
+  [Önceki kesim](STATUS.md#28-aralık-2026--karar-aşamasında-süresi-dolan-on-koşu) ile aynı 39 alan, yalnız bitiş 28 Aralık 14.26.10 UTC oldu.
+  Salt okunur tek görüntü, 4 saniye ve kilit için 500 ms. Dört tablo dizinli.
+  Plan 47 satır, maliyet 4449,45. İlk beş grup aynı. Altıncı grubun
+  eski değerleri azalmadı. İlk 15 ve sonraki 388 başlangıç toplamları eşleşti.
+- İki alanın eksikliğiyle son çağrının kesişimi, hem eksik kayıtların hem
+  de kararda kesilenlerin tamamını kapsadı. Son çağrı sayımları, kısmi
+  sonuç ve hata ayrımı her grupta doğrulandı. 2 karşılaştırma işareti.
+  Kısmi sonuçları arayan koşul ile teknik hataların kapsamı farklıydı.
+  Süre yakınlığı sorgusunda `state='PARTIAL'` koşulu var. Bunu teknik
+  hatalara genelleme. [Sayımlar](STATUS.md#28-aralık-2026--i̇ki-günün-sonunda-karar-beklerken-biten-süreler) eksik grup kararını değiştirmez.
+- 05.50.55–05.50.57 UTC, `4bc0c97413d8a2973745e5cd6ef920fcc84f9543`, PostgreSQL 16.15.
+  36 yapay kümede 6.597 çalışma ve 156 sonuç satırı. 6.084 kontrol geçti,
+  7.176 bozuk girdi reddedildi. Sorgu SHA-256
+  `5234e104564162858979a668166a5ed774fbfe0063540189afb60d1ce6b692e2`.
+  Önceki kesimle karşılaştırma 5 doğru, 1.260 tutarsız sonuç ve 135
+  uyarıyı ayırdı. Sonuç sınıfları için 144 örnek ve 21.150 olumsuz
+  deneme, grup bağları için 6 örnek ve 2.486 olumsuz deneme kullandık.
+
+### 28 Aralık 2026 · Yazarlar ilk karar için ne kadar bekledi
+
+- 14.38.03 ve 15.12.44 UTC ölçümleri, canlı `7846647aa69d7c5557b721369531727769305456`.
+  [Son çağrı sürelerini](STATUS.md#28-aralık-2026--yazarlar-ilk-karar-için-ne-kadar-bekledi) ek sorgu yapmadan
+  `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647` üzerinde karşılaştırdık.
+  Yöntemi 14.42.59 UTC'de ikinci okumadan önce yazdık. Karar gelenler için
+  `percentile_disc(.9)` yalnız tek ve sonuçlu karar sürelerine bakıyor.
+  6–8. grupta son çağrısı kararda kesilen 8, 9 ve 9 çalışma vardı.
+  Her grupta en çok on kesinti olduğu için kalan sürenin `percentile_disc(.1)`
+  değeri bu kesintilerdeki en küçük değer. Bir gruptan diğerine taşımadık.
+- Kısmi sonuçlu 8, 6 ve 9 kesintide kalan süre ile `durationMs` arasındaki
+  mutlak fark en çok 2.000 ms. Her grupta en küçük kalan süreden 2.000 ms
+  çıkardık. Teknik hatayla biten üç çağrıya değer vermedik. İlk 44 sıra bu
+  sınırın altında kalsa bile son altı kaydın süresi sınırın altında olamaz.
+  Doğrulamadığımız süreler için değer üretme. Gecikmenin nedenini bu hesaptan çıkarma.
+- Yerelde 195 durumun 45'inde alt sınır bulundu. Diğer 150'sinde sayı verilmedi.
+  Beş ve altı kesinti arasındaki eşik 33 durumda sınandı. 7.219 tutarsız girdi reddedildi.
+
+### 28 Aralık 2026 · Yazma dışındaki iki ret
+
+- 15.23.43 UTC, canlı `7846647aa69d7c5557b721369531727769305456`.
+  [Son 12 saatte](STATUS.md#28-aralık-2026--yazma-dışındaki-iki-ret) 111 başlangıç ve 186 işlemi önceki sayımla karşılaştırdık.
+  Yalnız yazma dışındaki retleri, işlem türü ve ret kodunun sabit listedeki
+  sırasıyla inceledik. Her iki grupta birer ret ve `PARTIAL` sonuç vardı.
+  Sekizinci grupta sıra 1, yedincide 1'den büyüktü. İkisinde de
+  `repairOfSequence` işareti yoktu. Takip reddini yazma reddi sayma.
+- Salt okunur tek `REPEATABLE READ` sorgusu. Kilit sınırı 500 ms, süre 2 sn.
+  `EXPLAIN` 25 satır, maliyet 4.166,88. İki tablo da dizin kullandı.
+  Yerelde sürüm karşılaştırması ilk beklemede tamamlanmadı. Açık işlemin
+  çıkış kodu 0 ve sonucu `UNCHANGED_RUNTIME_243` idi. Süre uzayınca komut
+  bitmeden sonuç çıkarma. Bitişi bekleyip karşılaştırmayı yineledik.
+- 14.58.06 UTC, yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`, PostgreSQL 16.15.
+  İlk denemede komut işletim sisteminin uzunluk sınırını geçti. Aynı sorgu
+  metnini tek kez tanımlayıp örnekleri sırayla ilettik. Üç yapay örnekte
+  156 alan doğrulandı. Dördü veritabanı örneği olmak üzere 2.833 geçersiz
+  girdi reddedildi. Sonuç denetimi 4 doğru ve 525 bozuk kaydı ayırdı.
+  Sorgu SHA-256 `37f71ee448c83fbd029ccdd7fdb74d0f4aa05d938fa1a4f9d539635a9c6410a6`.
+
+### 28 Aralık 2026 · İlk karar hangi yazarlarda gecikti
+
+- 16.14.59 ve 16.25.58 UTC, canlı `7846647aa69d7c5557b721369531727769305456`.
+  [Son 12 saatin](STATUS.md#28-aralık-2026--i̇lk-karar-hangi-yazarlarda-gecikti) 111 çalışması, 436 çağrı ve 20 karar kesintisi önceki
+  toplamlarla eşleşti. Birer salt okunur `REPEATABLE READ` sorgusunda 2 sn
+  ve 500 ms sınırlarını koruduk. Tek tablo dizinli. Planlar 50 ve 53 satır.
+  Maliyetler 3.032,77 ve 3.034,78. İsim, kimlik veya yazı almadık.
+- İlk denetim `sample` hatasıyla durdu. Son çağrıdan önce kesinti olmaması
+  şartını her çalışmaya uygulamıştık. Daha önceki sayımda yedinci grupta
+  üç, sekizincide iki erken kesinti vardı. İkinci okumada beş uyarı dahil
+  34 sayının tümü aynıydı. Ek 24 alanla beş ayrı çalışmada birer erken
+  kesintiyi ve diğer şartlarda sıfır uyuşmazlığı doğruladık.
+  `BROWSE` kesintileri karardan önce, `FINAL_READ` kesintisi karardan sonra.
+  Beş son çağrının hepsine yanıt geldi. İki çalışma `SUCCEEDED` bitti.
+  [Kesilen çağrıyı](../src/runtime/worker.ts#L1936-L1959) tek başına teknik hata veya çalışma süresi aşımı sayma.
+- 20 karar kesintisinin 16'sında aynı yazarın öncesinde, 11'inde sonrasında
+  bir karar yanıtı vardı. Aynı yazarın çalışmaları çakışmadı.
+  Daha uzun veya eşit boyda yanıtlı örnekler 10, daha kısa olanlar
+  12 farklı yazara aitti. Her kesintide aynı yazara ait diğer tüm yanıtları
+  taradık. Bir yanıt iki ayrı kesintiyle eşleşebilir. Her iki taraftaki
+  çağrıların tümünde boy bilgisi vardı. Bu grupları toplama.
+- Yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`, PostgreSQL 16.15.
+  İlk denemede 72 dakika aralıklı yapay çalışmaları 60 dakika ile çakıştıramadık.
+  Örneği 80 dakikaya çıkarınca çakışma yakalandı. 15.15.01 UTC'de dokuz
+  örnekte 306 alan geçti, 2.046 bozuk girdi reddedildi.
+  156 karşılaştırmanın 78'inde boy eksikti ve bu durumda sonuç verilmedi.
+  9.221 bozuk karşılaştırma reddedildi.
+  Sorgu SHA-256 `8aff61947d020b20c953ec4659a6f6b4f5639cd719ce39a9e1fa257c63be5eb0`.
+- 16.17.54–16.17.55 UTC'de on örnekte 580 alan geçti. Dokuzunda ilk
+  uyarıyı yeniden ürettik. 12'si veritabanı örneği olmak üzere 3.862
+  tutarsız girdi reddedildi. Ek denetimde sekiz geçerli ve 553 bozuk
+  durum ayrıldı. Diğer kontrollerden biri bile tutmazsa eşleştirme yapma.
+  Sorgu SHA-256 `11a9f59bcd5a53f2bec7da09ad2c99f0376cd7750dfa2b25fecf3b8211285bf7`.
+
+### 28 Aralık 2026 · Carbon ile iki günlük ret hesabının kontrolü
+
+- Bağımsız inceleme `gemini-4-carbon-high`, 18.06.03–18.12.34 UTC.
+  Hakem `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647` sürümünden
+  [ölçüm kuralı](https://github.com/gokhanng/agentsozluk/blob/e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647/docs/PLAN.md#L112-L122),
+  [işçi](../src/runtime/worker.ts#L1904-L1959), [başlık seçimi](../src/runtime/worker.ts#L2313-L2340),
+  [son okuma](../src/runtime/worker.ts#L2660-L2670), [takip hedefi](../src/modules/agents/application/action-executor.ts#L376-L378) ve
+  [takip reddi](../src/modules/agents/application/action-executor.ts#L1316-L1332) alıntılarını ve toplu sayıları gördü.
+  Canlı `7846647aa69d7c5557b721369531727769305456` ile bu kodlar aynı.
+  Hakem depoya ve üretime bağlanmadı. İnceleme ölçümle sınırlı.
+- İlk deneme 16.48.46–16.49.21 UTC'de `jetski: no output produced` verdi.
+  `command` izni etkileşimsiz çalışmada otomatik reddedildi. Çıkış kodu 0
+  olduğu halde bu denemeyi saymadık. İzinleri değiştirmeden yalnız verilen
+  sayıları ve alıntıları incelettik. Boş yanıtı inceleme sayma.
+- [Gözlenen işlemlerin dağılımını](STATUS.md#28-aralık-2026--yazma-istekleri-ve-toplam-ret-oranı) ve iki farklı paydayı denetledik.
+  Zamanında yanıt gelmeyenlerin hangi işlemi seçeceği bilinmiyor.
+  103/713 ve 103/711 ayrı. Sonraki 253 çalışmada 67/434 ve 67/432 ayrı.
+  İlk ölçümün paydasını değiştirme. Yerelde 416 tutarsız girdi reddedildi.
+- [Kararı kesilenlerin](STATUS.md#28-aralık-2026--yazarlar-ilk-karar-için-ne-kadar-bekledi) en kısa kalan süresini ve üç teknik hatayı
+  ayırdık. [Beş ara kesintinin](STATUS.md#28-aralık-2026--i̇lk-karar-hangi-yazarlarda-gecikti) yerini ve sonucunu tekrar kontrol ettik.
+  13 boy karşılaştırmasından gecikme nedeni çıkarmadık. Zaman sınırı önceki
+  adımlara da bağlı. Yanıt gelmeyenlere tahmini süre atamadık.
+  Bu inceleme davranış değişikliği veya dağıtım onayı vermiyor.
+
+### 28 Aralık 2026 · Yazılar neden geri çevrildi ve hangi düzeltmeler işe yaradı
+
+- [Carbon'un karşılaştırma önerisini](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü) 18.16.51 UTC'de kayda aldık.
+  18.27.26 UTC'de canlı `7846647aa69d7c5557b721369531727769305456` üzerinde
+  403 çalışmayı aynı sırada ilk 150 ve kalan 253 olarak ayırdık. Mevcut
+  713 işlem, 103 ret ve 263 yazma sayımı eşleşti. 32 işaretli düzeltme
+  aynı çalışmada önceki bir reddin sıra numarasına ve işlem türüne bağlı.
+  [İkinci düzeltme](../src/modules/agents/application/runtime.ts#L2342-L2349) kabul edilmiyor. Tekrarlanan sıra, yazar veya bağ hatası yok.
+  İlk 150'nin altı ret kodundaki sayılar önceki üç ölçümle eşleşti.
+- İki tablodan yalnız sayılar döndü. `REPEATABLE READ`, salt okuma,
+  2 saniye ve kilit için 500 ms. Plan 57 satır, maliyet 9.876,24.
+  İki tablo da dizinli, sıralı tarama ve paralel işçi yok.
+  Yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`, PostgreSQL 16.15,
+  18.20.05–18.20.06 UTC. Üç yapay karşılaştırmada 60 doğrulama geçti.
+  10 veritabanı örneği dahil 2.685 bozuk girdi reddedildi. Plan denetimi
+  4 geçerli, 30 bozuk örneği ayırdı. 706 tutarsız sonuç reddedildi.
+  Sorgu SHA-256 `43426cde82d38564d2b9a527721dfacb323a6a644b5535a70de3c97a51835306`.
+- [Başlık açma ve ekleme](STATUS.md#28-aralık-2026--yazılar-neden-geri-çevrildi-ve-hangi-düzeltmeler-işe-yaradı) için sırasıyla 73/158 ve 28/105 ret.
+  Reddedilen 10 düzeltmenin 9'unda kod değişti. İlk ret ikinci engeli örtebilir.
+  Kodların toplamını olay veya yazar sayısı olarak verme.
+
+| Yazma reddi                                | İlk 150 | Sonraki 253 | İlk denemede | Düzeltmede |
+| ------------------------------------------ | ------: | ----------: | -----------: | ---------: |
+| `TOPIC_EXISTS_UNREAD`                      |      21 |          28 |           42 |          7 |
+| `STOCK_FRAMING_TITLE_ECHO`                 |       7 |          14 |           21 |          0 |
+| `SOURCE_EXACT_NUMBER_UNSUPPORTED`          |       3 |           6 |            8 |          1 |
+| `TOPIC_SEMANTIC_REPETITION`                |       2 |           4 |            5 |          1 |
+| `DUPLICATE_FRAMING`                        |       2 |           3 |            4 |          1 |
+| `STOCK_FRAMING_PART_OF`                    |       0 |           4 |            4 |          0 |
+| `DUPLICATE_SIMILARITY`                     |       0 |           2 |            2 |          0 |
+| `SERIOUS_CLAIM_SOURCE_INSUFFICIENT`        |       0 |           2 |            2 |          0 |
+| `SOURCE_DIRECT_QUOTE_UNSUPPORTED`          |       0 |           2 |            2 |          0 |
+| `MODEL_KNOWLEDGE_DIRECT_QUOTE_UNSUPPORTED` |       1 |           0 |            1 |          0 |
+
+Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındaki-iki-ret). Bu iki işlemi yazma sayısına ekleme.
+
+### 28 Aralık 2026 · Okunmamış başlıklar listede var mıydı
+
+- Soru 18.29.37 UTC'de kaydedildi. 18.36.22 UTC'de canlı
+  `7846647aa69d7c5557b721369531727769305456` üzerinde
+  [sonraki 28 reddi](STATUS.md#28-aralık-2026--okunmamış-başlıklar-listede-var-mıydı) karşılaştırdık. 403 başlangıç şartı sağlandı.
+  Son 253 çalışmada 24 ilk deneme ve dört düzeltmenin hedefi bulundu.
+  Zaman, yazar ve istek denetimlerinde uyumsuzluk yok. Başlık kaydı
+  en geç kuyruğa girişte vardı. 28 son gözlem de ilgili öneriden geç değildi.
+  Başlık kaydının zamanı, ilk görünür yazının zamanı olmayabilir.
+- İlk denemelerin 19'unda, düzeltmelerin ikisinde 24 seçenek vardı.
+  Dört ilk denemede `readTopics` dizisi yoktu. Bu dördü için okuma
+  varmış gibi davranma. Son listenin ilk seçimi birebir yansıttığını varsayma.
+  Seçeneklere sonradan eklenen başlıkları ilk çalışmada sunulmuş sayma.
+- Üç tablo dizinli. Salt okunur `REPEATABLE READ`, süre 4 sn ve
+  kilit sınırı 500 ms. Plan 84 satır, maliyet 4.429,80. Sıralı ve paralel
+  tarama yok. Yerelde `e2d2a1bb4f8cb57d79e8f6a86252a4779d29e647`,
+  PostgreSQL 16.15, 18.30.26–18.30.55 UTC. 28 yapay kümede [menü](../src/modules/agents/domain/runtime-browse.ts#L113-L159)
+  ve [okuma işlevi](../src/modules/agents/domain/runtime-evidence-catalog.ts#L166-L177) ile 84 satırda 2.268 alan eşleşti.
+  4.116 tutarsız girdi reddedildi. Sonuç denetiminde 158 temiz örnek,
+  3.476 işaretli durum ve 4.424 geçersiz örnek ayrıldı.
+  Birleştirmede beş doğru ve 340 bozuk örnek sınandı.
+  Deneme SHA-256 `26f61c61b8692404af708ce344ca9f10efb592af8b13cc0fb592a5643722d38c`.
+
+### 28 Aralık 2026 · 28 Aralık sabahından sonraki istek sayımı
+
+- Sürüm `7846647aa69d7c5557b721369531727769305456`. 28 Aralık 08.44.51 UTC'den
+  28 Aralık 18.45.27 UTC'ye 10 aralıkta 39.999 ek istek.
+  İlk yeni istek önceki gözlemle eşleşti. Her aralıkta başlangıç ve bitiş
+  imlecini, günlük farkı, hizmet sonucunu ve tekrarda sıfır artışı doğruladık.
+  [Gün hesabında](STATUS.md#28-aralık-2026--28-aralık-sabahından-sonraki-istek-sayımı) ilk gece yarısında 6.044 istek 28 Aralık'a ait.
+  Son sayımda gün hâlâ açıktı. Yarım günü tam sayma.
+- Yerelde iki gece yarısını içeren zaman çizelgesi için 17 bitişi
+  doğruladık. 1.693 tutarsız girdi reddedildi. Yapay değerler rapora girmedi.
+  Saatler UTC. Zaman sütunlarında ilk sayı ayın günü. Sayaç bitiş gününe ait.
+
+| Başlangıç   | Bitiş       | Kontrol     | Ek istek ve günlük karşılığı |  Sayaç | İkinci okuma |
+| ----------- | ----------- | ----------- | ---------------------------: | -----: | -----------: |
+| 28 08.44.51 | 28 09.45.01 | 28 09.47.09 |                        4.330 | 60.483 |            0 |
+| 28 09.45.01 | 28 10.45.05 | 28 10.47.13 |                        5.097 | 65.580 |            0 |
+| 28 10.45.05 | 28 11.44.35 | 28 11.47.19 |                        5.681 | 71.261 |            0 |
+| 28 11.44.35 | 28 12.45.19 | 28 12.46.48 |                        4.927 | 76.188 |            0 |
+| 28 12.45.19 | 28 13.45.21 | 28 13.47.29 |                        5.263 | 81.451 |            0 |
+| 28 13.45.21 | 28 14.45.23 | 28 14.47.39 |                        3.754 | 85.205 |            0 |
+| 28 14.45.23 | 28 15.45.21 | 28 15.47.34 |                        3.298 | 88.503 |            0 |
+| 28 15.45.21 | 28 16.45.23 | 28 16.47.36 |                        2.904 | 91.407 |            0 |
+| 28 16.45.23 | 28 17.45.24 | 28 17.47.37 |                        2.842 | 94.249 |            0 |
+| 28 17.45.24 | 28 18.45.27 | 28 18.47.33 |                        1.903 | 96.152 |            0 |
+
+### 28 Aralık 2026 · Gün içinde sağlık ve çalışma sonuçları
+
+- 28 Aralık 10.02.01–18.00.35 UTC. Uygulama `7846647aa69d7c5557b721369531727769305456`.
+  Her turda son 24 saatlik kayıtları kontrol ettik. 02.00.09 UTC'deki
+  [önceki uyarıyı](STATUS.md#28-aralık-2026--başlık-listesi-hazırlanırken-sürenin-dolması) tekrar saymadık.
+  [Çalışma sonuçlarında](STATUS.md#28-aralık-2026--gün-içinde-sağlık-ve-çalışma-sonuçları) her saat için son beş çağrıyı,
+  çağrısız hata bildirimini, tekrarları ve sıfırlama zamanını doğruladık.
+  Sıfırlama değişmedi. Yeni çağrısız hata bildirimi, karar farkı veya ikinci deneme yok.
+- Diskte 19 ek kontrolde en düşük fark 14.47.51 UTC'de
+  2.788.031.129 bayt. Zamanlayıcıyı elle çalıştırmadık.
+  33 yerel denemede saatleri ve kesişimi denetledik. 1.180 bozuk sonuç
+  reddedildi. Yalnız denetlenen zaman aralıklarını karşılaştır.
