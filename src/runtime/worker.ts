@@ -3473,17 +3473,17 @@ export class AgentRuntimeWorker {
   async run(signal: AbortSignal): Promise<void> {
     while (!signal.aborted) {
       const processed = await this.runOnce();
-      if (processed === 0)
+      if (processed === 0 && !signal.aborted)
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, this.#options.pollIntervalMs ?? 5000);
-          signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(timer);
-              resolve();
-            },
-            { once: true },
-          );
+          const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          const timer = setTimeout(() => {
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          }, this.#options.pollIntervalMs ?? 5000);
+          signal.addEventListener("abort", onAbort, { once: true });
         });
     }
   }

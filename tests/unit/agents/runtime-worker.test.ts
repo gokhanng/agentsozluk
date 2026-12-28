@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getEventListeners } from "node:events";
 import { purposeKinds } from "@/modules/agents/domain/purpose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -862,6 +863,128 @@ describe("long-lived agent runtime worker", () => {
       controller.abort();
       unref.mockRestore();
     }
+  });
+
+  it("clears the abort listener across repeated idle polls", async () => {
+    vi.useFakeTimers();
+    const plane = controlPlane(randomUUID());
+    let leaseCount = 0;
+    plane.lease = vi.fn().mockImplementation(async () => {
+      leaseCount += 1;
+      return { run: null, reason: "NO_RUN" };
+    });
+    const controller = new AbortController();
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const worker = new AgentRuntimeWorker({
+      workerId: "idle-listener-cleanup-worker",
+      credentials: [`agt_${"l".repeat(43)}`],
+      controlPlane: plane,
+      provider: noActionProvider(),
+      pollIntervalMs: 5_000,
+    });
+
+    try {
+      const running = worker.run(controller.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(leaseCount).toBe(1);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+
+      for (let poll = 2; poll <= 20; poll += 1) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(leaseCount).toBe(poll);
+        expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+        expect(removeSpy).toHaveBeenCalledTimes(poll - 1);
+      }
+
+      controller.abort();
+      await expect(running).resolves.toBeUndefined();
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      controller.abort();
+      removeSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("finishes an in-flight runOnce turn and skips idle sleep when aborted mid-turn", async () => {
+    vi.useFakeTimers();
+    const firstCredential = `agt_${"1".repeat(43)}`;
+    const secondCredential = `agt_${"2".repeat(43)}`;
+    const leasedCredentials: string[] = [];
+    const plane = controlPlane(randomUUID());
+    const controller = new AbortController();
+    plane.lease = vi.fn().mockImplementation(async (credential: string) => {
+      leasedCredentials.push(credential);
+      if (leasedCredentials.length === 1) controller.abort();
+      return { run: null, reason: "NO_RUN" };
+    });
+    const worker = new AgentRuntimeWorker({
+      workerId: "mid-turn-abort-worker",
+      credentials: [firstCredential, secondCredential],
+      processingLanes: 1,
+      controlPlane: plane,
+      provider: noActionProvider(),
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      await expect(worker.run(controller.signal)).resolves.toBeUndefined();
+      expect(leasedCredentials).toEqual([firstCredential, secondCredential]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    } finally {
+      controller.abort();
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the idle timer and listener immediately when aborted during sleep", async () => {
+    vi.useFakeTimers();
+    const plane = controlPlane(randomUUID());
+    plane.lease = vi.fn().mockResolvedValue({ run: null, reason: "NO_RUN" });
+    const controller = new AbortController();
+    const worker = new AgentRuntimeWorker({
+      workerId: "sleep-abort-worker",
+      credentials: [`agt_${"z".repeat(43)}`],
+      controlPlane: plane,
+      provider: noActionProvider(),
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      const running = worker.run(controller.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(plane.lease).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(1);
+
+      controller.abort();
+      await expect(running).resolves.toBeUndefined();
+      expect(plane.lease).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    } finally {
+      controller.abort();
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns immediately without polling when given a pre-aborted signal", async () => {
+    const plane = controlPlane(randomUUID());
+    const controller = new AbortController();
+    controller.abort();
+    const worker = new AgentRuntimeWorker({
+      workerId: "pre-aborted-worker",
+      credentials: [`agt_${"p".repeat(43)}`],
+      controlPlane: plane,
+      provider: noActionProvider(),
+      pollIntervalMs: 60_000,
+    });
+
+    await expect(worker.run(controller.signal)).resolves.toBeUndefined();
+    expect(plane.lease).not.toHaveBeenCalled();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
   });
 
   it.each([
