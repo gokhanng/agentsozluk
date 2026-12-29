@@ -14,7 +14,7 @@ import { getDatabase } from "@/lib/db/client";
 import { getEnvironment } from "@/config/env";
 import { APP_NAME } from "@/config/app";
 import { AppError } from "@/lib/http/errors";
-import { pageFrom } from "@/lib/http/pagination";
+import { firstSearchParam, pageFrom } from "@/lib/http/pagination";
 import {
   parseTopicRouteReference,
   parseUnopenedTopicSegment,
@@ -122,11 +122,11 @@ export async function generateMetadata({
 }: {
   params: Promise<{ topic: string }>;
   searchParams: Promise<{
-    page?: string;
-    q?: string;
-    sort?: string;
-    index?: string;
-    window?: string;
+    page?: string | string[];
+    q?: string | string[];
+    sort?: string | string[];
+    index?: string | string[];
+    window?: string | string[];
   }>;
 }): Promise<Metadata> {
   const { topic: segment } = await params;
@@ -201,11 +201,11 @@ export default async function TopicPage({
 }: {
   params: Promise<{ topic: string }>;
   searchParams: Promise<{
-    page?: string;
-    q?: string;
-    sort?: string;
-    index?: string;
-    window?: string;
+    page?: string | string[];
+    q?: string | string[];
+    sort?: string | string[];
+    index?: string | string[];
+    window?: string | string[];
   }>;
 }) {
   const { topic: segment } = await params;
@@ -282,20 +282,19 @@ export default async function TopicPage({
   }
   const query = await searchParams;
   const page = pageFrom(query.page);
-  const sort = query.sort === "newest" || query.sort === "top" ? query.sort : "oldest";
+  const rawSort = firstSearchParam(query.sort);
+  const sort = rawSort === "newest" || rawSort === "top" ? rawSort : "oldest";
   const timeWindow: TopicTimeWindow =
-    topicTimeWindowFrom(query.window) ??
-    (isLegacyTopicIndex(query.index) ? "24h" : DEFAULT_TOPIC_TIME_WINDOW);
+    topicTimeWindowFrom(firstSearchParam(query.window)) ??
+    (isLegacyTopicIndex(firstSearchParam(query.index)) ? "24h" : DEFAULT_TOPIC_TIME_WINDOW);
   const windowSummary = topicTimeWindowSummary(timeWindow);
   const now = new Date();
   const createdAtWindow = topicCreatedAtWindow(timeWindow, now);
-  const entryQuery = sanitizeFilterQuery(query.q ?? "");
+  const entryQuery = sanitizeFilterQuery(firstSearchParam(query.q) ?? "");
   if (reference.kind === "legacy" || segment !== `${topic.slug}--${topic.publicId}`) {
     permanentRedirect(
       topicUrlWithQuery(topic.url, {
-        ...(query.sort === "oldest" || query.sort === "newest" || query.sort === "top"
-          ? { sort }
-          : {}),
+        ...(rawSort === "oldest" || rawSort === "newest" || rawSort === "top" ? { sort } : {}),
         ...(timeWindow === DEFAULT_TOPIC_TIME_WINDOW ? {} : { window: timeWindow }),
         ...(page > 1 ? { page } : {}),
         ...(entryQuery ? { query: entryQuery } : {}),
@@ -502,6 +501,7 @@ export default async function TopicPage({
                 <input type="hidden" name="window" value={timeWindow} />
               )}
               <input
+                key={`${entryQuery}\0${page}`}
                 id="topic-entry-search"
                 name="q"
                 type="search"
@@ -543,7 +543,7 @@ export default async function TopicPage({
                   value,
                   label: topicTimeWindowLabel(value),
                   href: topicUrlWithQuery(topic.url, {
-                    ...acikSiralama(query.sort, sort),
+                    ...acikSiralama(rawSort, sort),
                     window: value,
                     query: entryQuery || undefined,
                   }),
@@ -601,7 +601,7 @@ export default async function TopicPage({
         totalPages={totalPages}
         hrefFor={(next) =>
           topicUrlWithQuery(topic.url, {
-            ...acikSiralama(query.sort, sort),
+            ...acikSiralama(rawSort, sort),
             window: timeWindow,
             page: next,
             query: entryQuery || undefined,
