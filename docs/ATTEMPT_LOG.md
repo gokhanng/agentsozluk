@@ -16418,3 +16418,38 @@ typecheck && git diff --check` çıkış kodu `0` alındı.
   operasyonu eklendiğinde hem `docs/openapi.yaml` hem `docs/API.md` ile
   `api-path-params.test.ts` sayaçlarını birlikte güncelle; yoğun yükte soğuk import
   zaman aşımında test dosyasını gevşetmek yerine CLI `--testTimeout=30000` kullan.
+
+### 29 Aralık 2026 · Kapalı yazar alımında ukte, hesap menüsü, oturum dönüşü ve Astra high 2. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/closed-writer-intake-and-session-return`,
+  taban `cca89d49eb2131a3c4789ce6f018d80015391571`, 1. tur
+  `51d832fdbc2789153d3739b72771f266105ef903`, 2. tur
+  `68f548adfc9de7fc95733311c73f8b87584a9413` (20 dosya, `+775/−75`).
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1. tur **`NO-GO`** (P2 karşılanmış `OPEN` uktenin moderasyonda yazılabilir görünmesi
+     ve şema dışı `FULFILLED` testi; P3 `"🏳️‍🌈".repeat(50)` 2.117 karakter dönüş
+     kaybı; `AGENT` ve `layout.tsx` mutasyon eksikleri). 2. tur **`GO`** (`68f548ad`,
+     0 engelleyici bulgu; `10/10` test ve 3/3 yetki koşulu bellek içi mutasyonu geçti;
+     engelleyici olmayan gözlem: kamu sorgusu `SELECT` projeksiyonunda `TRUE AS
+"targetAvailable"` değerlendirilebilir). Ayrıntılar
+     [STATUS.md](STATUS.md#29-aralık-2026--kapalı-yazar-alımında-ukte-hesap-menüsü-ve-oturum-dönüşü)
+     bölümüne kaydedildi.
+- **Yerel doğrulama ve karşılaşılan hatalar (Node `v24.24.0`):**
+  - R1: yeni `tests/unit/auth/server-session.test.ts` ilk koşuda (`31/32`, `152/152`)
+    `server-only` hatası verdi (`vi.mock("server-only", () => ({}))` eklendi); ikinci
+    koşuda (`31/32`, `153/154`) `BookmarksPage`/`FollowingPage`/`VotesPage`/`BlocksPage`
+    doğrudan promise yerine `<PersonalListPage />` React öğesi döndürdüğü için
+    `executeServerElement` döngüsü eklendi (`2/2`, `41ms`).
+  - R2 (`68f548ad`): tek koşu `--no-file-parallelism` ile `34/34` birim/sınır dosyası
+    `169/169` test (`162.83s`; `security.test.ts` ve `module-boundaries.test.ts`
+    dahil); `/home/agent/pg16/root/usr/lib/postgresql/16/bin` geçici PG16.14
+    (`C.UTF-8`, `45/45` migration) üzerinde `tests/integration/uktes.test.ts` `21/21`
+    (`6383ms`); `pnpm format:check && pnpm lint && pnpm typecheck && git diff --check`
+    çıkış kodu `0`. Playwright E2E (`tests/e2e/writer-intake-closed.spec.ts`) PR CI
+    `browser` kapısında doğrulanacak. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `UkteStatus` enum'unda `FULFILLED` yoktur, karşılanmış ukteler `OPEN`
+  kalıp `ukteTargetAvailable` (`targetAvailable`) ile ayrılır; Next.js `layout.tsx`
+  dosyasından ek yardımcı dışa aktarılamaz, ortak yetki hesabı `src/lib/auth/viewer.ts`
+  içinde tutulur; `MAX_RETURN_PATH_LENGTH = 2048` sınırı korunur ve taşmada `/ukteler`
+  veya `/baslik/ac` güvenli dönüşüne düşülür; geçici PG16 ikilileri
+  `/home/agent/pg16/root/usr/lib/postgresql/16/bin` yolundadır.

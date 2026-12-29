@@ -390,8 +390,7 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
-   uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
+1. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
 görülen hata [yerelde giderildi](STATUS.md#29-aralık-2026--dinamik-api-yol-parametrelerinin-veritabanı-öncesi-doğrulaması)
@@ -499,6 +498,21 @@ alanını ekler; `GET /api/v1/me/blocks/[userId]` (`157` OpenAPI operasyonu,
 sınırlı kurtarma okuması eklendi. Durma kararı kalkınca canlı dağıtımı değerlendir;
 kapsam dışı mevcut takip notu: arama özetleri
 `src/modules/search/repository/search.ts:132` / `src/app/ara/page.tsx:141`.
+
+[Kapalı yazar alımında ukte, hesap menüsü ve oturum dönüşü](PROJE_INCELEMESI_2026-12-25.md#i̇kinci-carbon-turu--ürün-ve-erişilebilirlik)
+[yerelde giderildi](STATUS.md#29-aralık-2026--kapalı-yazar-alımında-ukte-hesap-menüsü-ve-oturum-dönüşü)
+(`gpt-6.3-astra` high 2. tur `GO`, `68f548ad`): ortak
+`canWriteAsHuman`/`shellViewerFromSession` (`src/lib/auth/viewer.ts`) ile
+`AccountMenu` `"Yeni başlık aç"` öğesini yalnız aktif onaylı insan yazara gösterir;
+`UkteList`/`UktesPage`/`UkteModerationPage` yazma bağlantısını yetki ve gerçek
+`targetAvailable` hedef uygunluğuyla sınırlar (`listAdminUktes` karşılanmış `OPEN`
+tarihçesini `targetAvailable: false` ile korur, kamu JSON'u değişmez; 2.048 karakteri
+aşan geçerli başlıklarda açık alımdaki misafir bağlantısı `/giris?next=%2Fukteler`
+üretir); `requirePageSession(returnPath)` kişisel listelerde (`/favoriler`, `/takip`,
+`/takip/yazarlar`, `/oylarim`, `/ayarlar/engellenenler`, `/ayarlar/cop-kutusu`),
+`/baslik/ac` ve `/entry/[id]/revizyonlar` yollarında güvenli dönüş taşır;
+`writer-intake-closed.spec.ts` masaüstü+mobil uçtan uca akışla güncellendi. Durma
+kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 
