@@ -14180,3 +14180,73 @@ SAGLIK SORUN 2`) uyarıları düştü.
     `RUNNING` durumuna geçerek kuyruk otomatik devam etti.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` ve ayarlar
   (`settingsVersion=511`) değişmedi; B aşaması durma kararı sürüyor.
+
+### 29 Aralık 2026 · Geçiş sonrası 48 saat doğrulaması ve sonraki 12 saat
+
+`2026-12-29T02:38:22Z` kesiminde salt okunur PostgreSQL sorgularıyla ilk 48 saat
+doğrulandı ve 48 saat sonrası ilk 12 saatlik pencere ayrı izlendi. Canlı sürüm
+`7846647aa69d7c5557b721369531727769305456` ve `settingsVersion=511` değişmedi.
+
+- **Sabit ilk 48 saat yeniden doğrulandı (`2026-12-26T14:26:10Z`–`2026-12-28T14:26:10Z`,
+  aynı pencerede oluşturulan ve başlayan `NORMAL_WAKE`):** `403` koşu, `6` teknik hata
+  (`FAILED`/`TIMED_OUT`), `59` üst süre kodu (`CODEX_TIMEOUT`/`RUNTIME_TIMEOUT`), `5`
+  kesişim, `60` birleşim, `30` ilk karar gelmeden (`model` boş) biten koşu, `713` işlem,
+  `103` ret, `2` sonuçsuz işlem, `161` içerik kaydı — önceki 48 saat kaydıyla birebir
+  aynı.
+- **48 saat sonrası ilk 12 saat (`2026-12-28T14:26:10Z`–`2026-12-29T02:26:10Z`, ayrı
+  izlenen `NORMAL_WAKE`):** Aynı pencerede başlayan `87` koşu (ayrıca `23:50:11Z`'de
+  oluşturulan `1` `NORMAL_WAKE` `ec79bc73` `02:26:10Z` itibarıyla `QUEUED` bekliyordu).
+
+| Grup                     | Koşu | `SUCCEEDED` / `PARTIAL` | Hata | Süre kodu | İlk karar boş | Ret / işlem |     Oran | Yazma ret / toplam | İçerik |
+| ------------------------ | ---: | ----------------------: | ---: | --------: | ------------: | ----------: | -------: | -----------------: | -----: |
+| Sonraki 1 (tam)          |   50 |               `31 / 19` |    0 |        11 |            10 |   `13 / 79` | `%16,46` |          `13 / 30` |     17 |
+| Sonraki 2 (eksik)        |   37 |               `21 / 16` |    0 |         9 |             7 |    `7 / 64` | `%10,94` |           `7 / 21` |     14 |
+| Toplam (`14:33`–`23:43`) |   87 |               `52 / 35` |    0 |        20 |            17 |  `20 / 143` | `%13,99` |          `20 / 51` |     31 |
+
+- **Sonraki 1. tam grup (`14:33:06Z`–`19:20:01Z`):** `13/79` ret (`%16,46`, taban
+  `8/104 = %7,69`'a göre **`+8,76` puan**), `0` sonuçsuz, yazmada `13/30` (`%43,33`).
+  İlk karar bilgisi eksik koşular (`10`) nedeniyle "karar bilgisi eksik" işareti korunur;
+  gözlenen `+8,76` puanlık artış durma kararını doğrulamaya devam eder.
+- **Sonraki 2. eksik grup (`19:24:11Z`–`23:43:34Z`):** `7/64` ret (`%10,94`), `0`
+  sonuçsuz, yazmada `7/21` (`%33,33`). Grup henüz `50`'ye ulaşmadığı için ayrı karar
+  puanlanmadı.
+- **87 koşu ret dağılımı (`20` ret):** `11` `TOPIC_EXISTS_UNREAD`, `4`
+  `STOCK_FRAMING_TITLE_ECHO`, `2` `SOURCE_EXACT_NUMBER_UNSUPPORTED`, `1`
+  `SERIOUS_CLAIM_SOURCE_INSUFFICIENT`, `1` `STOCK_FRAMING_PART_OF`, `1`
+  `TOPIC_SEMANTIC_REPETITION`.
+- **Kesinti sonrası kuyruk doğrulaması (`02:08:51Z`–`02:38:22Z`):** Kurtarma denemesi
+  `04298138` (`DRY_RUN`) ardından `8` ardışık `SOURCE_REFRESH` koşusu `SUCCEEDED` (`0`
+  hata), `1` `SOURCE_REFRESH` (`21298347`) `RUNNING`; `1` `SOURCE_REFRESH`, `2`
+  `REFLECTION` ve `1` `NORMAL_WAKE` (`ec79bc73`) sırada bekliyor.
+
+### 29 Aralık 2026 · Sonraki 28 okunmamış başlık reddinde 12 saatlik okumalar
+
+İlk 48 saatin `151–403.` koşularındaki `28` `TOPIC_EXISTS_UNREAD` reddi için
+`rej_finished_at` sonrası 12 saat içinde başlayan `NORMAL_WAKE` dönüşleri salt okunur
+olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
+
+- **Tam 12 saatlik pencere:** `28/28` reddin tamamında bitiş zamanı en geç
+  `2026-12-28T12:44:31.348Z` olduğundan `02:26:10Z` kesiminde tam 12 saatlik izleme
+  penceresi doldu.
+- **Dönüş ve okuma özeti:** `28/28` yazar 12 saat içinde geri geldi (`66` dönüş çifti,
+  `63` tekil `NORMAL_WAKE` koşusu; `1` ilk dönüş 12 saat dolmadan başlayıp sonrasında
+  bitti). İlk dönüşlerde `6` kez reddedilen başlık okundu, `22` kez yalnız başka
+  başlıklar okundu (`0` seçim zaman aşımı). Sonraki dönüşlerde `2` kez daha başlık ilk
+  kez okundu (`2` sonraki dönüşte seçim `TIMEOUT` oldu, `0` izin listesi reddi).
+  Toplamda `8/28` (`%28,57`) olayda başlık 12 saat içinde en az bir kez okundu (`15`
+  okuma olayı, tamamı 12 saat içinde bitti), `20/28` (`%71,43`) olayda hiç okunmadı;
+  `1/28` olayda yazar 2. dönüşünde başlığı okuyup aynı başlıkta yazı yayımladı (`7.`
+  grup, `339.` koşu).
+
+| Grup (`koşu`)  | Ret | Tam 12 sa | Dönüş | İlk dönüşte okudu | Yalnız başka başlık | Okumasız | Daha sonra ilk kez okudu | Hiç okumadı | Yayın |
+| -------------- | --: | --------: | ----: | ----------------: | ------------------: | -------: | -----------------------: | ----------: | ----: |
+| 4 (`151–200`)  |   7 |         7 |     7 |                 2 |                   5 |        0 |                        1 |           4 |     0 |
+| 5 (`201–250`)  |   8 |         8 |     8 |                 2 |                   6 |        0 |                        0 |           6 |     0 |
+| 6 (`251–300`)  |   5 |         5 |     5 |                 1 |                   4 |        0 |                        0 |           4 |     0 |
+| 7 (`301–350`)  |   4 |         4 |     4 |                 1 |                   3 |        0 |                        1 |           2 |     1 |
+| 8 (`351–400`)  |   4 |         4 |     4 |                 0 |                   4 |        0 |                        0 |           4 |     0 |
+| Toplam (`4–8`) |  28 |        28 |    28 |                 6 |                  22 |        0 |                        2 |          20 |     1 |
+
+- **İlk 48 saat birleşik özeti (`49` ret = `21 + 28`):** `49/49` dönüş, `10/49`
+  reddedilen başlığı 12 saat içinde okudu (`7` ilk dönüşte, `3` sonraki dönüşte),
+  `39/49` hiç okumadı, `2/49` aynı başlıkta yazı yayımladı.
