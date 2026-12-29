@@ -16063,3 +16063,31 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
     okunan başlıklar `agent_runs."perceptionSummary"->'readTopics'` dizisindedir.
   - `TOPIC_EXISTS_UNREAD` reddinin hedef başlık kimliği
     `agent_actions."validationResult"->'rejectionDetail'->>'existingTopicId'` alanındadır.
+
+### 29 Aralık 2026 · Dinamik API yol parametresi doğrulaması ve Astra high GO
+
+- **Dal / taban / hakemli SHA:** `fix/api-path-param-validation`, taban
+  `c2ff20e1b4ad3eabb7ea6bb5117b1951e3231e83`, hakemli kod SHA'sı
+  `a2ee59e7241cc3164c7fcd53baeb5306c4b9b5ec`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  1. tur — **`GO`**. Bağımsız TypeScript AST taraması `68` dinamik rota, `66`
+     UUID/capability rotası, `75` işlem ve `79` yol alanını doğruladı; bağımsız `948`
+     geçersiz parametre denemesinin tamamı `422 VALIDATION_ERROR` (`0` DB/oturum/çerez/hız
+     sınırı/JSON/idempotency çağrısı) verdi. `approve-writer` kapalı alım replay'inde
+     `409 WRITER_INTAKE_CLOSED` korundu. Engelleyici olmayan 4 takip notu
+     [STATUS.md](STATUS.md#29-aralık-2026--dinamik-api-yol-parametrelerinin-veritabanı-öncesi-doğrulaması)
+     bölümüne kaydedildi.
+- **Yerel doğrulama:** `13` birim dosyası `61/61`, geçici PG16.14 üzerinde `4`
+  entegrasyon dosyası `35/35`, `pnpm format:check && pnpm lint && pnpm typecheck` `0`
+  hata/uyarı. İlk birim koşusunda `tests/unit/http/api-path-params.test.ts` içinde
+  `KNOWN_UUID_PARAMS` kümesinde `"sourceId"` eksikti, eklenince geçti. Üretimde değişiklik
+  yapılmadı.
+- **Tekrarlama:**
+  - Dinamik Next.js API rota işleyicilerini `export async function` yazıp `runApi` veya
+    HTTP yardımcıları dışında `await params` / `parseUuid` çağırma; fırlayan `AppError`
+    ortak hata sınırını atlayıp JSON/`requestId`/`no-store`'suz ham `500` üretir.
+  - Ortak HTTP yardımcılarını iç içe `runApi` ile sarma (çift loglama ve çift
+    `AsyncLocalStorage` bağlamı); yol çözümlemesini `resolveParams` ile tek `runApi`
+    içinde ve oturum/CSRF/hız sınırı öncesinde çalıştır.
+  - `api-path-params.test.ts` yeni eklenen her dinamik rotayı otomatik tarar; yeni yol
+    parametresi eklerken `KNOWN_UUID_PARAMS` ve `docs/API.md` listesini birlikte güncelle.
