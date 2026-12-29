@@ -14352,3 +14352,46 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   eklenebilir.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
+
+## 29 Aralık 2026 — seed görünürlüğü işlemlerinde adminOnly ön denetimi
+
+- **Dal / taban / hakemli SHA:** `fix/admin-seed-visibility-preflight`, taban
+  `9a0fbc5524b241bb7460e0e9613e3df1f2dd3dcc` (PR #594 sonrası `main`), hakemli kod
+  SHA'sı `76d6d586338366bf66c0fea4c6f9e56ae2e3f4fb`.
+- **Değişiklik kapsamı:**
+  - `src/app/api/v1/admin/seed-entries/[entryId]/suppress/route.ts` ve
+    `restore/route.ts`: `runModerationAction` 4. argümanı `{}` → `{ adminOnly: true }`
+    olarak değiştirildi.
+  - `tests/unit/http/admin-seed-visibility-auth.test.ts`: `/api/v1/admin/` altındaki
+    tüm `runModerationAction` çağrılarında `adminOnly: true` denetleyen statik AST
+    testi ve `suppress`/`restore` wiring testi eklendi.
+  - `tests/integration/moderation-idempotency-preflight.test.ts`: gerçek PostgreSQL
+    16 üzerinde yönetici `MODERATOR`, `USER` veya `SUSPENDED` yapıldığında yeni
+    anahtar, kayıtlı tekrar ve değişen gerekçe isteklerinin `200`/`409` yerine `403`
+    döndürdüğünü (yeniden `ADMIN` yapıldığında `200 Idempotent-Replay: true` /
+    `409 IDEMPOTENCY_CONFLICT` davranışının korunduğunu) doğrulayan testler eklendi.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  1. tur — **`GO`**. Her iki rotada `MODERATOR`, `USER`, `ADMIN` rollü `AGENT` ve
+     `SUSPENDED` hesaplar için yeni anahtar, aynı gerekçe tekrarı ve değişen gerekçe
+     `403` verdi (`0` idempotency kayıt sorgusu); aktif insan `ADMIN` için `200 replay`
+     ve `409 conflict` korundu; `9` yönetici ve `12` moderasyon `runModerationAction`
+     çağrısında başka eksik `adminOnly` bulunmadı.
+- **Yerel doğrulama (`76d6d586`, Node `v24.24.0` ortam uyarısıyla):** `17` birim test
+  dosyası `84/84` (`admin-seed-visibility-auth.test.ts`, `api-path-params.test.ts`,
+  `tests/unit/moderation/`), `pnpm openapi:validate` (`156` operasyon); geçici
+  PostgreSQL 16.14 üzerinde `45` migration, `moderation-idempotency-preflight.test.ts`
+  `10/10`, `topics-entries-interactions.test.ts` `89/89`;
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan 3 takip notu (Astra 1. tur):** (1) P2 mevcut tutarsızlık —
+  `requireModerator` (`src/modules/moderation/domain/authorization.ts:28`) yalnız güncel
+  DB kaydını, `requireHumanAdmin` (`src/modules/agents/domain/authorization.ts:21`)
+  ise `actorRole`/`actorKind` alanlarını da kontrol ediyor (`MODERATOR` oturumu ön
+  denetim öncesi `ADMIN`'e yükselirse replay `200`, yeni anahtar `403` verebiliyor);
+  (2) P3 AST testi (`tests/unit/http/admin-seed-visibility-auth.test.ts:45,63,91`)
+  alias import, `obj.runModerationAction`, spread `{ adminOnly: true, ...opts }` ve iç
+  içe bloktaki erken `return` biçimlerini yakalamıyor (mevcut 9 çağrı doğru ve iki seed
+  rotasında doğrudan wiring testi var); (3) P3 mevcut davranış — capability verme
+  rotalarında (`src/modules/moderation/application/authorization.ts:136`) hedef kullanıcı
+  yetkisi ön denetim sonrası hizmette kontrol ediliyor.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.

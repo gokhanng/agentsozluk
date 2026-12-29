@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as approveWriter } from "@/app/api/v1/admin/users/[userId]/approve-writer/route";
+import { POST as restoreSeedEntry } from "@/app/api/v1/admin/seed-entries/[entryId]/restore/route";
+import { POST as suppressSeedEntry } from "@/app/api/v1/admin/seed-entries/[entryId]/suppress/route";
 import { POST as rejectReport } from "@/app/api/v1/moderation/reports/[reportId]/reject/route";
 import { POST as resolveReport } from "@/app/api/v1/moderation/reports/[reportId]/resolve/route";
 import { POST as hideTopic } from "@/app/api/v1/moderation/topics/[topicId]/hide/route";
@@ -166,6 +168,63 @@ async function callApproveWriter(
 ) {
   return approveWriter(approveWriterRequest(userId, session, idempotencyKey), {
     params: Promise.resolve({ userId }),
+  });
+}
+
+async function createSeedEntryFixture(authorId: string) {
+  const topic = await integrationDatabase.topic.create({
+    data: {
+      title: "Seed görünürlük preflight başlığı",
+      normalizedTitle: "seed gorunurluk preflight basligi",
+      slug: `seed-preflight-${randomUUID()}`,
+      createdById: authorId,
+    },
+  });
+  return integrationDatabase.entry.create({
+    data: {
+      topicId: topic.id,
+      authorId,
+      origin: "SEED",
+      body: "Korunan seed entry görünürlük ön denetimi sınaması için yeterince uzundur.",
+      normalizedBody: "korunan seed entry gorunurluk on denetimi sinamasi icin yeterince uzundur",
+    },
+  });
+}
+
+function seedVisibilityRequest(
+  entryId: string,
+  action: "suppress" | "restore",
+  session: { token: string; csrfToken: string },
+  idempotencyKey: string,
+  reason: string,
+): NextRequest {
+  const origin = applicationOrigin();
+  return new NextRequest(`${origin}/api/v1/admin/seed-entries/${entryId}/${action}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: [
+        `${SESSION_COOKIE_NAME}=${encodeURIComponent(session.token)}`,
+        `${CSRF_COOKIE_NAME}=${encodeURIComponent(session.csrfToken)}`,
+      ].join("; "),
+      Origin: origin,
+      "X-CSRF-Token": session.csrfToken,
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify({ reason }),
+  });
+}
+
+async function callSeedVisibility(
+  entryId: string,
+  action: "suppress" | "restore",
+  session: { token: string; csrfToken: string },
+  idempotencyKey: string,
+  reason: string,
+) {
+  const handler = action === "suppress" ? suppressSeedEntry : restoreSeedEntry;
+  return handler(seedVisibilityRequest(entryId, action, session, idempotencyKey, reason), {
+    params: Promise.resolve({ entryId }),
   });
 }
 
@@ -646,5 +705,193 @@ describe("moderation idempotency preflight", () => {
     expect(await integrationDatabase.rateLimitBucket.findFirst()).toMatchObject({ count: 121 });
     expect(await integrationDatabase.idempotencyRecord.count()).toBe(1);
     expect(await integrationDatabase.moderationAction.count()).toBe(1);
+  });
+
+  it("blocks stored seed visibility replay, changed-reason conflict, and new requests after admin demotion to MODERATOR", async () => {
+    const admin = await createUser("seed_preflight_admin", "ADMIN");
+    const session = await createPersistedSession(admin.id);
+    const seedEntry = await createSeedEntryFixture(admin.id);
+    const suppressKey = randomUUID();
+    const restoreKey = randomUUID();
+    const reason1 = "İlk seed görünürlük işlemi için yeterli gerekçe.";
+    const reason2 = "Aynı anahtarla değişen gerekçe sınaması.";
+
+    const firstSuppress = await callSeedVisibility(
+      seedEntry.id,
+      "suppress",
+      session,
+      suppressKey,
+      reason1,
+    );
+    expect(firstSuppress.status).toBe(200);
+    expect(firstSuppress.headers.get("Idempotent-Replay")).toBeNull();
+    await expect(firstSuppress.json()).resolves.toMatchObject({
+      data: { changed: true, suppressed: true },
+    });
+
+    const suppressReplay = await callSeedVisibility(
+      seedEntry.id,
+      "suppress",
+      session,
+      suppressKey,
+      reason1,
+    );
+    expect(suppressReplay.status).toBe(200);
+    expect(suppressReplay.headers.get("Idempotent-Replay")).toBe("true");
+
+    const suppressConflict = await callSeedVisibility(
+      seedEntry.id,
+      "suppress",
+      session,
+      suppressKey,
+      reason2,
+    );
+    expect(suppressConflict.status).toBe(409);
+    await expect(suppressConflict.json()).resolves.toMatchObject({
+      error: { code: "IDEMPOTENCY_CONFLICT" },
+    });
+
+    const firstRestore = await callSeedVisibility(
+      seedEntry.id,
+      "restore",
+      session,
+      restoreKey,
+      reason1,
+    );
+    expect(firstRestore.status).toBe(200);
+    expect(firstRestore.headers.get("Idempotent-Replay")).toBeNull();
+    await expect(firstRestore.json()).resolves.toMatchObject({
+      data: { changed: true, suppressed: false },
+    });
+
+    const restoreReplay = await callSeedVisibility(
+      seedEntry.id,
+      "restore",
+      session,
+      restoreKey,
+      reason1,
+    );
+    expect(restoreReplay.status).toBe(200);
+    expect(restoreReplay.headers.get("Idempotent-Replay")).toBe("true");
+
+    const restoreConflict = await callSeedVisibility(
+      seedEntry.id,
+      "restore",
+      session,
+      restoreKey,
+      reason2,
+    );
+    expect(restoreConflict.status).toBe(409);
+    await expect(restoreConflict.json()).resolves.toMatchObject({
+      error: { code: "IDEMPOTENCY_CONFLICT" },
+    });
+
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "MODERATOR" },
+    });
+
+    for (const [action, key] of [
+      ["suppress", suppressKey],
+      ["restore", restoreKey],
+    ] as const) {
+      const fresh = await callSeedVisibility(seedEntry.id, action, session, randomUUID(), reason1);
+      expect(fresh.status, `${action}:fresh`).toBe(403);
+      expect(fresh.headers.get("Idempotent-Replay"), `${action}:fresh`).toBeNull();
+      await expect(fresh.json()).resolves.toMatchObject({ error: { code: "FORBIDDEN" } });
+
+      const replay = await callSeedVisibility(seedEntry.id, action, session, key, reason1);
+      expect(replay.status, `${action}:replay`).toBe(403);
+      expect(replay.headers.get("Idempotent-Replay"), `${action}:replay`).toBeNull();
+      await expect(replay.json()).resolves.toMatchObject({ error: { code: "FORBIDDEN" } });
+
+      const conflict = await callSeedVisibility(seedEntry.id, action, session, key, reason2);
+      expect(conflict.status, `${action}:conflict`).toBe(403);
+      expect(conflict.headers.get("Idempotent-Replay"), `${action}:conflict`).toBeNull();
+      await expect(conflict.json()).resolves.toMatchObject({ error: { code: "FORBIDDEN" } });
+    }
+
+    expect(await integrationDatabase.idempotencyRecord.count()).toBe(2);
+    expect(await integrationDatabase.moderationAction.count()).toBe(2);
+    expect(
+      await integrationDatabase.seedEntryVisibility.findUnique({
+        where: { entryId: seedEntry.id },
+        select: { suppressed: true },
+      }),
+    ).toEqual({ suppressed: false });
+
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN" },
+    });
+
+    for (const [action, key] of [
+      ["suppress", suppressKey],
+      ["restore", restoreKey],
+    ] as const) {
+      const replay = await callSeedVisibility(seedEntry.id, action, session, key, reason1);
+      expect(replay.status, `${action}:restored-replay`).toBe(200);
+      expect(replay.headers.get("Idempotent-Replay"), `${action}:restored-replay`).toBe("true");
+
+      const conflict = await callSeedVisibility(seedEntry.id, action, session, key, reason2);
+      expect(conflict.status, `${action}:restored-conflict`).toBe(409);
+      await expect(conflict.json()).resolves.toMatchObject({
+        error: { code: "IDEMPOTENCY_CONFLICT" },
+      });
+    }
+  });
+
+  it("blocks stored seed visibility replay and conflict when admin becomes USER or SUSPENDED", async () => {
+    const admin = await createUser("seed_preflight_status_admin", "ADMIN");
+    const session = await createPersistedSession(admin.id);
+    const seedEntry = await createSeedEntryFixture(admin.id);
+    const suppressKey = randomUUID();
+    const restoreKey = randomUUID();
+    const reason1 = "İlk seed görünürlük işlemi için yeterli gerekçe.";
+    const reason2 = "Aynı anahtarla değişen gerekçe sınaması.";
+
+    expect(
+      (await callSeedVisibility(seedEntry.id, "suppress", session, suppressKey, reason1)).status,
+    ).toBe(200);
+    expect(
+      (await callSeedVisibility(seedEntry.id, "restore", session, restoreKey, reason1)).status,
+    ).toBe(200);
+
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "USER", status: "ACTIVE" },
+    });
+
+    for (const [action, key] of [
+      ["suppress", suppressKey],
+      ["restore", restoreKey],
+    ] as const) {
+      for (const reason of [reason1, reason2]) {
+        const res = await callSeedVisibility(seedEntry.id, action, session, key, reason);
+        expect(res.status, `USER:${action}`).toBe(403);
+        expect(res.headers.get("Idempotent-Replay"), `USER:${action}`).toBeNull();
+        await expect(res.json()).resolves.toMatchObject({ error: { code: "FORBIDDEN" } });
+      }
+    }
+
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN", status: "SUSPENDED" },
+    });
+
+    for (const [action, key] of [
+      ["suppress", suppressKey],
+      ["restore", restoreKey],
+    ] as const) {
+      for (const reason of [reason1, reason2]) {
+        const res = await callSeedVisibility(seedEntry.id, action, session, key, reason);
+        expect(res.status, `SUSPENDED:${action}`).toBe(403);
+        expect(res.headers.get("Idempotent-Replay"), `SUSPENDED:${action}`).toBeNull();
+        await expect(res.json()).resolves.toMatchObject({ error: { code: "ACCOUNT_SUSPENDED" } });
+      }
+    }
+
+    expect(await integrationDatabase.idempotencyRecord.count()).toBe(2);
+    expect(await integrationDatabase.moderationAction.count()).toBe(2);
   });
 });

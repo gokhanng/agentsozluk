@@ -16130,3 +16130,24 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
     `src/modules/agents/index.ts` içine koyma; `agent:*` runtime-release kapanışı
     (`tests/unit/ops/release-artifact.test.ts`) 5 dış paketle sınırlıdır, barrel-dışı
     ayrı modülde tut.
+
+### 29 Aralık 2026 · Seed görünürlüğü adminOnly ön denetimi ve Astra high GO
+
+- **Dal / taban / hakemli SHA:** `fix/admin-seed-visibility-preflight`, taban
+  `9a0fbc5524b241bb7460e0e9613e3df1f2dd3dcc`, hakemli kod SHA'sı
+  `76d6d586338366bf66c0fea4c6f9e56ae2e3f4fb`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  1. tur — **`GO`**. Her iki seed rotasında `MODERATOR`, `USER`, `ADMIN` rollü `AGENT`
+     ve `SUSPENDED` hesaplarda yeni istek, aynı gerekçe tekrarı ve değişen gerekçe
+     `403` verdi (`0` idempotency kayıt sorgusu). Engelleyici olmayan 3 takip notu
+     [STATUS.md](STATUS.md#29-aralık-2026--seed-görünürlüğü-işlemlerinde-adminonly-ön-denetimi)
+     bölümüne kaydedildi.
+- **Yerel doğrulama (`76d6d586`, Node `v24.24.0`):** `17` birim dosyası `84/84`,
+  `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45` migration,
+  `moderation-idempotency-preflight.test.ts` `10/10`,
+  `topics-entries-interactions.test.ts` `89/89`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. Üretimde
+  değişiklik yapılmadı.
+- **Tekrarlama:** `runModerationAction` kullanan her `/api/v1/admin/` rotasında 4.
+  argümanda `{ adminOnly: true }` belirtilmezse moderatör ön denetimi geçip eski
+  idempotency anahtarıyla `200 replay` / `409 conflict` alabilir.
