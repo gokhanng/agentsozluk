@@ -16262,3 +16262,32 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   `loginDisabled: true` ver; `resolveCanonicalTopicForMergedWriteLock` ek
   `lockTopicState` almadan salt okunur kalmalı; `moveEntry ↔ setAgentTopicWriteLock`
   yarışlarında `pg_blocking_pids` deterministik bariyeri kullan.
+
+### 29 Aralık 2026 · Taşıma ve birleştirmede açık inceleme ile tarihsel başlık ayrımı ve Astra high 5. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/trash-review-move-merge-boundaries`, taban
+  `ffaf4613e1224442402dfd34c2f794f40415afb6`, 1. tur
+  `9bee85bbe9ff02fdd5feab7c1879a75c12873e48`, 2. tur
+  `ae9213a88fb54383f964cc336e0d7eebe6c0de15`, 3. tur
+  `31204b46260cfbf3d9e6ac125b2a6faa736b7a77`, 4. tur
+  `d1b8f195f4f171a1139415adef4aa791c4c7f7e9`, 5. tur
+  `d422ee0e0e8a7e986866965580dc7a7b2cffb73c`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1.–4. turlar **`NO-GO`** (1: P2 gizli/birleşmiş onay/düğme + 3 P3; 2: P2 ayrışma
+  kutusu yayım metni + 2 P3; 3: P3 `SEED` aynı başlık istisnası; 4: P3 `docs/API.md`
+  hata önceliği genellemesi). 5. tur **`GO`** (0 P1/P2/P3); ayrıntılar
+  [STATUS.md](STATUS.md#29-aralık-2026--taşıma-ve-birleştirmede-açık-inceleme-ile-tarihsel-başlık-ayrımı)
+  bölümüne kaydedildi.
+- **Yerel doğrulama (Node `v24.24.0`):** `31204b46` (son kod/test SHA'sı): `25`
+  birim/belge/kapanış dosyası `180/180`, `pnpm openapi:validate` (`156` operasyon),
+  geçici PG16.14 üzerinde `45` migration ve
+  `tests/integration/topics-entries-interactions.test.ts` `98/98`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. `d422ee0e`:
+  `pnpm openapi:validate` (`156`), `tests/unit/docs/` ve `repository-hygiene.test.ts`
+  `4` dosya `15/15`, `git diff --check` temiz. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `topicHasOpenTrashReview` sorgusunu tarihsel
+  `entryTrashCase.topicId` yerine güncel `entry: { topicId }` üzerinden kur; gizli veya
+  birleşmiş dönüş başlıklarında yayım iddiası ya da yazar 404 bağlantısı üretme; yarış
+  testlerinde dış transaction'da manuel kilit alma, `pg_locks` üzerinden hem
+  `topic-state` hem `entry-state` `ExclusiveLock` varlığını doğrula; API hata önceliği
+  belgelerini koddaki exact sıraya göre yaz.
