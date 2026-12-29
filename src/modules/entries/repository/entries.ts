@@ -54,7 +54,7 @@ export async function lockEntryState(
   entryId: string,
 ): Promise<void> {
   await transaction.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${`entry-state:${entryId}`}, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${`entry-state:${entryId.toLowerCase()}`}, 0))
   `;
 }
 

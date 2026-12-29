@@ -300,6 +300,7 @@ paths:
   /api/v1/me/trash:
     get:
       operationId: listOwnEntryTrash
+      description: Yazarın kendi çöp kutusu kayıtlarını döndürür. entry.topic güncel dönüş başlığını, topic ise değiştirilmez tarihsel vaka başlığını taşır.
       tags: [Account]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -902,6 +903,7 @@ paths:
   /api/v1/moderation/revival-requests:
     get:
       operationId: listEntryRevivalRequests
+      description: Açık canlandırma isteklerini döndürür. entry.topic kabul kararının yayımlanacağı güncel dönüş başlığını, trashCase.topic ise değiştirilmez tarihsel vaka başlığını taşır.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -951,6 +953,7 @@ paths:
   /api/v1/moderation/appeals:
     get:
       operationId: listEntryAppeals
+      description: Açık itirazları döndürür. entry.topic kabul kararının yayımlanacağı güncel dönüş başlığını, topic ve topicTitleSnapshot ise değiştirilmez tarihsel vaka başlık kaydını taşır.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -1047,7 +1050,7 @@ paths:
     post:
       {
         operationId: moveEntry,
-        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED döner.",
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED, entry için açık canlandırma veya itiraz incelemesi sürüyorsa 409 TRASH_CASE_CONFLICT döner.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MoveEntry" },
         responses:
@@ -1145,7 +1148,7 @@ paths:
     post:
       {
         operationId: mergeTopic,
-        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED döner.",
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED, kaynak başlıkta açık canlandırma veya itiraz incelemesi süren bir entry varsa 409 TRASH_CASE_CONFLICT döner.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MergeTopic" },
         responses:

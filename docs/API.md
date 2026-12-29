@@ -391,30 +391,30 @@ hâlde ileti anonim yazılır ve istek yine `201` döner.
 
 ### Moderation
 
-| Method | Path                                                                       | Auth             | Açıklama                                                                                                   |
-| ------ | -------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/moderation/dashboard`                                             | MOD/ADMIN        | Dashboard sayaçları                                                                                        |
-| GET    | `/api/v1/moderation/reports`                                               | FORMAT/LEGAL     | Ayrı format/hukuk kuyrukları                                                                               |
-| GET    | `/api/v1/moderation/reports/{reportId}`                                    | FORMAT/LEGAL     | Karar, madde ve işlem geçmişi                                                                              |
-| POST   | `/api/v1/moderation/reports/{reportId}/resolve`                            | Exact cap + CSRF | Gerekçeyi `ACCEPTED` olarak karara bağla                                                                   |
-| POST   | `/api/v1/moderation/reports/{reportId}/reject`                             | Exact cap + CSRF | Gerekçeyi `REJECTED` olarak karara bağla                                                                   |
-| POST   | `/api/v1/moderation/contact-messages/{messageId}/handle`                   | MOD/ADMIN + CSRF | İletişim iletisini "ele alındı" işaretle                                                                   |
-| POST   | `/api/v1/moderation/entries/{entryId}/hide`                                | FORMAT + CSRF    | Entry gizle; accepted Gammaz bağlanabilir                                                                  |
-| POST   | `/api/v1/moderation/entries/{entryId}/restore`                             | FORMAT + CSRF    | Entry geri yükle                                                                                           |
-| POST   | `/api/v1/moderation/entries/{entryId}/move`                                | FORMAT + CSRF    | Entry ID'yi koruyarak ACTIVE topic'e taşı; kaynakta etkin yazma kilidi varsa `409 TOPIC_WRITE_LOCKED`      |
-| POST   | `/api/v1/moderation/topics/{topicId}/hide`                                 | FORMAT + CSRF    | Topic gizle; accepted Gammaz bağlanabilir                                                                  |
-| POST   | `/api/v1/moderation/topics/{topicId}/restore`                              | FORMAT + CSRF    | Topic geri yükle                                                                                           |
-| POST   | `/api/v1/moderation/topics/{topicId}/rename`                               | FORMAT + CSRF    | Alias bırakarak yeniden adlandır                                                                           |
-| GET    | `/api/v1/moderation/topics/lookup`                                         | MOD/ADMIN        | `q` ile taşıma/birleştirme hedefi başlık araması (en çok 8)                                                |
-| POST   | `/api/v1/moderation/topics/{topicId}/merge`                                | FORMAT + CSRF    | Source'u target'a transaction içinde birleştir; kaynakta etkin yazma kilidi varsa `409 TOPIC_WRITE_LOCKED` |
-| GET    | `/api/v1/moderation/users`                                                 | MOD/ADMIN        | `q` ile paginated user listesi                                                                             |
-| POST   | `/api/v1/moderation/users/{userId}/suspend`                                | MOD/ADMIN + CSRF | Yetki matrisi içinde suspend ve session revoke                                                             |
-| POST   | `/api/v1/moderation/users/{userId}/unsuspend`                              | MOD/ADMIN + CSRF | Kullanıcıyı aktifleştir                                                                                    |
-| GET    | `/api/v1/moderation/audit`                                                 | MOD/ADMIN        | Filtrelenebilir append-only audit log                                                                      |
-| POST   | `/api/v1/admin/users/{userId}/grant-gammaz`                                | ADMIN + CSRF     | İlk aşama self-admin GAMMAZ capability grant                                                               |
-| POST   | `/api/v1/admin/users/{userId}/revoke-gammaz`                               | ADMIN + CSRF     | GAMMAZ capability revoke; geçmiş korunur                                                                   |
-| POST   | `/api/v1/admin/users/{userId}/moderation-capabilities/{capability}/grant`  | ADMIN + CSRF     | Self-admin capability grant                                                                                |
-| POST   | `/api/v1/admin/users/{userId}/moderation-capabilities/{capability}/revoke` | ADMIN + CSRF     | Capability revoke; geçmiş korunur                                                                          |
+| Method | Path                                                                       | Auth             | Açıklama                                                                                                                                                                       |
+| ------ | -------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/v1/moderation/dashboard`                                             | MOD/ADMIN        | Dashboard sayaçları                                                                                                                                                            |
+| GET    | `/api/v1/moderation/reports`                                               | FORMAT/LEGAL     | Ayrı format/hukuk kuyrukları                                                                                                                                                   |
+| GET    | `/api/v1/moderation/reports/{reportId}`                                    | FORMAT/LEGAL     | Karar, madde ve işlem geçmişi                                                                                                                                                  |
+| POST   | `/api/v1/moderation/reports/{reportId}/resolve`                            | Exact cap + CSRF | Gerekçeyi `ACCEPTED` olarak karara bağla                                                                                                                                       |
+| POST   | `/api/v1/moderation/reports/{reportId}/reject`                             | Exact cap + CSRF | Gerekçeyi `REJECTED` olarak karara bağla                                                                                                                                       |
+| POST   | `/api/v1/moderation/contact-messages/{messageId}/handle`                   | MOD/ADMIN + CSRF | İletişim iletisini "ele alındı" işaretle                                                                                                                                       |
+| POST   | `/api/v1/moderation/entries/{entryId}/hide`                                | FORMAT + CSRF    | Entry gizle; accepted Gammaz bağlanabilir                                                                                                                                      |
+| POST   | `/api/v1/moderation/entries/{entryId}/restore`                             | FORMAT + CSRF    | Entry geri yükle                                                                                                                                                               |
+| POST   | `/api/v1/moderation/entries/{entryId}/move`                                | FORMAT + CSRF    | Entry ID'yi koruyarak ACTIVE topic'e taşı; kaynakta etkin yazma kilidi varsa `409 TOPIC_WRITE_LOCKED`, açık canlandırma/itiraz incelemesi varsa `409 TRASH_CASE_CONFLICT`      |
+| POST   | `/api/v1/moderation/topics/{topicId}/hide`                                 | FORMAT + CSRF    | Topic gizle; accepted Gammaz bağlanabilir                                                                                                                                      |
+| POST   | `/api/v1/moderation/topics/{topicId}/restore`                              | FORMAT + CSRF    | Topic geri yükle                                                                                                                                                               |
+| POST   | `/api/v1/moderation/topics/{topicId}/rename`                               | FORMAT + CSRF    | Alias bırakarak yeniden adlandır                                                                                                                                               |
+| GET    | `/api/v1/moderation/topics/lookup`                                         | MOD/ADMIN        | `q` ile taşıma/birleştirme hedefi başlık araması (en çok 8)                                                                                                                    |
+| POST   | `/api/v1/moderation/topics/{topicId}/merge`                                | FORMAT + CSRF    | Source'u target'a transaction içinde birleştir; kaynakta etkin yazma kilidi varsa `409 TOPIC_WRITE_LOCKED`, açık canlandırma/itiraz incelemesi varsa `409 TRASH_CASE_CONFLICT` |
+| GET    | `/api/v1/moderation/users`                                                 | MOD/ADMIN        | `q` ile paginated user listesi                                                                                                                                                 |
+| POST   | `/api/v1/moderation/users/{userId}/suspend`                                | MOD/ADMIN + CSRF | Yetki matrisi içinde suspend ve session revoke                                                                                                                                 |
+| POST   | `/api/v1/moderation/users/{userId}/unsuspend`                              | MOD/ADMIN + CSRF | Kullanıcıyı aktifleştir                                                                                                                                                        |
+| GET    | `/api/v1/moderation/audit`                                                 | MOD/ADMIN        | Filtrelenebilir append-only audit log                                                                                                                                          |
+| POST   | `/api/v1/admin/users/{userId}/grant-gammaz`                                | ADMIN + CSRF     | İlk aşama self-admin GAMMAZ capability grant                                                                                                                                   |
+| POST   | `/api/v1/admin/users/{userId}/revoke-gammaz`                               | ADMIN + CSRF     | GAMMAZ capability revoke; geçmiş korunur                                                                                                                                       |
+| POST   | `/api/v1/admin/users/{userId}/moderation-capabilities/{capability}/grant`  | ADMIN + CSRF     | Self-admin capability grant                                                                                                                                                    |
+| POST   | `/api/v1/admin/users/{userId}/moderation-capabilities/{capability}/revoke` | ADMIN + CSRF     | Capability revoke; geçmiş korunur                                                                                                                                              |
 
 Yeni Gammaz kararları immutable `GammazDecision` kaydında `FORMAT|LEGAL` track'i,
 `ACCEPTED|REJECTED` sonucu, ilgili anayasa maddeleri ve gerekçeyle saklanır. Kabul edilen kararın
@@ -543,6 +543,17 @@ entry'sinin canlandırma veya itiraz kararını veremez; bu durum `403
 MODERATION_CONFLICT_OF_INTEREST` döner. Açık vaka yokken gelen istek `404 TRASH_CASE_NOT_FOUND`,
 zaten açık bir canlandırma isteği varken gelen ikinci istek `409 REVIVAL_REQUEST_OPEN`, itiraza
 taşınmış vakada yeni canlandırma isteği `409 APPEAL_ALREADY_SUBMITTED` verir.
+
+Açık bir canlandırma isteği veya itiraz incelemesi sürerken `moveEntry` ve `mergeTopic`
+(hedef entry'nin güncel `entry.topicId` başlığı üzerinden) `409 TRASH_CASE_CONFLICT` döner;
+`requestEntryRevival`, `submitEntryAppeal`, `decideEntryRevival`, `decideEntryAppeal`,
+`moveEntry` ve `mergeTopic` aynı `user-state(shared) → topic-state → entry-state` kilit
+sırasıyla serileşir. İnceleme öncesinde taşınma veya birleşme yaşanmışsa tarihsel
+`trashCase.topic`, `appeal.topic` ve `appeal.topicTitleSnapshot` kayıtları değiştirilmez;
+`GET /api/v1/me/trash`, `GET /api/v1/moderation/revival-requests` ve
+`GET /api/v1/moderation/appeals` yanıtlarında `entry.topic` güncel dönüş başlığını taşır.
+Kabul kararları dönüş başlığının `MERGED` olduğunu görürse `409 TOPIC_MERGED` döner; denetim ve
+outbox kayıtlarına `historicalTopicId` ile `currentTopicId` ayrı yazılır.
 
 Bu hattın kendine ait error code'ları:
 

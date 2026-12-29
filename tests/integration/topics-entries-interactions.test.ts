@@ -15,6 +15,7 @@ import { GET as getHealth } from "@/app/api/health/route";
 import { GET as getReady } from "@/app/api/ready/route";
 import { GET as getSessionResponse } from "@/app/api/v1/auth/session/route";
 import { GET as getDashboardResponse } from "@/app/api/v1/moderation/dashboard/route";
+import { POST as moveEntryResponse } from "@/app/api/v1/moderation/entries/[entryId]/move/route";
 import { PUT as putVoteResponse } from "@/app/api/v1/entries/[entryId]/vote/route";
 import { CSRF_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/config/app";
 import { tokenizeEntryBody } from "@/modules/entries/domain/renderer";
@@ -80,6 +81,7 @@ import {
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
 import { lockTopicState } from "@/modules/topics/repository/topics";
+import { lockEntryState } from "@/modules/entries/repository/entries";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
 import {
@@ -6949,6 +6951,581 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
     await expect(
       integrationDatabase.entry.findUniqueOrThrow({ where: { id: created.entry.id } }),
     ).resolves.toMatchObject({ status: "ACTIVE", hiddenAt: null });
+  });
+
+  it("blocks moveEntry and mergeTopic during an open revival review while allowing target-topic merges and closed cases", async () => {
+    const author = await createUser("trash_block_author");
+    const moderator = await createUser("trash_block_mod");
+    const decider = await createUser("trash_block_decider");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await Promise.all([
+      grantReviewCapability(moderator.id, "FORMAT_MODERATOR"),
+      grantReviewCapability(decider.id, "APPEAL_DECIDER"),
+    ]);
+
+    const source = await createTopic(author.id, "Açık İnceleme Kaynağı");
+    const otherSource = await createTopic(author.id, "Hedefe Birleşecek Başlık");
+    const target = await createTopic(author.id, "Açık İnceleme Hedefi");
+    await deleteEntry(integrationDatabase, actor(author.id), source.entry.id);
+
+    const revisedBody =
+      "Açık canlandırma incelemesi sürerken taşıma ve birleştirme engellenmelidir.";
+    const request = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      source.entry.id,
+      { body: revisedBody },
+    );
+
+    const actionsBefore = await integrationDatabase.moderationAction.count({
+      where: { targetId: { in: [source.entry.id, source.topic.id] } },
+    });
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), source.entry.id, {
+        targetTopicId: target.topic.id,
+        reason: "Açık canlandırma varken tekil taşıma engellenmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+        targetTopicId: target.topic.id,
+        reason: "Açık canlandırma varken kaynak birleştirme engellenmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    expect(
+      await integrationDatabase.moderationAction.count({
+        where: { targetId: { in: [source.entry.id, source.topic.id] } },
+      }),
+    ).toBe(actionsBefore);
+
+    // Hedefte açık inceleme bulunması başka bir başlığın hedefe birleştirilmesini engellemez.
+    await mergeTopic(integrationDatabase, actor(moderator.id), otherSource.topic.id, {
+      targetTopicId: source.topic.id,
+      reason: "Hedef başlıkta açık inceleme olsa da birleşme serbesttir.",
+    });
+
+    await decideEntryRevival(integrationDatabase, actor(decider.id), request.id, "REJECTED", {
+      rationale: "İnceleme sonuçlandıktan sonra taşıma ve birleştirme yeniden açılır.",
+    });
+    await moveEntry(integrationDatabase, actor(moderator.id), source.entry.id, {
+      targetTopicId: target.topic.id,
+      reason: "Reddedilen inceleme sonrası taşıma izinlidir.",
+    });
+    await mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+      targetTopicId: target.topic.id,
+      reason: "Reddedilen inceleme sonrası birleştirme izinlidir.",
+    });
+
+    // Doğrudan moderatör restore işlemi açık vakayı kapatır ve taşıma/birleştirmeyi açar.
+    const hiddenTopic = await createTopic(author.id, "Doğrudan Geri Açılan Çöp Başlığı");
+    await setEntryVisibility(integrationDatabase, actor(moderator.id), hiddenTopic.entry.id, true, {
+      reason: "Doğrudan restore testinde gizleme vakası açıldı.",
+    });
+    await requestEntryRevival(integrationDatabase, actor(author.id), hiddenTopic.entry.id, {
+      body: "Doğrudan restore edildiğinde vaka kapanır ve başlık taşınabilir.",
+    });
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), hiddenTopic.entry.id, {
+        targetTopicId: target.topic.id,
+        reason: "Restore öncesinde açık canlandırma taşımayı durdurur.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    await setEntryVisibility(
+      integrationDatabase,
+      actor(moderator.id),
+      hiddenTopic.entry.id,
+      false,
+      { reason: "Moderatör doğrudan geri açarak çöp vakasını kapattı." },
+    );
+    await moveEntry(integrationDatabase, actor(moderator.id), hiddenTopic.entry.id, {
+      targetTopicId: target.topic.id,
+      reason: "Kapanan vakada tekil taşıma serbesttir.",
+    });
+    await mergeTopic(integrationDatabase, actor(moderator.id), hiddenTopic.topic.id, {
+      targetTopicId: target.topic.id,
+      reason: "Kapanan vakada birleştirme serbesttir.",
+    });
+  });
+
+  it("preserves immutable historical trash/appeal topic records while guarding and displaying the current destination topic", async () => {
+    const author = await createUser("trash_drift_author");
+    const moderator = await createUser("trash_drift_mod");
+    const decider = await createUser("trash_drift_decider");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await Promise.all([
+      grantReviewCapability(moderator.id, "FORMAT_MODERATOR"),
+      grantReviewCapability(decider.id, "APPEAL_DECIDER"),
+    ]);
+
+    const topicA = await createTopic(author.id, "Tarihsel Başlık A");
+    const topicB = await createTopic(author.id, "Güncel Başlık B");
+    const topicC = await createTopic(author.id, "Üçüncü Başlık C");
+    await deleteEntry(integrationDatabase, actor(author.id), topicA.entry.id);
+
+    // Henüz açık canlandırma/itiraz yokken entry B'ye taşınır; vaka A'da kalır.
+    await moveEntry(integrationDatabase, actor(moderator.id), topicA.entry.id, {
+      targetTopicId: topicB.topic.id,
+      reason: "İnceleme öncesinde entry güncel başlık B'ye taşındı.",
+    });
+    const trashCase = await integrationDatabase.entryTrashCase.findFirstOrThrow({
+      where: { entryId: topicA.entry.id, closedAt: null },
+    });
+    expect(trashCase.topicId).toBe(topicA.topic.id);
+    await expect(
+      integrationDatabase.entryTrashCase.update({
+        where: { id: trashCase.id },
+        data: { topicId: topicB.topic.id },
+      }),
+    ).rejects.toThrow(/entry trash case permits only one close transition/);
+
+    const ownTrash = await listOwnEntryTrash(integrationDatabase, author.id, {
+      skip: 0,
+      take: 20,
+    });
+    expect(ownTrash.items[0]).toMatchObject({
+      topicId: topicA.topic.id,
+      topic: { id: topicA.topic.id, title: "Tarihsel Başlık A" },
+      entry: {
+        topicId: topicB.topic.id,
+        topic: { id: topicB.topic.id, title: "Güncel Başlık B" },
+      },
+    });
+
+    const revisedBody =
+      "Taşınmış vakadaki düzeltilmiş metin güncel dönüş başlığı B altında yayımlanmalıdır.";
+    const revival = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      topicA.entry.id,
+      { body: revisedBody },
+    );
+    const revivalQueue = await listRevivalQueue(integrationDatabase, actor(decider.id), {
+      skip: 0,
+      take: 20,
+    });
+    expect(revivalQueue.items[0]).toMatchObject({
+      id: revival.id,
+      trashCase: {
+        topicId: topicA.topic.id,
+        topic: { id: topicA.topic.id, title: "Tarihsel Başlık A" },
+      },
+      entry: {
+        topicId: topicB.topic.id,
+        topic: { id: topicB.topic.id, title: "Güncel Başlık B" },
+      },
+    });
+
+    const revivalDecision = await decideEntryRevival(
+      integrationDatabase,
+      actor(decider.id),
+      revival.id,
+      "REJECTED",
+      { rationale: "İtiraz aşamasında başlık ayrımını doğrulamak için reddedildi." },
+    );
+    const revivalAudit = await integrationDatabase.auditLog.findFirstOrThrow({
+      where: { entityType: "EntryRevivalDecision", entityId: revivalDecision.id },
+    });
+    expect(revivalAudit.metadata).toMatchObject({
+      historicalTopicId: topicA.topic.id,
+      currentTopicId: topicB.topic.id,
+    });
+
+    const appeal = await submitEntryAppeal(integrationDatabase, actor(author.id), topicA.entry.id, {
+      correction: "İçerik somut sözlük tanımına kavuşturuldu.",
+      defense: "Reddedilen sürüm taşınmış başlık B ile de tam anlamlı ve bağımsızdır.",
+    });
+    const appealQueue = await listAppealQueue(integrationDatabase, actor(decider.id), {
+      skip: 0,
+      take: 20,
+    });
+    expect(appealQueue.items[0]).toMatchObject({
+      id: appeal.id,
+      topicId: topicA.topic.id,
+      topicTitleSnapshot: "Tarihsel Başlık A",
+      topic: { id: topicA.topic.id, title: "Tarihsel Başlık A" },
+      trashCase: {
+        topicId: topicA.topic.id,
+        topic: { id: topicA.topic.id, title: "Tarihsel Başlık A" },
+      },
+      entry: {
+        topicId: topicB.topic.id,
+        topic: { id: topicB.topic.id, title: "Güncel Başlık B" },
+      },
+    });
+
+    // Açık itiraz güncel başlık B'yi ve entry'yi korur; artık boş kalan A'yı yanlışlıkla engellemez.
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), topicA.entry.id, {
+        targetTopicId: topicC.topic.id,
+        reason: "Açık itiraz varken entry C'ye taşınamamalıdır.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), topicB.topic.id, {
+        targetTopicId: topicC.topic.id,
+        reason: "Açık itiraz varken güncel başlık B birleştirilememelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    await mergeTopic(integrationDatabase, actor(moderator.id), topicA.topic.id, {
+      targetTopicId: topicC.topic.id,
+      reason: "Entry artık B'de olduğu için A'nın birleştirilmesi engellenmez.",
+    });
+
+    const appealDecision = await decideEntryAppeal(
+      integrationDatabase,
+      actor(decider.id),
+      appeal.id,
+      "ACCEPTED",
+      { rationale: "Kabul kararı entry'yi güncel başlık B altında yeniden yayımlar." },
+    );
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: topicA.entry.id } }),
+    ).toMatchObject({ topicId: topicB.topic.id, status: "ACTIVE" });
+    await expectExactTopicCounter(topicB.topic.id);
+    const appealAudit = await integrationDatabase.auditLog.findFirstOrThrow({
+      where: { entityType: "EntryAppealDecision", entityId: appealDecision.id },
+    });
+    expect(appealAudit.metadata).toMatchObject({
+      historicalTopicId: topicA.topic.id,
+      currentTopicId: topicB.topic.id,
+    });
+    const appealOutbox = await integrationDatabase.outboxEvent.findFirstOrThrow({
+      where: { eventType: "entry.appeal_decided", aggregateId: appealDecision.id },
+    });
+    expect(appealOutbox.payload).toMatchObject({
+      historicalTopicId: topicA.topic.id,
+      currentTopicId: topicB.topic.id,
+    });
+    expect(
+      await integrationDatabase.entryTrashCase.findUniqueOrThrow({ where: { id: trashCase.id } }),
+    ).toMatchObject({ topicId: topicA.topic.id, closedAt: expect.any(Date) });
+    expect(
+      await integrationDatabase.entryAppeal.findUniqueOrThrow({ where: { id: appeal.id } }),
+    ).toMatchObject({
+      topicId: topicA.topic.id,
+      topicTitleSnapshot: "Tarihsel Başlık A",
+    });
+
+    // Reddedilen itiraz sonrasında güncel başlık kalıcı olarak kilitli kalmaz.
+    const secondTopic = await createTopic(author.id, "Reddedilen İtiraz Başlığı");
+    await deleteEntry(integrationDatabase, actor(author.id), secondTopic.entry.id);
+    const secondRevival = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      secondTopic.entry.id,
+      { body: "İkinci vaka canlandırma metni ret sonrası itiraza taşınacaktır." },
+    );
+    await decideEntryRevival(integrationDatabase, actor(decider.id), secondRevival.id, "REJECTED", {
+      rationale: "İtiraza geçiş için reddedildi.",
+    });
+    const secondAppeal = await submitEntryAppeal(
+      integrationDatabase,
+      actor(author.id),
+      secondTopic.entry.id,
+      {
+        correction: "İkinci vaka düzeltmesi.",
+        defense: "İkinci vaka için somut savunma metni yeterince ayrıntılıdır.",
+      },
+    );
+    await decideEntryAppeal(integrationDatabase, actor(decider.id), secondAppeal.id, "REJECTED", {
+      rationale: "Ret sonrası başlık birleştirme tekrar açılmalıdır.",
+    });
+    await mergeTopic(integrationDatabase, actor(moderator.id), secondTopic.topic.id, {
+      targetTopicId: topicC.topic.id,
+      reason: "Reddedilen itiraz sonrası birleştirme serbesttir.",
+    });
+  });
+
+  it("serializes revival/appeal submission against mergeTopic deterministically and avoids caching 409 TRASH_CASE_CONFLICT on HTTP move", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const author = await createUser("trash_race_author");
+    const moderator = await createUser("trash_race_mod");
+    const decider = await createUser("trash_race_decider");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await Promise.all([
+      grantReviewCapability(moderator.id, "FORMAT_MODERATOR"),
+      grantReviewCapability(decider.id, "APPEAL_DECIDER"),
+    ]);
+    const target = await createTopic(author.id, "Yarış Hedefi Başlığı");
+
+    async function waitForBlockingHolder(
+      holderPid: number,
+      isSettled: () => boolean,
+      label: string,
+    ) {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        if (isSettled()) throw new Error(`${label}_SETTLED_BEFORE_BLOCKING`);
+        const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
+          SELECT COUNT(*)::int AS count
+          FROM pg_stat_activity
+          WHERE ${holderPid} = ANY(pg_blocking_pids(pid))
+        `;
+        if ((row?.count ?? 0) >= 1) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error(`${label}_LOCK_WAITER_NOT_OBSERVED`);
+    }
+
+    // 3a. requestEntryRevival kilidi tutarken mergeTopic bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
+    const topic3a = await createTopic(author.id, "Yarış 3a Kaynağı");
+    await deleteEntry(integrationDatabase, actor(author.id), topic3a.entry.id);
+    let merge3aPromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, topic3a.topic.id);
+          await lockEntryState(transaction, topic3a.entry.id);
+          await requestEntryRevival(transaction, actor(author.id), topic3a.entry.id, {
+            body: "3a canlandırma isteği commit edilmeden birleşmeyi engellemelidir.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          merge3aPromise = mergeTopic(integrationDatabase, actor(moderator.id), topic3a.topic.id, {
+            targetTopicId: target.topic.id,
+            reason: "Canlandırma commit olduktan sonra reddedilecek birleşme.",
+          });
+          void merge3aPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "MERGE_AFTER_REVIVAL");
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (merge3aPromise) await Promise.allSettled([merge3aPromise]);
+    }
+    await expect(merge3aPromise).rejects.toMatchObject({
+      code: "TRASH_CASE_CONFLICT",
+      status: 409,
+    });
+
+    // 3b. mergeTopic kilidi tutarken requestEntryRevival bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
+    const topic3b = await createTopic(author.id, "Yarış 3b Kaynağı");
+    await deleteEntry(integrationDatabase, actor(author.id), topic3b.entry.id);
+    let revival3bPromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, [topic3b.topic.id, target.topic.id]);
+          await mergeTopic(transaction, actor(moderator.id), topic3b.topic.id, {
+            targetTopicId: target.topic.id,
+            reason: "Canlandırma öncesinde commit edilen birleşme.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          revival3bPromise = requestEntryRevival(
+            integrationDatabase,
+            actor(author.id),
+            topic3b.entry.id,
+            { body: "3b birleşme sonrasında çakışma almalıdır." },
+          );
+          void revival3bPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "REVIVAL_AFTER_MERGE");
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (revival3bPromise) await Promise.allSettled([revival3bPromise]);
+    }
+    await expect(revival3bPromise).rejects.toMatchObject({
+      code: "TRASH_CASE_CONFLICT",
+      status: 409,
+    });
+    expect(
+      await integrationDatabase.entryRevivalRequest.count({
+        where: { entryId: topic3b.entry.id },
+      }),
+    ).toBe(0);
+
+    // 3c. submitEntryAppeal ↔ mergeTopic deterministik serileştirmesi.
+    const topic3c1 = await createTopic(author.id, "Yarış 3c1 Kaynağı");
+    await deleteEntry(integrationDatabase, actor(author.id), topic3c1.entry.id);
+    const rev3c1 = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      topic3c1.entry.id,
+      { body: "3c1 itiraz yarışı için reddedilecek canlandırma sürümü." },
+    );
+    await decideEntryRevival(integrationDatabase, actor(decider.id), rev3c1.id, "REJECTED", {
+      rationale: "İtiraz yarışı hazırlığı için reddedildi.",
+    });
+    let merge3c1Promise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, topic3c1.topic.id);
+          await lockEntryState(transaction, topic3c1.entry.id);
+          await submitEntryAppeal(transaction, actor(author.id), topic3c1.entry.id, {
+            correction: "3c1 itiraz düzeltmesi.",
+            defense: "3c1 itirazı commit edilmeden birleşmeyi durdurmalıdır.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          merge3c1Promise = mergeTopic(
+            integrationDatabase,
+            actor(moderator.id),
+            topic3c1.topic.id,
+            {
+              targetTopicId: target.topic.id,
+              reason: "İtiraz commit olduktan sonra reddedilecek birleşme.",
+            },
+          );
+          void merge3c1Promise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "MERGE_AFTER_APPEAL");
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (merge3c1Promise) await Promise.allSettled([merge3c1Promise]);
+    }
+    await expect(merge3c1Promise).rejects.toMatchObject({
+      code: "TRASH_CASE_CONFLICT",
+      status: 409,
+    });
+
+    const topic3c2 = await createTopic(author.id, "Yarış 3c2 Kaynağı");
+    await deleteEntry(integrationDatabase, actor(author.id), topic3c2.entry.id);
+    const rev3c2 = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      topic3c2.entry.id,
+      { body: "3c2 itiraz yarışı için reddedilecek canlandırma sürümü." },
+    );
+    await decideEntryRevival(integrationDatabase, actor(decider.id), rev3c2.id, "REJECTED", {
+      rationale: "İkinci itiraz yarışı hazırlığı için reddedildi.",
+    });
+    let appeal3c2Promise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, [topic3c2.topic.id, target.topic.id]);
+          await mergeTopic(transaction, actor(moderator.id), topic3c2.topic.id, {
+            targetTopicId: target.topic.id,
+            reason: "İtiraz öncesinde commit edilen birleşme.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          appeal3c2Promise = submitEntryAppeal(
+            integrationDatabase,
+            actor(author.id),
+            topic3c2.entry.id,
+            {
+              correction: "3c2 itiraz düzeltmesi.",
+              defense: "3c2 itirazı birleşme sonrasında çakışma almalıdır.",
+            },
+          );
+          void appeal3c2Promise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "APPEAL_AFTER_MERGE");
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (appeal3c2Promise) await Promise.allSettled([appeal3c2Promise]);
+    }
+    await expect(appeal3c2Promise).rejects.toMatchObject({
+      code: "TRASH_CASE_CONFLICT",
+      status: 409,
+    });
+    expect(
+      await integrationDatabase.entryAppeal.count({
+        where: { entryId: topic3c2.entry.id },
+      }),
+    ).toBe(0);
+
+    // 3d. Gerçek HTTP move rotasında 409 TRASH_CASE_CONFLICT idempotency kaydına yazılmaz.
+    const httpTopic = await createTopic(author.id, "HTTP Taşıma Idempotency Başlığı");
+    await deleteEntry(integrationDatabase, actor(author.id), httpTopic.entry.id);
+    const httpRevival = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      httpTopic.entry.id,
+      { body: "HTTP idempotency sınaması için açık canlandırma isteği." },
+    );
+    const modSession = await createPersistedSession(moderator.id);
+    const origin = applicationOrigin();
+    const idempotencyKey = randomUUID();
+    const makeMoveRequest = () =>
+      moveEntryResponse(
+        new NextRequest(`${origin}/api/v1/moderation/entries/${httpTopic.entry.id}/move`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: sessionCookie(modSession.token, modSession.csrfToken),
+            Origin: origin,
+            "X-CSRF-Token": modSession.csrfToken,
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({
+            targetTopicId: target.topic.id,
+            reason: "Açık inceleme kalkınca aynı anahtarla yeniden denenecek taşıma.",
+          }),
+        }),
+        { params: Promise.resolve({ entryId: httpTopic.entry.id }) },
+      );
+
+    const blockedResponse = await makeMoveRequest();
+    expect(blockedResponse.status).toBe(409);
+    await expect(blockedResponse.json()).resolves.toMatchObject({
+      error: { code: "TRASH_CASE_CONFLICT" },
+    });
+    expect(
+      await integrationDatabase.idempotencyRecord.count({
+        where: { actorId: moderator.id, key: idempotencyKey },
+      }),
+    ).toBe(0);
+
+    await decideEntryRevival(integrationDatabase, actor(decider.id), httpRevival.id, "REJECTED", {
+      rationale: "Aynı idempotency anahtarıyla yeniden deneme için reddedildi.",
+    });
+    const retriedResponse = await makeMoveRequest();
+    expect(retriedResponse.status).toBe(200);
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: httpTopic.entry.id } }),
+    ).toMatchObject({ topicId: target.topic.id });
   });
 });
 

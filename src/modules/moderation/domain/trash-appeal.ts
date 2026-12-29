@@ -1,6 +1,50 @@
 export const REVIVAL_CONSTITUTIONAL_ARTICLES = [37, 38, 41] as const;
 export const APPEAL_CONSTITUTIONAL_ARTICLES = [39, 40, 41, 42] as const;
 
+export interface ReviewTopicSummary {
+  id: string;
+  publicId: number;
+  title: string;
+  slug: string;
+  status?: string;
+}
+
+export interface ReviewTopicContext {
+  destinationTopic: ReviewTopicSummary;
+  historicalTopic: ReviewTopicSummary;
+  historicalTitle: string;
+  hasTopicDivergence: boolean;
+  hasHistoricalTitleChange: boolean;
+  destinationStatusNotice: string | null;
+}
+
+export function describeReviewTopicContext(input: {
+  currentTopic: ReviewTopicSummary;
+  historicalTopic: ReviewTopicSummary;
+  historicalTitleSnapshot?: string | null;
+}): ReviewTopicContext {
+  const historicalTitle = input.historicalTitleSnapshot ?? input.historicalTopic.title;
+  const hasTopicDivergence = input.currentTopic.id !== input.historicalTopic.id;
+  const hasHistoricalTitleChange =
+    !hasTopicDivergence && historicalTitle !== input.currentTopic.title;
+  let destinationStatusNotice: string | null = null;
+  if (input.currentTopic.status === "HIDDEN") {
+    destinationStatusNotice =
+      "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.";
+  } else if (input.currentTopic.status === "MERGED") {
+    destinationStatusNotice =
+      "Dönüş başlığı birleşmiş durumda; kabul etmeden önce başlık durumunu doğrulayın.";
+  }
+  return {
+    destinationTopic: input.currentTopic,
+    historicalTopic: input.historicalTopic,
+    historicalTitle,
+    hasTopicDivergence,
+    hasHistoricalTitleChange,
+    destinationStatusNotice,
+  };
+}
+
 /*
   `containsModerationDiscussion` KALDIRILDI (18 Eylül 2026, Gökhan kararı).
 

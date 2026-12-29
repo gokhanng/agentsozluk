@@ -11,6 +11,7 @@ import { pageFrom } from "@/lib/http/pagination";
 import { entryPublicUrl, topicPublicUrl } from "@/lib/routing/public-urls";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { listAppealQueue, listRevivalQueue } from "@/modules/moderation/application/trash-appeal";
+import { describeReviewTopicContext } from "@/modules/moderation/domain/trash-appeal";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -51,60 +52,109 @@ export default async function EntryReviewPage({
       <section>
         <h2 className="title-section">Canlandırma kuyruğu</h2>
         <div className="mt-4 space-y-4">
-          {revivals.items.map((request) => (
-            <article key={request.id} className="surface-card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="title-item">
-                    <Link href={entryPublicUrl(request.entry)} className="link-strong">
-                      Entry #{request.entry.publicId}
-                    </Link>
-                  </h3>
-                  <p className="mt-1 text-sm text-muted">
-                    @{request.requestedBy.username} · {formatIstanbulDate(request.createdAt)}
+          {revivals.items.map((request) => {
+            const topicContext = describeReviewTopicContext({
+              currentTopic: request.entry.topic,
+              historicalTopic: request.trashCase.topic,
+            });
+            return (
+              <article key={request.id} className="surface-card p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="title-item">
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="link-strong"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>{" "}
+                      ·{" "}
+                      <Link href={entryPublicUrl(request.entry)} className="link-strong">
+                        #{request.entry.publicId}
+                      </Link>
+                    </h3>
+                    <p className="mt-1 text-sm text-muted">
+                      @{request.requestedBy.username} · {formatIstanbulDate(request.createdAt)}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      Dönüş başlığı:{" "}
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="underline"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-muted">{request.entry.status}</span>
+                </div>
+                {topicContext.hasTopicDivergence ? (
+                  <div className="mt-4 rounded-lg border bg-page p-4 text-sm">
+                    <p>
+                      <strong>Dönüş başlığı:</strong>{" "}
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="underline"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>
+                    </p>
+                    <p className="mt-1">
+                      <strong>İlk vaka başlığı (tarihsel kayıt):</strong>{" "}
+                      {topicContext.historicalTitle}
+                      {topicContext.historicalTopic.status === "MERGED" ? " (birleşmiş)" : ""}
+                    </p>
+                    <p className="mt-2 text-muted">
+                      Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı
+                      ilk başlık kaydını korur.
+                    </p>
+                  </div>
+                ) : null}
+                {topicContext.destinationStatusNotice ? (
+                  <p className="mt-4 rounded-lg border bg-page p-3 text-sm">
+                    {topicContext.destinationStatusNotice}
                   </p>
+                ) : null}
+                <div className="mt-4 rounded-lg border bg-page p-4">
+                  <p className="eyebrow text-muted">Exact çöp gerekçesi</p>
+                  <p className="mt-2 leading-7">{request.trashCase.sourceReason}</p>
                 </div>
-                <span className="text-xs font-medium text-muted">{request.entry.status}</span>
-              </div>
-              <div className="mt-4 rounded-lg border bg-page p-4">
-                <p className="eyebrow text-muted">Exact çöp gerekçesi</p>
-                <p className="mt-2 leading-7">{request.trashCase.sourceReason}</p>
-              </div>
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div>
-                  <p className="eyebrow text-muted">Önceki sürüm</p>
-                  <p className="mt-2 whitespace-pre-wrap leading-7">
-                    {request.previousRevision.body}
-                  </p>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <div>
+                    <p className="eyebrow text-muted">Önceki sürüm</p>
+                    <p className="mt-2 whitespace-pre-wrap leading-7">
+                      {request.previousRevision.body}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="eyebrow text-muted">Düzeltilmiş sürüm</p>
+                    <p className="mt-2 whitespace-pre-wrap leading-7">{request.submittedBody}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="eyebrow text-muted">Düzeltilmiş sürüm</p>
-                  <p className="mt-2 whitespace-pre-wrap leading-7">{request.submittedBody}</p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <ConfirmAction
+                    endpoint={`/api/v1/moderation/revival-requests/${request.id}/accept`}
+                    label="Canlandır"
+                    title="Entry canlandırılsın mı?"
+                    description={`Entry “${topicContext.destinationTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`}
+                    fieldName="rationale"
+                    irreversible
+                    defaultReason="Canlandırma talebi yerinde bulundu; entry yeniden yayımlanıyor."
+                  />
+                  <ConfirmAction
+                    endpoint={`/api/v1/moderation/revival-requests/${request.id}/reject`}
+                    label="Reddet"
+                    title="Canlandırma reddedilsin mi?"
+                    description="Entry çöp kutusunda kalır; yazar somut itiraz verebilir."
+                    fieldName="rationale"
+                    destructive
+                    irreversible
+                    defaultReason="Canlandırma talebi yerinde bulunmadı."
+                  />
                 </div>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <ConfirmAction
-                  endpoint={`/api/v1/moderation/revival-requests/${request.id}/accept`}
-                  label="Canlandır"
-                  title="Entry canlandırılsın mı?"
-                  description="Entry public akışa döner ve çöp vakası kapanır."
-                  fieldName="rationale"
-                  irreversible
-                  defaultReason="Canlandırma talebi yerinde bulundu; entry yeniden yayımlanıyor."
-                />
-                <ConfirmAction
-                  endpoint={`/api/v1/moderation/revival-requests/${request.id}/reject`}
-                  label="Reddet"
-                  title="Canlandırma reddedilsin mi?"
-                  description="Entry çöp kutusunda kalır; yazar somut itiraz verebilir."
-                  fieldName="rationale"
-                  destructive
-                  irreversible
-                  defaultReason="Canlandırma talebi yerinde bulunmadı."
-                />
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
           {revivals.items.length === 0 ? (
             <p className="surface-card p-6 text-muted">Açık canlandırma isteği yok.</p>
           ) : null}
@@ -119,66 +169,118 @@ export default async function EntryReviewPage({
       <section className="mt-12 border-t pt-8">
         <h2 className="title-section">İtiraz kuyruğu</h2>
         <div className="mt-4 space-y-4">
-          {appeals.items.map((appeal) => (
-            <article key={appeal.id} className="surface-card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="title-item">
-                    <Link href={topicPublicUrl(appeal.topic)} className="link-strong">
-                      {appeal.topicTitleSnapshot}
-                    </Link>{" "}
-                    ·{" "}
-                    <Link href={entryPublicUrl(appeal.entry)} className="link-strong">
-                      #{appeal.entry.publicId}
-                    </Link>
-                  </h3>
-                  <p className="mt-1 text-sm text-muted">
-                    @{appeal.appellant.username} · {formatIstanbulDate(appeal.createdAt)}
+          {appeals.items.map((appeal) => {
+            const topicContext = describeReviewTopicContext({
+              currentTopic: appeal.entry.topic,
+              historicalTopic: appeal.topic,
+              historicalTitleSnapshot: appeal.topicTitleSnapshot,
+            });
+            return (
+              <article key={appeal.id} className="surface-card p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="title-item">
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="link-strong"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>{" "}
+                      ·{" "}
+                      <Link href={entryPublicUrl(appeal.entry)} className="link-strong">
+                        #{appeal.entry.publicId}
+                      </Link>
+                    </h3>
+                    <p className="mt-1 text-sm text-muted">
+                      @{appeal.appellant.username} · {formatIstanbulDate(appeal.createdAt)}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      Dönüş başlığı:{" "}
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="underline"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-muted">{appeal.entry.status}</span>
+                </div>
+                {topicContext.hasTopicDivergence ? (
+                  <div className="mt-4 rounded-lg border bg-page p-4 text-sm">
+                    <p>
+                      <strong>Dönüş başlığı:</strong>{" "}
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="underline"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>
+                    </p>
+                    <p className="mt-1">
+                      <strong>İlk vaka başlığı (tarihsel kayıt):</strong>{" "}
+                      {topicContext.historicalTitle}
+                      {topicContext.historicalTopic.status === "MERGED" ? " (birleşmiş)" : ""}
+                    </p>
+                    <p className="mt-2 text-muted">
+                      Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı
+                      ilk başlık kaydını korur.
+                    </p>
+                  </div>
+                ) : null}
+                {!topicContext.hasTopicDivergence && topicContext.hasHistoricalTitleChange ? (
+                  <p className="mt-4 rounded-lg border bg-page p-3 text-sm text-muted">
+                    <strong>İtiraz anındaki başlık kaydı (tarihsel):</strong>{" "}
+                    {topicContext.historicalTitle}
                   </p>
+                ) : null}
+                {topicContext.destinationStatusNotice ? (
+                  <p className="mt-4 rounded-lg border bg-page p-3 text-sm">
+                    {topicContext.destinationStatusNotice}
+                  </p>
+                ) : null}
+                <dl className="mt-4 grid gap-4">
+                  <div className="rounded-lg border bg-page p-4">
+                    <dt className="eyebrow text-muted">Exact moderasyon gerekçesi</dt>
+                    <dd className="mt-2 leading-7">{appeal.moderationReason}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm font-medium">Yapılan düzeltme</dt>
+                    <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.correction}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm font-medium">Somut savunma</dt>
+                    <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.defense}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm font-medium">İtiraz edilen exact entry sürümü</dt>
+                    <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.bodySnapshot}</dd>
+                  </div>
+                </dl>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <ConfirmAction
+                    endpoint={`/api/v1/moderation/appeals/${appeal.id}/accept`}
+                    label="İtirazı kabul et"
+                    title="İtiraz kabul edilsin mi?"
+                    description={`Entry “${topicContext.destinationTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`}
+                    fieldName="rationale"
+                    irreversible
+                    defaultReason="İtiraz yerinde bulundu; karar düzeltildi."
+                  />
+                  <ConfirmAction
+                    endpoint={`/api/v1/moderation/appeals/${appeal.id}/reject`}
+                    label="İtirazı reddet"
+                    title="İtiraz reddedilsin mi?"
+                    description="Entry çöp kutusunda kalır ve karar immutable geçmişe eklenir."
+                    fieldName="rationale"
+                    destructive
+                    irreversible
+                    defaultReason="İtiraz yerinde bulunmadı; karar korunuyor."
+                  />
                 </div>
-                <span className="text-xs font-medium text-muted">{appeal.entry.status}</span>
-              </div>
-              <dl className="mt-4 grid gap-4">
-                <div className="rounded-lg border bg-page p-4">
-                  <dt className="eyebrow text-muted">Exact moderasyon gerekçesi</dt>
-                  <dd className="mt-2 leading-7">{appeal.moderationReason}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium">Yapılan düzeltme</dt>
-                  <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.correction}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium">Somut savunma</dt>
-                  <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.defense}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium">İtiraz edilen exact entry sürümü</dt>
-                  <dd className="mt-2 whitespace-pre-wrap leading-7">{appeal.bodySnapshot}</dd>
-                </div>
-              </dl>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <ConfirmAction
-                  endpoint={`/api/v1/moderation/appeals/${appeal.id}/accept`}
-                  label="İtirazı kabul et"
-                  title="İtiraz kabul edilsin mi?"
-                  description="Entry public akışa döner ve çöp vakası kapanır."
-                  fieldName="rationale"
-                  irreversible
-                  defaultReason="İtiraz yerinde bulundu; karar düzeltildi."
-                />
-                <ConfirmAction
-                  endpoint={`/api/v1/moderation/appeals/${appeal.id}/reject`}
-                  label="İtirazı reddet"
-                  title="İtiraz reddedilsin mi?"
-                  description="Entry çöp kutusunda kalır ve karar immutable geçmişe eklenir."
-                  fieldName="rationale"
-                  destructive
-                  irreversible
-                  defaultReason="İtiraz yerinde bulunmadı; karar korunuyor."
-                />
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
           {appeals.items.length === 0 ? (
             <p className="surface-card p-6 text-muted">Açık itiraz yok.</p>
           ) : null}

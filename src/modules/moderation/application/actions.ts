@@ -44,6 +44,10 @@ import {
   closeOpenTrashCaseForEntry,
   openModerationHiddenTrashCase,
 } from "@/modules/moderation/application/trash-appeal";
+import {
+  entryHasOpenTrashReview,
+  topicHasOpenTrashReview,
+} from "@/modules/moderation/repository/trash-appeal";
 import { appendAgentBehaviorFeedback } from "@/modules/moderation/application/agent-behavior-feedback";
 
 function agentBehaviorMetadata(input: ModerationReasonInput) {
@@ -394,6 +398,12 @@ export async function mergeTopic(
         409,
         "Etkin yönetici yazma kilidi bulunan başlık birleştirilemez; önce yönetici kilidi kaldırılmalıdır.",
       );
+    if (await topicHasOpenTrashReview(transaction, source.id))
+      throw new AppError(
+        "TRASH_CASE_CONFLICT",
+        409,
+        "Açık canlandırma veya itiraz incelemesi süren entry içeren başlık birleştirilemez; önce inceleme sonuçlandırılmalıdır.",
+      );
     await mergeTopicRecords(transaction, source, target.id);
     await recalculateTopicCounter(transaction, target.id);
     await recordAction(transaction, actor, {
@@ -450,6 +460,12 @@ export async function moveEntry(
         "TOPIC_WRITE_LOCKED",
         409,
         "Etkin yönetici yazma kilidi bulunan başlıktan entry taşınamaz; önce yönetici kilidi kaldırılmalıdır.",
+      );
+    if (await entryHasOpenTrashReview(transaction, entry.id))
+      throw new AppError(
+        "TRASH_CASE_CONFLICT",
+        409,
+        "Açık canlandırma veya itiraz incelemesi süren entry taşınamaz; önce inceleme sonuçlandırılmalıdır.",
       );
     const updated = await moveEntryRecord(transaction, entryId, entry.topicId, target.id);
     if (!updated)
