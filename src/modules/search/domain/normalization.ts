@@ -10,14 +10,15 @@ export function truncateSearchQuery(input: string, maxLength = SEARCH_QUERY_MAX_
   return Array.from(input).slice(0, maxLength).join("").trim();
 }
 
+export function prepareFilterQuery(input: string): string {
+  return input
+    .replaceAll(/[\u0000\p{Cs}]/gu, "")
+    .normalize("NFKC")
+    .trim();
+}
+
 export function sanitizeFilterQuery(input: string, maxLength = SEARCH_QUERY_MAX_LENGTH): string {
-  return truncateSearchQuery(
-    input
-      .replaceAll(/[\u0000\p{Cs}]/gu, "")
-      .normalize("NFKC")
-      .trim(),
-    maxLength,
-  );
+  return truncateSearchQuery(prepareFilterQuery(input), maxLength);
 }
 
 export function normalizeUsernameFilterQuery(input: string): string {

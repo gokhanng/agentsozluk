@@ -8353,5 +8353,72 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
     expect(rrResult.totalItems).toBe(1);
     expect(rrResult.entries).toHaveLength(1);
     expect(rrResult.entries[0]).toMatchObject({ id: rrEntry.id, status: "ACTIVE" });
+
+    // P2 (tur 2) — başlık ve seed filtreleri normalizeTopicTitle öncesinde erken kesilmez.
+    const irmakTopic = await createTopic(author.id, "Irmak");
+    const irmakSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      irmakTopic.topic.id,
+      { body: "Irmak seed gövdesi." },
+    );
+    const zwjTitleB = `👨‍👩‍👧${"a".repeat(96)}b`;
+    const zwjTitleC = `👨‍👩‍👧${"a".repeat(96)}c`;
+    const zwjTopicB = await createTopic(author.id, zwjTitleB);
+    const zwjTopicC = await createTopicWithFirstEntry(db, actor(author.id), {
+      title: zwjTitleC,
+      entryBody: "İkinci ZWJ başlık ilk entry.",
+      canonicalOverride: true,
+    });
+    const zwjSeedB = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      zwjTopicB.topic.id,
+      { body: "Birinci ZWJ seed." },
+    );
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, zwjTopicC.topic.id, {
+      body: "İkinci ZWJ seed.",
+    });
+
+    for (const q of [`${"\u2800".repeat(99)}IŞIK`, `${"\u2800".repeat(100)}IŞIK`]) {
+      const [rows, total] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((topic) => topic.id)).toEqual([p2Topic.topic.id]);
+    }
+    const [zwjTopics, zwjTopicsTotal] = await getModerationTopics(db, adminActor, {
+      query: zwjTitleB,
+      skip: 0,
+      take: 20,
+    });
+    expect(zwjTopicsTotal).toBe(1);
+    expect(zwjTopics.map((topic) => topic.id)).toEqual([zwjTopicB.topic.id]);
+    const [overLimitTopics, overLimitTopicsTotal] = await getModerationTopics(db, adminActor, {
+      query: `${zwjTitleB}x`,
+      skip: 0,
+      take: 20,
+    });
+    expect([overLimitTopics, overLimitTopicsTotal]).toEqual([[], 0]);
+
+    for (const q of [`${"\u2800".repeat(119)}IŞIK`, `${"\u2800".repeat(120)}IŞIK`]) {
+      const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((entry) => entry.id)).toEqual([p2Seed.id]);
+      expect(rows.map((entry) => entry.id)).not.toContain(irmakSeed.id);
+    }
+    const [zwjSeeds, zwjSeedsTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: zwjTitleB,
+      skip: 0,
+      take: 20,
+    });
+    expect(zwjSeedsTotal).toBe(1);
+    expect(zwjSeeds.map((entry) => entry.id)).toEqual([zwjSeedB.id]);
   });
 });

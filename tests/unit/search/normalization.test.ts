@@ -3,6 +3,7 @@ import {
   escapeLikePattern,
   normalizeSearchQuery,
   normalizeUsernameFilterQuery,
+  prepareFilterQuery,
   sanitizeFilterQuery,
   shouldSearchDatabase,
   truncateSearchQuery,
@@ -46,6 +47,14 @@ describe("search normalization", () => {
     expect([...emojiEdge]).toHaveLength(100);
     expect(emojiEdge).toBe(`${"a".repeat(99)}😀`);
     expect(emojiEdge).not.toMatch(/\p{Cs}/u);
+  });
+
+  it("prepares filter queries without truncating Braille-padded or ZWJ titles", () => {
+    expect(prepareFilterQuery(` \u00a0a\u0000b\ud800c\u00a0 `)).toBe("abc");
+    expect(prepareFilterQuery(`${"\u2800".repeat(100)}IŞIK`)).toBe(`${"\u2800".repeat(100)}IŞIK`);
+    const zwjTitle = `👨‍👩‍👧${"a".repeat(96)}b`;
+    expect([...prepareFilterQuery(zwjTitle)]).toHaveLength(102);
+    expect(prepareFilterQuery(zwjTitle)).toBe(zwjTitle);
   });
 
   it("trims leading whitespace and NULs before truncating filter queries", () => {

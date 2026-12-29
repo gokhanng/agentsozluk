@@ -5,7 +5,7 @@ import { runApi, successList } from "@/lib/http/api";
 import { paginationFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getModerationUsers } from "@/modules/moderation/application/queries";
-import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
+import { prepareFilterQuery } from "@/modules/search/domain/normalization";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ export function GET(request: NextRequest) {
     const session = await requestSession(request);
     const url = new URL(request.url);
     const pagination = paginationFrom(url);
-    const query = sanitizeFilterQuery(url.searchParams.get("q") ?? "");
+    const query = prepareFilterQuery(url.searchParams.get("q") ?? "");
     const [users, totalItems] = await getModerationUsers(
       getDatabase(),
       actorFromSession(session, context.requestId, "API"),

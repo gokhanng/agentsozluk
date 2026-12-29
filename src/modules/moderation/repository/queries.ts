@@ -9,7 +9,8 @@ import { isGammazReason } from "@/modules/moderation/domain/gammaz";
 import {
   escapeLikePattern,
   normalizeUsernameFilterQuery,
-  sanitizeFilterQuery,
+  prepareFilterQuery,
+  SEARCH_QUERY_MAX_LENGTH,
 } from "@/modules/search/domain/normalization";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
@@ -71,8 +72,8 @@ export async function listModerationUsers(
   allowedReportReasons: ReportReason[],
 ): Promise<[ModerationUserRow[], number]> {
   const select = moderationUserSelect(allowedReportReasons);
-  const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
-  if (sanitizedQuery.length === 0) {
+  const cleaned = input.query ? prepareFilterQuery(input.query) : "";
+  if (cleaned.length === 0) {
     return Promise.all([
       transaction.user.findMany({
         select,
@@ -83,15 +84,15 @@ export async function listModerationUsers(
       transaction.user.count(),
     ]);
   }
-  const usernameQuery = normalizeUsernameFilterQuery(sanitizedQuery);
-  const displayNameQuery = sanitizedQuery.replaceAll(/\s+/gu, " ").trim();
+  const usernameQuery = normalizeUsernameFilterQuery(cleaned);
+  const displayNameQuery = cleaned.replaceAll(/\s+/gu, " ").trim();
   const predicates: Prisma.Sql[] = [];
-  if (usernameQuery.length > 0) {
+  if (usernameQuery.length > 0 && [...usernameQuery].length <= 30) {
     predicates.push(
       Prisma.sql`u."usernameNormalized" LIKE ${`%${escapeLikePattern(usernameQuery)}%`} ESCAPE E'\\\\'`,
     );
   }
-  if (displayNameQuery.length > 0) {
+  if (displayNameQuery.length > 0 && [...displayNameQuery].length <= SEARCH_QUERY_MAX_LENGTH) {
     const displayNamePattern = `%${escapeLikePattern(displayNameQuery)}%`;
     predicates.push(
       Prisma.sql`lower(translate(normalize(u."displayName", NFKC), 'IİÇĞÖŞÜÂÎÛς', 'ıiçğöşüâîûσ')) LIKE lower(translate(normalize(${displayNamePattern}, NFKC), 'IİÇĞÖŞÜÂÎÛς', 'ıiçğöşüâîûσ')) ESCAPE E'\\\\'`,
@@ -137,8 +138,8 @@ export async function listModerationTopics(
   transaction: Prisma.TransactionClient,
   input: { query?: string; skip: number; take: number },
 ): Promise<[PublicIds<Topic>[], number]> {
-  const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
-  if (sanitizedQuery.length === 0) {
+  const cleaned = input.query ? prepareFilterQuery(input.query) : "";
+  if (cleaned.length === 0) {
     return Promise.all([
       publicIds(
         transaction.topic.findMany({
@@ -150,8 +151,9 @@ export async function listModerationTopics(
       transaction.topic.count(),
     ]);
   }
-  const topicQuery = normalizeTopicTitle(sanitizedQuery);
-  if (topicQuery.length === 0) return [[], 0];
+  const topicQuery = normalizeTopicTitle(cleaned);
+  const topicQueryLength = [...topicQuery].length;
+  if (topicQueryLength === 0 || topicQueryLength > SEARCH_QUERY_MAX_LENGTH) return [[], 0];
   const likePattern = `%${escapeLikePattern(topicQuery)}%`;
   const rows = await transaction.$queryRaw<Array<{ id: string | null; totalItems: number }>>`
     WITH matched AS (

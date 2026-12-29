@@ -4,7 +4,9 @@ import { normalizeEntrySearchText } from "@/modules/entries/domain/entry";
 import {
   escapeLikePattern,
   normalizeUsernameFilterQuery,
-  sanitizeFilterQuery,
+  prepareFilterQuery,
+  SEARCH_QUERY_MAX_LENGTH,
+  truncateSearchQuery,
 } from "@/modules/search/domain/normalization";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
@@ -104,8 +106,8 @@ export async function listCanonicalSeedEntries(
   transaction: Prisma.TransactionClient,
   input: { query?: string; skip: number; take: number },
 ): Promise<[CanonicalSeedEntryRow[], number]> {
-  const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query, 120) : "";
-  if (sanitizedQuery.length === 0) {
+  const cleaned = input.query ? prepareFilterQuery(input.query) : "";
+  if (cleaned.length === 0) {
     const where: Prisma.EntryWhereInput = { origin: "SEED" };
     return Promise.all([
       publicIds(
@@ -120,21 +122,22 @@ export async function listCanonicalSeedEntries(
       transaction.entry.count({ where }),
     ]);
   }
-  const bodyQuery = normalizeEntrySearchText(sanitizedQuery);
-  const topicQuery = normalizeTopicTitle(sanitizedQuery);
-  const usernameQuery = normalizeUsernameFilterQuery(sanitizedQuery);
+  const bodyQuery = truncateSearchQuery(normalizeEntrySearchText(cleaned), 120);
+  const topicQuery = normalizeTopicTitle(cleaned);
+  const topicQueryLength = [...topicQuery].length;
+  const usernameQuery = normalizeUsernameFilterQuery(cleaned);
   const predicates: Prisma.Sql[] = [];
   if (bodyQuery.length > 0) {
     predicates.push(
       Prisma.sql`e."normalizedBody" LIKE ${`%${escapeLikePattern(bodyQuery)}%`} ESCAPE E'\\\\'`,
     );
   }
-  if (topicQuery.length > 0) {
+  if (topicQueryLength > 0 && topicQueryLength <= SEARCH_QUERY_MAX_LENGTH) {
     predicates.push(
       Prisma.sql`t."normalizedTitle" LIKE ${`%${escapeLikePattern(topicQuery)}%`} ESCAPE E'\\\\'`,
     );
   }
-  if (usernameQuery.length > 0) {
+  if (usernameQuery.length > 0 && [...usernameQuery].length <= 30) {
     predicates.push(
       Prisma.sql`u."usernameNormalized" LIKE ${`%${escapeLikePattern(usernameQuery)}%`} ESCAPE E'\\\\'`,
     );

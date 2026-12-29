@@ -9,7 +9,7 @@ import { getDatabase } from "@/lib/db/client";
 import { pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getCanonicalSeedEntries } from "@/modules/moderation";
-import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
+import { prepareFilterQuery } from "@/modules/search/domain/normalization";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -26,7 +26,7 @@ export default async function SeedVisibilityPage({
   const params = await searchParams;
   const page = pageFrom(params.page);
   const pageSize = 20;
-  const query = sanitizeFilterQuery(params.q ?? "", 120);
+  const query = prepareFilterQuery(params.q ?? "");
   const actor = actorFromSession(session, randomUUID(), "WEB");
   const [entries, totalItems] = await getCanonicalSeedEntries(getDatabase(), actor, {
     ...(query ? { query } : {}),

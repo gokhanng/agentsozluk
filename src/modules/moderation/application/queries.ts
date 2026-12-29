@@ -5,7 +5,7 @@ import { requireModerator, visibleReportReasons } from "@/modules/moderation/dom
 import { findModerationActor } from "@/modules/moderation/repository/actions";
 import { searchAll } from "@/modules/search/application/search";
 import { normalizeSuggestQuery } from "@/modules/search/application/suggest";
-import { shouldSearchDatabase, sanitizeFilterQuery } from "@/modules/search/domain/normalization";
+import { shouldSearchDatabase, prepareFilterQuery } from "@/modules/search/domain/normalization";
 import {
   listAuditLogs,
   listModerationTopics,
@@ -33,7 +33,7 @@ export async function getModerationUsers(
   actor: ActorContext,
   input: { query?: string; skip: number; take: number },
 ) {
-  const query = input.query ? sanitizeFilterQuery(input.query) : "";
+  const query = input.query ? prepareFilterQuery(input.query) : "";
   return client.$transaction(async (transaction) => {
     const viewer = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
     return listModerationUsers(
@@ -49,7 +49,7 @@ export async function getModerationTopics(
   actor: ActorContext,
   input: { query?: string; skip: number; take: number },
 ) {
-  const query = input.query ? sanitizeFilterQuery(input.query) : "";
+  const query = input.query ? prepareFilterQuery(input.query) : "";
   return client.$transaction(async (transaction) => {
     requireModerator(await findModerationActor(transaction, actor.actorId), actor);
     return listModerationTopics(transaction, {
