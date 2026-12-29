@@ -1752,4 +1752,146 @@ describe("ProfileActions", () => {
     expect(removedRefresh).toHaveBeenCalledTimes(0);
     expect(fallbackSiblingRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it("chains a bounded follow-up resync GET, triggers GET for an in-flight first snapshot, and rejects equal resync snapshots", async () => {
+    const user = userEvent.setup();
+    const renderScene = (initialBlocked: boolean, blockSyncSnapshot?: string) => (
+      <StrictMode>
+        <ProfileActions
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={initialBlocked}
+          {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
+          initialFollowed={false}
+          canModerate={false}
+        />
+        <EntryPreview
+          entry={{
+            id: "00000000-0000-4000-8000-000000001001",
+            publicId: 1001,
+            body: "Resync gövde.",
+            score: 1,
+            createdAt: new Date("2026-12-29T10:00:00.000Z"),
+            topic: { id: "t1", publicId: 1, title: "Konu", slug: "konu" },
+            author: { id: USER_ID, username: "ornek_yazar", displayName: "Örnek Yazar" },
+            blockedByViewer: initialBlocked,
+            ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
+          }}
+        />
+      </StrictMode>
+    );
+
+    // 1. P2 #1: PUT (bad) -> GET1 pending -> DELETE (bad) -> 110:110: true -> GET1 resolves delayed 102:102: -> GET2 fires and merges 110:110: true
+    let resolveGet1!: (value: { blocked: boolean; syncSnapshot: string }) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "bad" })
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean; syncSnapshot: string }>((resolve) => {
+            resolveGet1 = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "bad" })
+      .mockResolvedValueOnce({ blocked: false, syncSnapshot: "105:105:" });
+    const v1 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    v1.rerender(renderScene(true, "110:110:"));
+    await act(async () => {
+      resolveGet1({ blocked: true, syncSnapshot: "102:102:" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(4);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual([
+      "PUT",
+      "GET",
+      "DELETE",
+      "GET",
+    ]);
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Resync gövde.")).not.toBeInTheDocument();
+    v1.unmount();
+    await Promise.resolve();
+
+    // 2. Bounded retry: persistent GET1 and GET2 failures stop at 4 total calls (no infinite loop)
+    mocks.apiRequest.mockReset();
+    let rejectGet1!: (error: Error) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "bad" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectGet1 = reject;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "bad" })
+      .mockRejectedValueOnce(new Error("resync still down"));
+    const v2 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    v2.rerender(renderScene(true, "110:110:"));
+    await act(async () => {
+      rejectGet1(new Error("resync down"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(4);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual([
+      "PUT",
+      "GET",
+      "DELETE",
+      "GET",
+    ]);
+    v2.unmount();
+    await Promise.resolve();
+
+    // 3. P2 #2: no initial snapshot, first snapshot 109:109: false arrives during unversioned PUT -> GET fires immediately on completion
+    mocks.apiRequest.mockReset();
+    let resolveUnversionedPut!: (value: { blocked: boolean }) => void;
+    mocks.apiRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean }>((resolve) => {
+            resolveUnversionedPut = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: true, syncSnapshot: "105:105:" });
+    const v3 = render(renderScene(false));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v3.rerender(renderScene(false, "109:109:"));
+    await act(async () => {
+      resolveUnversionedPut({ blocked: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual(["PUT", "GET"]);
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("Resync gövde.")).toBeVisible();
+    v3.unmount();
+    await Promise.resolve();
+
+    // 4. Defensive equal-snapshot rejection: GET returning equal 100:100: is rejected, later 105:105: triggers retry GET 106:106:
+    mocks.apiRequest.mockReset();
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "bad" })
+      .mockResolvedValueOnce({ blocked: true, syncSnapshot: "100:100:" })
+      .mockResolvedValueOnce({ blocked: true, syncSnapshot: "106:106:" });
+    const v4 = render(renderScene(true, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("Resync gövde.")).toBeVisible();
+
+    v4.rerender(renderScene(true, "105:105:"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Resync gövde.")).not.toBeInTheDocument();
+  });
 });
