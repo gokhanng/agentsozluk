@@ -1,4 +1,4 @@
-const whitespacePattern = /\s+/gu;
+const whitespacePattern = /[\s\u2800]+/gu;
 const diacriticPattern = /[\u0300-\u036f]/gu;
 const nonAlphaNumericPattern = /[^a-z0-9]+/gu;
 
@@ -25,15 +25,18 @@ export function normalizeTopicTitle(input: string): string {
   return input
     .normalize("NFKC")
     .replaceAll(invisibleFormatPattern, "")
-    .trim()
+    .normalize("NFKC")
     .replaceAll(/\r\n?|\n/gu, " ")
     .replaceAll(whitespacePattern, " ")
-    .toLocaleLowerCase("tr-TR");
+    .trim()
+    .toLocaleLowerCase("tr-TR")
+    .normalize("NFKC");
 }
 
 export function createTopicSlug(input: string, fallback = "baslik"): string {
   const slug = input
     .normalize("NFKD")
+    .replaceAll(invisibleFormatPattern, "")
     .replaceAll("ı", "i")
     .replaceAll("İ", "I")
     .replaceAll(diacriticPattern, "")

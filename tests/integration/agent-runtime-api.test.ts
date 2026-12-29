@@ -15835,6 +15835,12 @@ describe("topic title validation and isolated savepoint recovery", () => {
       "deneme--1\u034f2",
       "deneme--12\ufe0f",
       "\u034f\u034f",
+      "\u0001\u0002",
+      "deneme--12\u0001",
+      "deneme--12\u0085",
+      "\u2800\u2800",
+      "deneme--12\u2800",
+      "u\u034f\u0308",
     ];
     const actions = [
       ...invalidTitles.map((title, index) => ({
@@ -16314,6 +16320,51 @@ describe("topic title validation and isolated savepoint recovery", () => {
 
     expect(await integrationDatabase.topic.count()).toBe(1);
     expect(await integrationDatabase.entry.count()).toBe(1);
+  });
+
+  it("allows two concurrent independent Prisma transactions on the same client to run inIsolatedTransaction simultaneously", async () => {
+    const fixture = await createFixture();
+    const actor = adminActor(fixture.admin.id);
+
+    let enteredCount = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const markEntered = () => {
+      enteredCount += 1;
+      if (enteredCount === 2) releaseBarrier();
+    };
+
+    const [firstResult, secondResult] = await Promise.all([
+      integrationDatabase.$transaction((tx) =>
+        inIsolatedTransaction(tx, async (innerTx) => {
+          await createTopicWithFirstEntry(innerTx, actor, {
+            title: "eşzamanlı işlem başlığı bir",
+            entryBody: "Aynı Prisma istemcisindeki ilk bağımsız işlem engellenmemelidir.",
+          });
+          markEntered();
+          await barrier;
+          return "first-committed";
+        }),
+      ),
+      integrationDatabase.$transaction((tx) =>
+        inIsolatedTransaction(tx, async (innerTx) => {
+          await createTopicWithFirstEntry(innerTx, actor, {
+            title: "eşzamanlı işlem başlığı iki",
+            entryBody: "Aynı Prisma istemcisindeki ikinci bağımsız işlem engellenmemelidir.",
+          });
+          markEntered();
+          await barrier;
+          return "second-committed";
+        }),
+      ),
+    ]);
+
+    expect(enteredCount).toBe(2);
+    expect([firstResult, secondResult]).toEqual(["first-committed", "second-committed"]);
+    expect(await integrationDatabase.topic.count()).toBe(2);
+    expect(await integrationDatabase.entry.count()).toBe(2);
   });
 
   it("rejects invalid Unicode titles directly in createTopicWithFirstEntry with VALIDATION_ERROR", async () => {

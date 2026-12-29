@@ -118,4 +118,20 @@ describe("topic validation", () => {
       expect(parseProposedTopicTitle(invisible)).toBeNull();
     }
   });
+
+  it("rejects control characters, Braille blank evasions, and single recomposed letters while folding interior Braille blanks", () => {
+    for (const invalid of [
+      "\u0001\u0002",
+      "deneme--12\u0001",
+      "deneme--12\u0085",
+      "\u2800\u2800",
+      "deneme--12\u2800",
+      "u\u034f\u0308",
+      "u\ufe0f\u0308",
+    ]) {
+      expect(topicTitleSchema.safeParse(invalid).success).toBe(false);
+      expect(parseProposedTopicTitle(invalid)).toBeNull();
+    }
+    expect(parseProposedTopicTitle("a\u2800b")).toBe("a b");
+  });
 });

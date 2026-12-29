@@ -134,7 +134,11 @@ describe("inIsolatedTransaction", () => {
       "ISOLATED_TRANSACTION_SAVEPOINT_REENTRY",
     );
     expect(state.guc).toBe("1");
-    expect(commands).toEqual(["GUC_ACQUIRE:true", "SAVEPOINT app_isolated_work"]);
+    expect(commands).toEqual([
+      "GUC_ACQUIRE:true",
+      "SAVEPOINT app_isolated_work",
+      "GUC_ACQUIRE:false",
+    ]);
 
     releaseFirst();
     await expect(first).resolves.toBe("primary");
@@ -145,6 +149,7 @@ describe("inIsolatedTransaction", () => {
     expect(commands).toEqual([
       "GUC_ACQUIRE:true",
       "SAVEPOINT app_isolated_work",
+      "GUC_ACQUIRE:false",
       "RELEASE SAVEPOINT app_isolated_work",
       "GUC_RESET",
       "GUC_ACQUIRE:true",
@@ -152,6 +157,37 @@ describe("inIsolatedTransaction", () => {
       "RELEASE SAVEPOINT app_isolated_work",
       "GUC_RESET",
     ]);
+  });
+
+  it("allows two independent transactions to run concurrently without blocking each other", async () => {
+    const firstTx = createFakeTransaction();
+    const secondTx = createFakeTransaction();
+    let entered = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const markEntered = () => {
+      entered += 1;
+      if (entered === 2) releaseBarrier();
+    };
+
+    const results = await Promise.all([
+      inIsolatedTransaction(firstTx.tx, async () => {
+        markEntered();
+        await barrier;
+        return "first";
+      }),
+      inIsolatedTransaction(secondTx.tx, async () => {
+        markEntered();
+        await barrier;
+        return "second";
+      }),
+    ]);
+
+    expect(results).toEqual(["first", "second"]);
+    expect(firstTx.state.guc).toBe("0");
+    expect(secondTx.state.guc).toBe("0");
   });
 
   it("rejects overlapping re-entry through a symbol-hiding wrapper via the DB GUC guard", async () => {
@@ -220,7 +256,7 @@ describe("inIsolatedTransaction", () => {
       "ROLLBACK TO SAVEPOINT app_isolated_work",
     ]);
 
-    // Simulate outer transaction reset to prove WeakSet and Symbol owner were cleared in finally.
+    // Simulate outer transaction reset to prove WeakSet was cleared in finally.
     state.guc = "0";
     let secondCaught: unknown;
     try {

@@ -86,38 +86,6 @@ export class IsolatedTransactionRollbackError extends Error {
 
 // Aynı transaction'da yardımcı yalnız sıralı kullanılabilir; iç içe/paralel giriş reddedilir.
 const activeIsolatedSavepoints = new WeakSet<TransactionClient>();
-const isolatedSavepointOwner = Symbol("isolatedSavepointOwner");
-
-function readSavepointOwner(transaction: TransactionClient): symbol | undefined {
-  try {
-    const value = Reflect.get(transaction as object, isolatedSavepointOwner);
-    return typeof value === "symbol" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeSavepointOwner(transaction: TransactionClient, owner: symbol): void {
-  try {
-    Reflect.defineProperty(transaction as object, isolatedSavepointOwner, {
-      value: owner,
-      configurable: true,
-      writable: true,
-    });
-  } catch {
-    // Mühürlü nesnelerde PG transaction-yerel GUC koruması hâlâ devrededir.
-  }
-}
-
-function clearSavepointOwner(transaction: TransactionClient, owner: symbol): void {
-  try {
-    if (readSavepointOwner(transaction) === owner) {
-      Reflect.deleteProperty(transaction as object, isolatedSavepointOwner);
-    }
-  } catch {
-    // Temizleme hatası özgün sonucu maskelememelidir.
-  }
-}
 
 /**
  * Zaten açık bir transaction içindeyken alt işi PostgreSQL `SAVEPOINT` ile yalıtır;
@@ -131,15 +99,13 @@ export async function inIsolatedTransaction<T>(
     return inTransaction(client, work);
   }
   const transaction = client as TransactionClient;
-  if (activeIsolatedSavepoints.has(transaction) || readSavepointOwner(transaction) !== undefined) {
+  if (activeIsolatedSavepoints.has(transaction)) {
     throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
   }
-  const owner = Symbol("isolatedSavepointOwner");
   activeIsolatedSavepoints.add(transaction);
-  writeSavepointOwner(transaction, owner);
   let acquiredOnDb = false;
   try {
-    // Proxy veya sembolü gizleyen sarmalayıcıları da aynı fiziksel PG transaction'ında yakalar.
+    // Proxy veya sarmalayıcıları da aynı fiziksel PG transaction'ında yakalar; istemciye özellik yazılmaz.
     const acquiredRows = await transaction.$queryRaw<Array<{ acquired: boolean }>>`
       SELECT CASE
         WHEN current_setting('app.isolated_work_active', true) = '1' THEN false
@@ -184,6 +150,5 @@ export async function inIsolatedTransaction<T>(
     throw error;
   } finally {
     activeIsolatedSavepoints.delete(transaction);
-    clearSavepointOwner(transaction, owner);
   }
 }

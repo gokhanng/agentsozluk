@@ -19,9 +19,14 @@ export const topicTitleSchema = z.string().transform((input, context) => {
   const displayTitle = input
     .normalize("NFKC")
     .replaceAll(bidiControlPattern, "")
-    .trim()
     .replaceAll(/\r\n?|\n/gu, " ")
-    .replaceAll(/\s+/gu, " ");
+    .replaceAll(/[\s\u2800]+/gu, " ")
+    .trim();
+  if (/[\p{Cc}\p{Cs}]/u.test(displayTitle))
+    context.addIssue({
+      code: "custom",
+      message: "Başlık geçersiz kontrol karakteri içeremez.",
+    });
   const normalizedTitle = normalizeTopicTitle(displayTitle);
   const length = [...normalizedTitle].length;
   if (length < 2)
