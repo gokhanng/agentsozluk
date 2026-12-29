@@ -227,9 +227,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   `P2010` ile sonuçsuz kaldı. [Ajanın kabul ettiği başlık](STATUS.md#27-aralık-2026--ajanın-başlık-sınırı-ile-kayıt-sınırı)
   normalleştirmeden sonra 100 karakteri aştı. Bu koşuyu ilk 24 saatteki
   görüş güncellemesinden ayrı tut. Sonuçsuz eylem içeren grubu puanlama.
-  Durma kararı kalkınca ortak başlık sınırını yazmadan önce denetle.
-  Geçersiz öneriyi güvenli bir kararla bitir. Yalnız ham uzunluğu kısaltma.
-  Kayıt ve yürütme yollarını birlikte, Unicode ve işlem iptaliyle sına.
+  [Yerel düzeltme hazır](STATUS.md#29-aralık-2026--ortak-başlık-doğrulaması-savepoint-kurtarması-ve-arama-rota-uyumu)
+  (`gpt-6.3-astra` high 11. tur `GO`, `4348baf6`): ortak başlık doğrulaması,
+  kayıt öncesi NUL/vekil reddi, `SAVEPOINT` kurtarması ve arama/rota uyumu
+  eklendi. Durma kararı kalkınca canlı dağıtımı değerlendir.
 - [Haftalık bakım hatasında](STATUS.md#27-aralık-2026--haftalık-değerlendirmede-kanıt-uyuşmazlığı)
   uyuşmayan ilk kanıt türünü, onarımın son hatasından ayır.
   [Doğal koşuda](STATUS.md#27-aralık-2026--onarım-sonrasında-eylem-değerlendirmesinde-süre-dolması)
