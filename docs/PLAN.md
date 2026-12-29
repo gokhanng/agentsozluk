@@ -419,7 +419,7 @@ işlem denetimleri korundu. Durma kararı kalkınca canlı dağıtımı değerle
 
 [Okunmayan yönetici akışı](STATUS.md#26-aralık-2026--okunmayan-yönetici-akışında-sorgular)
 ve olay sorgusu oturum yarışları [yerelde giderildi](STATUS.md#29-aralık-2026--yönetici-olay-akışında-pull-driven-okuma-ve-oturum-doğrulaması)
-(`gpt-6.3-astra` high 3. tur `GO`, `8c437351`): `GET`/`HEAD /api/v1/admin/agent-runtime/events`
+(`gpt-6.3-astra` high 3. tur `8c437351` ve 4. tur dar taşıma `3186cf44` `GO`): `GET`/`HEAD /api/v1/admin/agent-runtime/events`
 okunmayan, gövdesiz `HEAD`, iptal edilmiş ve yavaş tüketici durumlarında arka plan DB
 sorgusu başlatmaz; ardışık okumalar `pollIntervalMs` ile sınırlanır; hem SSE hem JSON
 `?poll=1` her okumada tek salt okunur transaction içinde olay öncesi ve sonrası aktif

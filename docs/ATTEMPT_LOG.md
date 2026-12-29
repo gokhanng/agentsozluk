@@ -16096,20 +16096,25 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
 
 - **Dal / taban / hakemli SHA zinciri:** `fix/admin-runtime-events-stream`, taban
   `2b1954764b1c7d9a518cc83236001be5166ba27b`, 1. tur `4a705166` (`NO-GO`) → 2. tur
-  `7cbbbed1` (`NO-GO`) → 3. tur `8c437351b97fdad66e08363a3c3afd6306b2de34` (**`GO`**).
+  `7cbbbed1` (`NO-GO`) → 3. tur `8c437351b97fdad66e08363a3c3afd6306b2de34` (**`GO`**) →
+  `edfb1a6e` (PR #594 CI `behavior`/`coverage`: `tests/unit/ops/release-artifact.test.ts:137`
+  `date-fns` sızıntısı) → 4. tur dar taşıma
+  `3186cf44687fb6047bc840121f9553e76534d99c` (**`GO`**).
 - **Hakem:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur). 3. turda 5
   açık bulgunun tamamı kapandı (`100.679` imleç girdisinde sıfır ayrışma, `156` OpenAPI
   operasyonu, `8/8` JSON kilit yarışında sıfır sızıntı, `8/8` iptal/abort mutasyonunda
   testlerin kırmızıya döndüğü doğrulandı). İki engelleyici olmayan takip notu
   [STATUS.md](STATUS.md#29-aralık-2026--yönetici-olay-akışında-pull-driven-okuma-ve-oturum-doğrulaması)
   bölümüne kaydedildi.
-- **Yerel doğrulama (`8c437351`, Node `v24.24.0`):** `runtime-events-stream.test.ts`
-  `15/15`, `runtime-events-stream-session.test.ts` `6/6`, `api-doc-coverage.test.ts`
-  `4/4`, `runtime-import-boundary.test.ts` `1/1`, `runtime-events.test.tsx` `5/5`,
-  `pnpm openapi:validate` (`156` operasyon); geçici PG16.14 üzerinde `45` migration,
-  `admin-runtime-events-stream.test.ts` `8/8`, `topics-entries-interactions.test.ts`
-  `89/89`, `operator-admin.test.ts` `4/4`; `pnpm format:check && pnpm lint && pnpm typecheck`
-  `0` hata/uyarı. Üretimde değişiklik yapılmadı.
+- **Yerel doğrulama (`8c437351` ve `3186cf44`, Node `v24.24.0`):**
+  `runtime-events-stream.test.ts` `15/15`, `runtime-events-stream-session.test.ts` `6/6`,
+  `api-doc-coverage.test.ts` `4/4`, `runtime-import-boundary.test.ts` `1/1`,
+  `runtime-events.test.tsx` `5/5`, `pnpm openapi:validate` (`156` operasyon); geçici
+  PG16.14 üzerinde `45` migration, `admin-runtime-events-stream.test.ts` `8/8`,
+  `topics-entries-interactions.test.ts` `89/89`, `operator-admin.test.ts` `4/4`;
+  taşıma sonrası `3186cf44` üzerinde `release-artifact.test.ts` `10/10`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. Üretimde değişiklik
+  yapılmadı.
 - **Tekrarlama:**
   - `touchSession` yazmasını `lockUserStateForMutation` ile aynı transaction'da kilit
     öncesi çalıştırma (`changePassword` ile ters kilit sırası / deadlock riski);
@@ -16120,3 +16125,8 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   - HTTP `Last-Event-ID` başlığında Fetch/RFC 9110 gereği baştaki/sondaki boşluk
     kırpılırken query `afterId` kırpılmaz; OpenAPI şemasını `x-maximum-decimal` yanında
     standart ECMA-262 regex ile de çalışma zamanına birebir eşitle.
+  - Web/API oturum doğrulaması (`@/modules/auth/application/sessions` → `date-fns`)
+    kullanan yardımcıları `src/modules/agents/application/control-plane.ts` veya
+    `src/modules/agents/index.ts` içine koyma; `agent:*` runtime-release kapanışı
+    (`tests/unit/ops/release-artifact.test.ts`) 5 dış paketle sınırlıdır, barrel-dışı
+    ayrı modülde tut.
