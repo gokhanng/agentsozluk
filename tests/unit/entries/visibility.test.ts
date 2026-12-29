@@ -51,9 +51,11 @@ function databaseReturning(
     _count: { revisions: 0, bookmarks: 0 },
   };
   const userBlockFindMany = vi.fn(async () => blockedAuthorIds.map((blockedId) => ({ blockedId })));
+  const queryRaw = vi.fn(async () => [{ snapshot: "100:100:", blocked_ids: blockedAuthorIds }]);
   const transaction = {
     entry: { findFirst: async () => entry },
     userBlock: { findMany: userBlockFindMany },
+    $queryRaw: queryRaw,
   };
   return {
     db: {
@@ -61,6 +63,7 @@ function databaseReturning(
         work(transaction),
     } as unknown as DatabaseClient,
     userBlockFindMany,
+    queryRaw,
   };
 }
 
@@ -98,7 +101,7 @@ describe("merged-topic entry visibility", () => {
       canonicalTopic,
       blockedByViewer: false,
     });
-    expect(fixture.userBlockFindMany).not.toHaveBeenCalled();
+    expect(fixture.queryRaw).not.toHaveBeenCalled();
   });
 
   it("computes viewer-scoped blockedByViewer for single entry reads", async () => {
@@ -109,12 +112,8 @@ describe("merged-topic entry visibility", () => {
         role: "USER",
         status: "ACTIVE",
       }),
-    ).resolves.toMatchObject({ blockedByViewer: true });
-    expect(blocked.userBlockFindMany).toHaveBeenCalledTimes(1);
-    expect(blocked.userBlockFindMany).toHaveBeenCalledWith({
-      where: { blockerId: viewerId, blockedId: { in: [authorId] } },
-      select: { blockedId: true },
-    });
+    ).resolves.toMatchObject({ blockedByViewer: true, blockSyncSnapshot: "100:100:" });
+    expect(blocked.queryRaw).toHaveBeenCalledTimes(1);
 
     const unblocked = databaseReturning("ACTIVE", []);
     await expect(
@@ -123,12 +122,12 @@ describe("merged-topic entry visibility", () => {
         role: "USER",
         status: "ACTIVE",
       }),
-    ).resolves.toMatchObject({ blockedByViewer: false });
+    ).resolves.toMatchObject({ blockedByViewer: false, blockSyncSnapshot: "100:100:" });
 
     const anonymous = databaseReturning("ACTIVE", [authorId]);
     await expect(getEntry(anonymous.db, "entry-id", null)).resolves.toMatchObject({
       blockedByViewer: false,
     });
-    expect(anonymous.userBlockFindMany).not.toHaveBeenCalled();
+    expect(anonymous.queryRaw).not.toHaveBeenCalled();
   });
 });

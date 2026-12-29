@@ -28,7 +28,14 @@ vi.mock("@/lib/navigation/app-navigation", () => ({
 import { EntryActions } from "@/components/entries/entry-actions";
 import { EntryPreview } from "@/components/entries/entry-preview";
 import { ProfileActions } from "@/components/users/profile-actions";
-import { toggleAuthorBlockShared } from "@/lib/client/author-block-sync";
+import {
+  isSnapshotStrictlyNewer,
+  isXidVisibleInSnapshot,
+  parsePgSnapshot,
+  parsePgXid,
+  toggleAuthorBlockShared,
+  useAuthorBlockState,
+} from "@/lib/client/author-block-sync";
 import { ClientApiError } from "@/lib/http/client";
 
 const USER_ID = "00000000-0000-4000-8000-000000000010";
@@ -426,19 +433,17 @@ describe("ProfileActions", () => {
     expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
   });
 
-  it("preserves success notice on matching refresh and ignores delayed true after PUT then DELETE", async () => {
+  it("preserves success notice on matching refresh and rejects delayed MVCC true after PUT then DELETE", async () => {
     const user = userEvent.setup();
-    mocks.apiRequest
-      .mockResolvedValueOnce({ blocked: true })
-      .mockResolvedValueOnce({ blocked: false })
-      .mockResolvedValueOnce({ blocked: true });
+    mocks.apiRequest.mockResolvedValueOnce({ blocked: true });
 
-    const renderBoth = (initialBlocked: boolean) => (
+    const renderBoth = (initialBlocked: boolean, blockSyncSnapshot?: string) => (
       <StrictMode>
         <ProfileActions
           userId={USER_ID}
           username="ornek_yazar"
           initialBlocked={initialBlocked}
+          {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
           initialFollowed={false}
           canModerate={false}
         />
@@ -454,6 +459,7 @@ describe("ProfileActions", () => {
           canReport={false}
           canBlockAuthor
           initialAuthorBlocked={initialBlocked}
+          {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
         />
       </StrictMode>
     );
@@ -468,11 +474,11 @@ describe("ProfileActions", () => {
 
     mocks.apiRequest.mockReset();
     mocks.apiRequest
-      .mockResolvedValueOnce({ blocked: true })
-      .mockResolvedValueOnce({ blocked: false })
-      .mockResolvedValueOnce({ blocked: true });
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "102" })
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "103" });
 
-    const delayedView = render(renderBoth(false));
+    const delayedView = render(renderBoth(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
     expect(mocks.apiRequest).toHaveBeenNthCalledWith(2, `/api/v1/me/blocks/${USER_ID}`, {
@@ -481,7 +487,7 @@ describe("ProfileActions", () => {
     });
     expect(screen.getByText("Engel kaldırıldı.")).toBeVisible();
 
-    delayedView.rerender(renderBoth(true));
+    delayedView.rerender(renderBoth(true, "102:102:"));
     expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
@@ -496,16 +502,10 @@ describe("ProfileActions", () => {
       .mockResolvedValueOnce({ blocked: true })
       .mockResolvedValueOnce({ blocked: false });
 
-    const clearGuardView = render(renderBoth(false));
+    const externalWithoutSnapshotView = render(renderBoth(false));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
-    clearGuardView.rerender(renderBoth(true));
-    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
-
-    clearGuardView.rerender(renderBoth(false));
-    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
-
-    clearGuardView.rerender(renderBoth(true));
+    externalWithoutSnapshotView.rerender(renderBoth(true));
     expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
   });
 
@@ -553,7 +553,7 @@ describe("ProfileActions", () => {
           initialFollowed={false}
           canModerate={false}
         />
-        <EntryPreview entry={card} actions={baseActions} />
+        <EntryPreview key={card.id} entry={card} actions={baseActions} />
       </StrictMode>
     );
 
@@ -661,5 +661,461 @@ describe("ProfileActions", () => {
     expect(screen.getByText("Oy kaydedilemedi.")).toBeVisible();
     expect(screen.getByText("Yazar engellendi.")).toBeVisible();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("evaluates PostgreSQL MVCC snapshot and xid ordering helpers accurately", () => {
+    expect(parsePgXid("101")).toBe(101n);
+    expect(parsePgXid("0")).toBeNull();
+    expect(parsePgXid("abc")).toBeNull();
+    expect(parsePgXid("01")).toBeNull();
+
+    const snapWithXip = parsePgSnapshot("100:105:100,103");
+    expect(snapWithXip).toEqual({ xmin: 100n, xmax: 105n, xip: [100n, 103n] });
+    expect(isXidVisibleInSnapshot(99n, snapWithXip!)).toBe(true);
+    expect(isXidVisibleInSnapshot(100n, snapWithXip!)).toBe(false);
+    expect(isXidVisibleInSnapshot(101n, snapWithXip!)).toBe(true);
+    expect(isXidVisibleInSnapshot(103n, snapWithXip!)).toBe(false);
+    expect(isXidVisibleInSnapshot(105n, snapWithXip!)).toBe(false);
+
+    const narrowerSameXmax = parsePgSnapshot("100:105:103");
+    expect(isSnapshotStrictlyNewer(narrowerSameXmax!, snapWithXip!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(snapWithXip!, narrowerSameXmax!)).toBe(false);
+    expect(isSnapshotStrictlyNewer(snapWithXip!, snapWithXip!)).toBe(false);
+    expect(isSnapshotStrictlyNewer(parsePgSnapshot("106:106:")!, snapWithXip!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(parsePgSnapshot("104:104:")!, snapWithXip!)).toBe(false);
+
+    expect(parsePgSnapshot("105:100:")).toBeNull();
+    expect(parsePgSnapshot("100:105:105")).toBeNull();
+    expect(parsePgSnapshot("100:105:99")).toBeNull();
+    expect(parsePgSnapshot("100:105:101,101")).toBeNull();
+    expect(parsePgSnapshot("100:105")).toBeNull();
+  });
+
+  it("rejects stale MVCC snapshots after PUT then DELETE and accepts fresh external true with or without matching refresh", async () => {
+    const user = userEvent.setup();
+    const renderScene = (initialBlocked: boolean, blockSyncSnapshot: string) => (
+      <StrictMode>
+        <ProfileActions
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={initialBlocked}
+          blockSyncSnapshot={blockSyncSnapshot}
+          initialFollowed={false}
+          canModerate={false}
+        />
+        <EntryPreview
+          entry={{
+            id: "00000000-0000-4000-8000-000000000301",
+            publicId: 301,
+            body: "MVCC görünür gövde.",
+            score: 1,
+            createdAt: new Date("2026-12-29T10:00:00.000Z"),
+            topic: { id: "t1", publicId: 1, title: "Konu", slug: "konu" },
+            author: { id: USER_ID, username: "ornek_yazar", displayName: "Örnek Yazar" },
+            blockedByViewer: initialBlocked,
+            blockSyncSnapshot,
+          }}
+        />
+      </StrictMode>
+    );
+
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "102" })
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "105" });
+
+    const view1 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    expect(screen.getByText("Engel kaldırıldı.")).toBeVisible();
+
+    // Delayed snapshot before xid 102 is rejected
+    view1.rerender(renderScene(true, "102:102:"));
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("MVCC görünür gövde.")).toBeVisible();
+    expect(screen.getByText("Engel kaldırıldı.")).toBeVisible();
+
+    // Matching refresh with same boolean preserves notice and advances baseline snapshot
+    view1.rerender(renderScene(false, "103:103:"));
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("Engel kaldırıldı.")).toBeVisible();
+
+    // External block at newer snapshot is accepted immediately
+    view1.rerender(renderScene(true, "104:104:"));
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("MVCC görünür gövde.")).not.toBeInTheDocument();
+    view1.unmount();
+
+    // Direct external true with NO intermediate matching false refresh is also accepted
+    mocks.apiRequest.mockReset();
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "102" });
+    const view2 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    view2.rerender(renderScene(true, "104:104:"));
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("MVCC görünür gövde.")).not.toBeInTheDocument();
+  });
+
+  it("ignores stale delayed false while DELETE fails, accepts fresh false, and lets fresher in-flight snapshot supersede delayed PUT", async () => {
+    const user = userEvent.setup();
+    const renderScene = (initialBlocked: boolean, blockSyncSnapshot: string) => (
+      <StrictMode>
+        <ProfileActions
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={initialBlocked}
+          blockSyncSnapshot={blockSyncSnapshot}
+          initialFollowed={false}
+          canModerate={false}
+        />
+        <EntryPreview
+          entry={{
+            id: "00000000-0000-4000-8000-000000000302",
+            publicId: 302,
+            body: "Korunan gövde.",
+            score: 1,
+            createdAt: new Date("2026-12-29T10:00:00.000Z"),
+            topic: { id: "t1", publicId: 1, title: "Konu", slug: "konu" },
+            author: { id: USER_ID, username: "ornek_yazar", displayName: "Örnek Yazar" },
+            blockedByViewer: initialBlocked,
+            blockSyncSnapshot,
+          }}
+        />
+      </StrictMode>
+    );
+
+    let rejectDelete!: (error: Error) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "102" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectDelete = reject;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "105" });
+
+    const view1 = render(renderScene(true, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+
+    // Stale false snapshot before xid 102 is ignored even while DELETE is inFlight
+    view1.rerender(renderScene(false, "102:102:"));
+    await act(async () => {
+      rejectDelete(new ClientApiError("Silme başarısız.", "INTERNAL_ERROR"));
+    });
+
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Korunan gövde.")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Silme başarısız.");
+
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(4, `/api/v1/me/blocks/${USER_ID}`, {
+      method: "DELETE",
+      csrf: true,
+    });
+    view1.unmount();
+
+    // Fresh false snapshot during failing DELETE IS applied
+    mocks.apiRequest.mockReset();
+    let rejectDeleteFresh!: (error: Error) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "102" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectDeleteFresh = reject;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "106" });
+
+    const view2 = render(renderScene(true, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    view2.rerender(renderScene(false, "104:104:"));
+    await act(async () => {
+      rejectDeleteFresh(new ClientApiError("Silme başarısız.", "INTERNAL_ERROR"));
+    });
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("Korunan gövde.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(4, `/api/v1/me/blocks/${USER_ID}`, {
+      method: "PUT",
+      csrf: true,
+    });
+    view2.unmount();
+
+    // Fresher in-flight snapshot supersedes delayed PUT response
+    mocks.apiRequest.mockReset();
+    let resolvePut!: (value: { blocked: boolean; syncVersion: string }) => void;
+    mocks.apiRequest.mockImplementationOnce(
+      () =>
+        new Promise<{ blocked: boolean; syncVersion: string }>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+
+    const view3 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    view3.rerender(renderScene(false, "103:103:"));
+    await act(async () => {
+      resolvePut({ blocked: true, syncVersion: "101" });
+    });
+    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
+    expect(screen.getByText("Korunan gövde.")).toBeVisible();
+  });
+
+  it("preserves fresh server state on full unmount/remount and key swap while PUT fails", async () => {
+    const user = userEvent.setup();
+    const renderScene = (sceneKey: string, initialBlocked: boolean, blockSyncSnapshot?: string) => (
+      <StrictMode>
+        <ProfileActions
+          key={`profile-${sceneKey}`}
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={initialBlocked}
+          {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
+          initialFollowed={false}
+          canModerate={false}
+        />
+        <EntryPreview
+          key={`card-${sceneKey}`}
+          entry={{
+            id: `00000000-0000-4000-8000-00000000040${sceneKey}`,
+            publicId: 400 + Number(sceneKey),
+            body: `Yeniden bağlanan gövde ${sceneKey}.`,
+            score: 1,
+            createdAt: new Date("2026-12-29T10:00:00.000Z"),
+            topic: { id: "t1", publicId: 1, title: "Konu", slug: "konu" },
+            author: { id: USER_ID, username: "ornek_yazar", displayName: "Örnek Yazar" },
+            blockedByViewer: initialBlocked,
+            ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
+          }}
+        />
+      </StrictMode>
+    );
+
+    // 1. With blockSyncSnapshot + full unmount/remount
+    let reject1!: (error: Error) => void;
+    mocks.apiRequest.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          reject1 = reject;
+        }),
+    );
+    const v1 = render(renderScene("1", false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v1.unmount();
+    const v1Remount = render(renderScene("2", true, "104:104:"));
+    await act(async () => {
+      reject1(new ClientApiError("Başarısız.", "INTERNAL_ERROR"));
+    });
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Yeniden bağlanan gövde 2.")).not.toBeInTheDocument();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    v1Remount.unmount();
+
+    // 2. Without blockSyncSnapshot (orphaned full unmount/remount)
+    mocks.apiRequest.mockReset();
+    mocks.refresh.mockReset();
+    let reject2!: (error: Error) => void;
+    mocks.apiRequest.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          reject2 = reject;
+        }),
+    );
+    const v2 = render(renderScene("3", false));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v2.unmount();
+    const v2Remount = render(renderScene("4", true));
+    await act(async () => {
+      reject2(new ClientApiError("Başarısız.", "INTERNAL_ERROR"));
+    });
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Yeniden bağlanan gövde 4.")).not.toBeInTheDocument();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    v2Remount.unmount();
+
+    // 3. Same-commit key swap under StrictMode without snapshot
+    mocks.apiRequest.mockReset();
+    mocks.refresh.mockReset();
+    let reject3!: (error: Error) => void;
+    mocks.apiRequest.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          reject3 = reject;
+        }),
+    );
+    const v3 = render(renderScene("5", false));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v3.rerender(renderScene("6", true));
+    await act(async () => {
+      reject3(new ClientApiError("Başarısız.", "INTERNAL_ERROR"));
+    });
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Yeniden bağlanan gövde 6.")).not.toBeInTheDocument();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("clears blockNotice in EntryActions when authorId changes without a key change", async () => {
+    const user = userEvent.setup();
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "102" });
+
+    const renderEntry = (authorId: string) => (
+      <StrictMode>
+        <EntryActions
+          entryId="00000000-0000-4000-8000-000000000501"
+          entryPublicId={501}
+          body="Yazar değişim entry"
+          initialScore={0}
+          initialVote={null}
+          initialBookmarked={false}
+          canEdit={false}
+          authorId={authorId}
+          canReport={false}
+          canBlockAuthor
+          initialAuthorBlocked={false}
+        />
+      </StrictMode>
+    );
+
+    const view = render(renderEntry(USER_ID));
+    await user.click(screen.getByRole("button", { name: "Diğer entry işlemleri" }));
+    await user.click(screen.getByRole("menuitem", { name: "Yazarı engelle" }));
+    expect(screen.getByText("Yazar engellendi.")).toBeVisible();
+
+    view.rerender(renderEntry(OTHER_USER_ID));
+    expect(screen.queryByText("Yazar engellendi.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Diğer entry işlemleri" }));
+    await user.click(screen.getByRole("menuitem", { name: "Yazarı engelle" }));
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(2, `/api/v1/me/blocks/${OTHER_USER_ID}`, {
+      method: "PUT",
+      csrf: true,
+    });
+  });
+
+  it("registers onRefresh when added later on the same authorId", async () => {
+    const lateRefresh = vi.fn();
+    let capturedSource!: symbol;
+    function Probe({ onRefresh }: { onRefresh?: () => void }) {
+      const state = useAuthorBlockState(USER_ID, false, onRefresh ? { onRefresh } : undefined);
+      capturedSource = state.source;
+      return <span>{String(state.blocked)}</span>;
+    }
+
+    const view = render(<Probe />);
+    view.rerender(<Probe onRefresh={lateRefresh} />);
+    mocks.apiRequest.mockResolvedValueOnce({ blocked: true, syncVersion: "101" });
+
+    await act(async () => {
+      await toggleAuthorBlockShared({
+        authorId: USER_ID,
+        currentBlocked: false,
+        source: capturedSource,
+      });
+    });
+
+    expect(lateRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps ProfileActions follow and block notices independent and clears stale sibling block notice on deferred failure reconciliation", async () => {
+    const user = userEvent.setup();
+    let resolveBlock!: (value: { blocked: boolean; syncVersion: string }) => void;
+    mocks.apiRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean; syncVersion: string }>((resolve) => {
+            resolveBlock = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new ClientApiError("Takip başarısız.", "INTERNAL_ERROR"));
+
+    const view1 = render(
+      <StrictMode>
+        <ProfileActions
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={false}
+          initialFollowed={false}
+          canModerate={false}
+        />
+      </StrictMode>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await user.click(screen.getByRole("button", { name: "Yazarı takip et" }));
+    expect(screen.getByText("Takip başarısız.")).toBeVisible();
+
+    await act(async () => {
+      resolveBlock({ blocked: true, syncVersion: "101" });
+    });
+    expect(screen.getByText("Takip başarısız.")).toBeVisible();
+    expect(screen.getByText("Kullanıcı engellendi.")).toBeVisible();
+    view1.unmount();
+
+    // Failing PUT with deferred true keeps caller error notice and clears sibling stale block notice
+    mocks.apiRequest.mockReset();
+    let rejectPut!: (error: Error) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "102" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectPut = reject;
+          }),
+      );
+
+    const renderBoth = (initialBlocked: boolean, blockSyncSnapshot: string) => (
+      <StrictMode>
+        <ProfileActions
+          userId={USER_ID}
+          username="ornek_yazar"
+          initialBlocked={initialBlocked}
+          blockSyncSnapshot={blockSyncSnapshot}
+          initialFollowed={false}
+          canModerate={false}
+        />
+        <EntryActions
+          entryId="00000000-0000-4000-8000-000000000601"
+          entryPublicId={601}
+          body="Kardeş kart"
+          initialScore={0}
+          initialVote={null}
+          initialBookmarked={false}
+          canEdit={false}
+          authorId={USER_ID}
+          canReport={false}
+          canBlockAuthor
+          initialAuthorBlocked={initialBlocked}
+          blockSyncSnapshot={blockSyncSnapshot}
+        />
+      </StrictMode>
+    );
+
+    const view2 = render(renderBoth(true, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Diğer entry işlemleri" }));
+    await user.click(screen.getByRole("menuitem", { name: "Yazarın engelini kaldır" }));
+    expect(screen.getByText("Yazarın engeli kaldırıldı.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    view2.rerender(renderBoth(true, "104:104:"));
+    await act(async () => {
+      rejectPut(new ClientApiError("Engelleme başarısız.", "INTERNAL_ERROR"));
+    });
+
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.getByText("Engelleme başarısız.")).toBeVisible();
+    expect(screen.queryByText("Yazarın engeli kaldırıldı.")).not.toBeInTheDocument();
   });
 });

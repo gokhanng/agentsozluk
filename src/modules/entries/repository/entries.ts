@@ -350,6 +350,37 @@ export async function listBlockedAuthorIds(
   return new Set(blocks.map((block) => block.blockedId));
 }
 
+export async function listBlockedAuthorState(
+  transaction: Prisma.TransactionClient,
+  blockerId: string,
+  authorIds: readonly string[],
+): Promise<{ blockedAuthorIds: Set<string>; syncSnapshot: string }> {
+  const uniqueAuthorIds = [...new Set(authorIds)];
+  if (uniqueAuthorIds.length === 0) {
+    const rows = await transaction.$queryRaw<Array<{ snapshot: string }>>`
+      SELECT pg_current_snapshot()::text AS snapshot
+    `;
+    return { blockedAuthorIds: new Set<string>(), syncSnapshot: rows[0]?.snapshot ?? "" };
+  }
+  const rows = await transaction.$queryRaw<Array<{ snapshot: string; blocked_ids: string[] }>>`
+    SELECT
+      pg_current_snapshot()::text AS snapshot,
+      COALESCE(
+        ARRAY(
+          SELECT "blockedId"::text
+          FROM "user_blocks"
+          WHERE "blockerId" = ${blockerId}::uuid
+            AND "blockedId" = ANY(${uniqueAuthorIds}::uuid[])
+        ),
+        ARRAY[]::text[]
+      ) AS blocked_ids
+  `;
+  return {
+    blockedAuthorIds: new Set(rows[0]?.blocked_ids ?? []),
+    syncSnapshot: rows[0]?.snapshot ?? "",
+  };
+}
+
 export async function findVisibleEntryReferences(
   transaction: Prisma.TransactionClient,
   input: {

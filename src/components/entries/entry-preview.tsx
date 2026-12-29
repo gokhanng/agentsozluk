@@ -21,6 +21,7 @@ export interface EntryPreviewItem {
   topic: { id: string; publicId: number; title: string; slug: string };
   author: { id: string; username: string; displayName: string };
   blockedByViewer?: boolean;
+  blockSyncSnapshot?: string;
 }
 
 /**
@@ -198,6 +199,7 @@ export function EntryPreview({
       canReport={actions.canReport}
       canBlockAuthor={actions.canBlockAuthor}
       initialAuthorBlocked={Boolean(entry.blockedByViewer)}
+      {...(entry.blockSyncSnapshot ? { blockSyncSnapshot: entry.blockSyncSnapshot } : {})}
       initialBookmarkCount={bookmarkCount}
     />
   ) : guestActions ? (
@@ -241,6 +243,7 @@ export function EntryPreview({
         authorId={entry.author.id}
         entryId={entry.id}
         initialBlocked={Boolean(entry.blockedByViewer)}
+        {...(entry.blockSyncSnapshot ? { syncSnapshot: entry.blockSyncSnapshot } : {})}
         body={entry.body}
         normalContent={normalContent}
         revealedContent={revealedContent}

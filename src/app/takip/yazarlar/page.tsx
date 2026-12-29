@@ -26,7 +26,7 @@ export default async function FollowedUsersPage({
   const page = pageFrom((await searchParams).page);
   const pageSize = 20;
   const database = getDatabase();
-  const [items, totalItems] = await getFollowedUsers(
+  const [items, totalItems, blockSyncSnapshot] = await getFollowedUsers(
     database,
     session.userId,
     (page - 1) * pageSize,
@@ -65,6 +65,7 @@ export default async function FollowedUsersPage({
                 key={entry.id}
                 entry={{
                   ...entry,
+                  ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
                   author: {
                     id: followed.id,
                     username: followed.username,

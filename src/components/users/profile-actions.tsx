@@ -12,12 +12,14 @@ export function ProfileActions({
   userId,
   username,
   initialBlocked,
+  blockSyncSnapshot,
   initialFollowed,
   canModerate,
 }: {
   userId: string;
   username: string;
   initialBlocked: boolean;
+  blockSyncSnapshot?: string;
   initialFollowed: boolean;
   canModerate: boolean;
 }) {
@@ -33,6 +35,7 @@ export function ProfileActions({
     pending: blockPending,
     source: blockSource,
   } = useAuthorBlockState(userId, initialBlocked, {
+    ...(blockSyncSnapshot ? { syncSnapshot: blockSyncSnapshot } : {}),
     onExternalChange: () => setBlockNotice(undefined),
     onRefresh: () => router.refresh(),
   });

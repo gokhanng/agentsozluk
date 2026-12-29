@@ -37,6 +37,12 @@ export async function PersonalListPage({
           ? await getVotes(database, session.userId, skip, pageSize)
           : await getBlocks(database, session.userId, skip, pageSize);
   const [items, totalItems] = result;
+  const blockSyncSnapshot =
+    kind === "bookmarks"
+      ? (result as Awaited<ReturnType<typeof getBookmarks>>)[2]
+      : kind === "votes"
+        ? (result as Awaited<ReturnType<typeof getVotes>>)[2]
+        : undefined;
   const references = await getEntryReferenceIndex(
     database,
     kind === "bookmarks"
@@ -58,7 +64,14 @@ export async function PersonalListPage({
       <div className="mt-8">
         {kind === "bookmarks"
           ? (items as Awaited<ReturnType<typeof getBookmarks>>[0]).map((item) => (
-              <EntryPreview key={item.entry.id} entry={item.entry} references={references} />
+              <EntryPreview
+                key={item.entry.id}
+                entry={{
+                  ...item.entry,
+                  ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
+                }}
+                references={references}
+              />
             ))
           : null}
         {kind === "votes"
@@ -68,7 +81,14 @@ export async function PersonalListPage({
                  gövdenin arasına düşerdi. */
               <div key={item.entry.id} className="border-t py-4">
                 <p className="eyebrow mb-2">Oyunuz: {item.value === 1 ? "artı" : "eksi"}</p>
-                <EntryPreview entry={item.entry} references={references} divider={false} />
+                <EntryPreview
+                  entry={{
+                    ...item.entry,
+                    ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
+                  }}
+                  references={references}
+                  divider={false}
+                />
               </div>
             ))
           : null}

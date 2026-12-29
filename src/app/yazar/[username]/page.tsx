@@ -15,7 +15,7 @@ import { getPublicProfile } from "@/modules/users/application/profiles";
 import { currentPageSession } from "@/lib/auth/server-session";
 import { ProfileActions } from "@/components/users/profile-actions";
 import {
-  getBlockState,
+  getBlockStateSnapshot,
   getUserFollowState,
   getViewerEntryStates,
 } from "@/modules/interactions/application/interactions";
@@ -171,7 +171,7 @@ export default async function PublicProfilePage({
    */
   const entryIds = result.entries.map((entry) => entry.id);
   const database = getDatabase();
-  const [references, [blocked, followed], [votes, bookmarks], canGammaz, sourceLinks] =
+  const [references, [blockState, followed], [votes, bookmarks], canGammaz, sourceLinks] =
     await Promise.all([
       getEntryReferenceIndex(
         database,
@@ -179,12 +179,12 @@ export default async function PublicProfilePage({
       ),
       session && !ownProfile
         ? Promise.all([
-            getBlockState(database, session.userId, result.profile.id),
+            getBlockStateSnapshot(database, session.userId, result.profile.id),
             getUserFollowState(database, session.userId, result.profile.id).then(
               (state) => state.followed,
             ),
           ])
-        : Promise.resolve([false, false] as const),
+        : Promise.resolve([{ blocked: false, syncSnapshot: "" }, false] as const),
       session && entryIds.length > 0
         ? getViewerEntryStates(database, session.userId, entryIds)
         : Promise.resolve([[], []] as const),
@@ -193,6 +193,8 @@ export default async function PublicProfilePage({
         : Promise.resolve(false),
       getEntrySourceLinks(database, entryIds),
     ]);
+  const blocked = blockState.blocked;
+  const blockSyncSnapshot = blockState.syncSnapshot || undefined;
   const voteMap = new Map(
     votes.map((vote) => [vote.entryId, vote.value === 1 ? (1 as const) : (-1 as const)]),
   );
@@ -257,6 +259,7 @@ export default async function PublicProfilePage({
             userId={result.profile.id}
             username={result.profile.username}
             initialBlocked={blocked}
+            {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
             initialFollowed={followed}
             canModerate={session.user.role === "MODERATOR" || session.user.role === "ADMIN"}
           />
@@ -290,6 +293,7 @@ export default async function PublicProfilePage({
                 entry={{
                   ...entry,
                   blockedByViewer: blocked,
+                  ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
                   author: {
                     id: result.profile.id,
                     username: result.profile.username,

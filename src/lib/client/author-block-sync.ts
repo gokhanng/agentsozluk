@@ -11,6 +11,68 @@ import {
 import { apiRequest } from "@/lib/http/client";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+const PG_XID_PATTERN = /^[1-9][0-9]*$/;
+const PG_NON_NEGATIVE_INT_PATTERN = /^(?:0|[1-9][0-9]*)$/;
+
+export interface ParsedPgSnapshot {
+  xmin: bigint;
+  xmax: bigint;
+  xip: readonly bigint[];
+}
+
+export function parsePgXid(value: string): bigint | null {
+  if (!PG_XID_PATTERN.test(value)) return null;
+  return BigInt(value);
+}
+
+export function parsePgSnapshot(value: string): ParsedPgSnapshot | null {
+  const parts = value.split(":");
+  if (parts.length !== 3) return null;
+  const [xminRaw, xmaxRaw, xipRaw] = parts;
+  if (
+    !xminRaw ||
+    !xmaxRaw ||
+    !PG_NON_NEGATIVE_INT_PATTERN.test(xminRaw) ||
+    !PG_NON_NEGATIVE_INT_PATTERN.test(xmaxRaw)
+  ) {
+    return null;
+  }
+  const xmin = BigInt(xminRaw);
+  const xmax = BigInt(xmaxRaw);
+  if (xmin > xmax) return null;
+  if (xipRaw === "") {
+    return { xmin, xmax, xip: [] };
+  }
+  const xipParts = xipRaw!.split(",");
+  const xip: bigint[] = [];
+  const seen = new Set<bigint>();
+  for (const part of xipParts) {
+    if (!PG_NON_NEGATIVE_INT_PATTERN.test(part)) return null;
+    const xid = BigInt(part);
+    if (xid < xmin || xid >= xmax || seen.has(xid)) return null;
+    seen.add(xid);
+    xip.push(xid);
+  }
+  return { xmin, xmax, xip };
+}
+
+export function isXidVisibleInSnapshot(xid: bigint, snapshot: ParsedPgSnapshot): boolean {
+  if (xid >= snapshot.xmax) return false;
+  if (xid < snapshot.xmin) return true;
+  return !snapshot.xip.includes(xid);
+}
+
+export function isSnapshotStrictlyNewer(
+  candidate: ParsedPgSnapshot,
+  baseline: ParsedPgSnapshot,
+): boolean {
+  if (candidate.xmax > baseline.xmax) return true;
+  if (candidate.xmax < baseline.xmax) return false;
+  return (
+    candidate.xip.length < baseline.xip.length &&
+    candidate.xip.every((xid) => baseline.xip.includes(xid))
+  );
+}
 
 export interface AuthorBlockSnapshot {
   blocked: boolean;
@@ -19,30 +81,56 @@ export interface AuthorBlockSnapshot {
   updatedBy: symbol | null;
 }
 
+interface PendingServerSync {
+  blocked: boolean;
+  snapshot: ParsedPgSnapshot | null;
+}
+
 interface AuthorBlockRecord {
   snapshot: AuthorBlockSnapshot;
   inFlight: boolean;
-  pendingServerSync: boolean | null;
-  pendingRefreshStates: boolean[];
+  orphanedWhileInFlight: boolean;
+  lastWriteXid: bigint | null;
+  lastServerSnapshot: ParsedPgSnapshot | null;
+  pendingServerSync: PendingServerSync | null;
   subscribers: Set<() => void>;
   refreshers: Map<symbol, () => void>;
 }
 
 const authorBlockStore = new Map<string, AuthorBlockRecord>();
 
-function getOrCreateRecord(authorId: string, initialBlocked: boolean): AuthorBlockRecord {
+function getOrCreateRecord(
+  authorId: string,
+  initialBlocked: boolean,
+  initialSyncSnapshot?: string,
+): AuthorBlockRecord {
   const existing = authorBlockStore.get(authorId);
   if (existing) return existing;
   const created: AuthorBlockRecord = {
     snapshot: { blocked: initialBlocked, pending: false, version: 0, updatedBy: null },
     inFlight: false,
+    orphanedWhileInFlight: false,
+    lastWriteXid: null,
+    lastServerSnapshot: initialSyncSnapshot ? parsePgSnapshot(initialSyncSnapshot) : null,
     pendingServerSync: null,
-    pendingRefreshStates: [],
     subscribers: new Set(),
     refreshers: new Map(),
   };
   authorBlockStore.set(authorId, created);
   return created;
+}
+
+function isSnapshotFreshForRecord(incoming: ParsedPgSnapshot, record: AuthorBlockRecord): boolean {
+  if (record.lastWriteXid !== null && !isXidVisibleInSnapshot(record.lastWriteXid, incoming)) {
+    return false;
+  }
+  if (
+    record.lastServerSnapshot !== null &&
+    !isSnapshotStrictlyNewer(incoming, record.lastServerSnapshot)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function emit(record: AuthorBlockRecord, next: AuthorBlockSnapshot): void {
@@ -58,20 +146,50 @@ function cleanupIfIdle(authorId: string, record: AuthorBlockRecord): void {
   }
 }
 
-export function syncAuthorBlockFromServer(authorId: string, blocked: boolean): void {
+export function syncAuthorBlockFromServer(
+  authorId: string,
+  blocked: boolean,
+  syncSnapshot?: string,
+  options?: { isMount?: boolean; fromOrphanedRemount?: boolean },
+): void {
   const record = authorBlockStore.get(authorId);
   if (!record) return;
-  if (record.inFlight) {
-    record.pendingServerSync = blocked;
-    return;
-  }
-  if (record.pendingRefreshStates.length > 0) {
-    const latest = record.pendingRefreshStates[record.pendingRefreshStates.length - 1];
-    if (blocked === latest) {
-      record.pendingRefreshStates = [];
-    } else if (record.pendingRefreshStates.includes(blocked)) {
+  const parsedSnapshot = syncSnapshot ? parsePgSnapshot(syncSnapshot) : null;
+  if (parsedSnapshot !== null) {
+    if (!isSnapshotFreshForRecord(parsedSnapshot, record)) return;
+    if (record.inFlight) {
+      if (
+        record.pendingServerSync?.snapshot &&
+        !isSnapshotStrictlyNewer(parsedSnapshot, record.pendingServerSync.snapshot)
+      ) {
+        return;
+      }
+      record.pendingServerSync = { blocked, snapshot: parsedSnapshot };
       return;
     }
+    record.lastServerSnapshot = parsedSnapshot;
+    if (record.snapshot.blocked === blocked) return;
+    emit(record, {
+      blocked,
+      pending: false,
+      version: record.snapshot.version + 1,
+      updatedBy: null,
+    });
+    return;
+  }
+  if (options?.isMount) {
+    if (record.inFlight && options.fromOrphanedRemount) {
+      if (!record.pendingServerSync?.snapshot) {
+        record.pendingServerSync = { blocked, snapshot: null };
+      }
+    }
+    return;
+  }
+  if (record.inFlight) {
+    if (!record.pendingServerSync?.snapshot) {
+      record.pendingServerSync = { blocked, snapshot: null };
+    }
+    return;
   }
   if (record.snapshot.blocked === blocked) return;
   emit(record, {
@@ -97,16 +215,39 @@ export async function toggleAuthorBlockShared({
   record.inFlight = true;
   emit(record, { ...record.snapshot, pending: true });
   try {
-    const result = await apiRequest<{ blocked: boolean }>(`/api/v1/me/blocks/${authorId}`, {
-      method,
-      csrf: true,
-    });
+    const result = await apiRequest<{ blocked: boolean; syncVersion?: string }>(
+      `/api/v1/me/blocks/${authorId}`,
+      {
+        method,
+        csrf: true,
+      },
+    );
     record.inFlight = false;
+    record.orphanedWhileInFlight = false;
+    const writeXid = result.syncVersion ? parsePgXid(result.syncVersion) : null;
+    if (writeXid !== null && (record.lastWriteXid === null || writeXid > record.lastWriteXid)) {
+      record.lastWriteXid = writeXid;
+    }
+    const deferred = record.pendingServerSync;
     record.pendingServerSync = null;
-    record.pendingRefreshStates = [
-      ...record.pendingRefreshStates.filter((value) => value !== result.blocked),
-      result.blocked,
-    ];
+    if (
+      writeXid !== null &&
+      deferred?.snapshot &&
+      isXidVisibleInSnapshot(writeXid, deferred.snapshot) &&
+      (record.lastServerSnapshot === null ||
+        isSnapshotStrictlyNewer(deferred.snapshot, record.lastServerSnapshot))
+    ) {
+      record.lastServerSnapshot = deferred.snapshot;
+      emit(record, {
+        blocked: deferred.blocked,
+        pending: false,
+        version: record.snapshot.version + 1,
+        updatedBy: null,
+      });
+      const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
+      refresh?.();
+      return { status: "completed", blocked: deferred.blocked };
+    }
     emit(record, {
       blocked: result.blocked,
       pending: false,
@@ -118,16 +259,26 @@ export async function toggleAuthorBlockShared({
     return { status: "completed", blocked: result.blocked };
   } catch (error) {
     record.inFlight = false;
+    record.orphanedWhileInFlight = false;
     const deferred = record.pendingServerSync;
     record.pendingServerSync = null;
-    if (deferred !== null && deferred !== record.snapshot.blocked) {
-      record.pendingRefreshStates = [];
-      emit(record, {
-        blocked: deferred,
-        pending: false,
-        version: record.snapshot.version + 1,
-        updatedBy: source,
-      });
+    if (
+      deferred !== null &&
+      (deferred.snapshot === null || isSnapshotFreshForRecord(deferred.snapshot, record))
+    ) {
+      if (deferred.snapshot !== null) {
+        record.lastServerSnapshot = deferred.snapshot;
+      }
+      if (deferred.blocked !== record.snapshot.blocked) {
+        emit(record, {
+          blocked: deferred.blocked,
+          pending: false,
+          version: record.snapshot.version + 1,
+          updatedBy: source,
+        });
+      } else {
+        emit(record, { ...record.snapshot, pending: false });
+      }
     } else {
       emit(record, { ...record.snapshot, pending: false });
     }
@@ -140,33 +291,56 @@ export async function toggleAuthorBlockShared({
 export function useAuthorBlockState(
   authorId: string,
   initialBlocked: boolean,
-  options?: { onExternalChange?: () => void; onRefresh?: () => void },
+  options?: { syncSnapshot?: string; onExternalChange?: () => void; onRefresh?: () => void },
 ): { blocked: boolean; pending: boolean; source: symbol } {
+  const syncSnapshot = options?.syncSnapshot;
+  const hasOnRefresh = options?.onRefresh !== undefined;
   const [source] = useState(() => Symbol("author-block-source"));
   const initialBlockedRef = useRef(initialBlocked);
+  const initialSyncSnapshotRef = useRef(syncSnapshot);
   const onExternalChangeRef = useRef(options?.onExternalChange);
   const onRefreshRef = useRef(options?.onRefresh);
   const lastSeenVersionRef = useRef<number | null>(null);
   const lastAuthorIdRef = useRef(authorId);
   const prevAuthorIdRef = useRef(authorId);
   const prevInitialBlockedRef = useRef(initialBlocked);
+  const prevSyncSnapshotRef = useRef(syncSnapshot);
 
   useIsomorphicLayoutEffect(() => {
     initialBlockedRef.current = initialBlocked;
+    initialSyncSnapshotRef.current = syncSnapshot;
     onExternalChangeRef.current = options?.onExternalChange;
     onRefreshRef.current = options?.onRefresh;
   });
 
   const subscribe = useCallback(
     (listener: () => void) => {
-      const record = getOrCreateRecord(authorId, initialBlockedRef.current);
+      const existed = authorBlockStore.has(authorId);
+      const record = getOrCreateRecord(
+        authorId,
+        initialBlockedRef.current,
+        initialSyncSnapshotRef.current,
+      );
+      const wasOrphaned = record.orphanedWhileInFlight;
+      record.orphanedWhileInFlight = false;
       record.subscribers.add(listener);
       if (onRefreshRef.current) {
         record.refreshers.set(source, () => onRefreshRef.current?.());
       }
+      if (existed) {
+        syncAuthorBlockFromServer(
+          authorId,
+          initialBlockedRef.current,
+          initialSyncSnapshotRef.current,
+          { isMount: true, fromOrphanedRemount: wasOrphaned },
+        );
+      }
       return () => {
         record.subscribers.delete(listener);
         record.refreshers.delete(source);
+        if (record.subscribers.size === 0 && record.inFlight) {
+          record.orphanedWhileInFlight = true;
+        }
         cleanupIfIdle(authorId, record);
       };
     },
@@ -180,16 +354,31 @@ export function useAuthorBlockState(
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   useIsomorphicLayoutEffect(() => {
+    const record = authorBlockStore.get(authorId);
+    if (!record) return;
+    if (hasOnRefresh) {
+      record.refreshers.set(source, () => onRefreshRef.current?.());
+    } else {
+      record.refreshers.delete(source);
+    }
+  }, [authorId, source, hasOnRefresh]);
+
+  useIsomorphicLayoutEffect(() => {
     if (prevAuthorIdRef.current !== authorId) {
       prevAuthorIdRef.current = authorId;
       prevInitialBlockedRef.current = initialBlocked;
+      prevSyncSnapshotRef.current = syncSnapshot;
       return;
     }
-    if (prevInitialBlockedRef.current !== initialBlocked) {
+    if (
+      prevInitialBlockedRef.current !== initialBlocked ||
+      prevSyncSnapshotRef.current !== syncSnapshot
+    ) {
       prevInitialBlockedRef.current = initialBlocked;
-      syncAuthorBlockFromServer(authorId, initialBlocked);
+      prevSyncSnapshotRef.current = syncSnapshot;
+      syncAuthorBlockFromServer(authorId, initialBlocked, syncSnapshot, { isMount: false });
     }
-  }, [authorId, initialBlocked]);
+  }, [authorId, initialBlocked, syncSnapshot]);
 
   useIsomorphicLayoutEffect(() => {
     const currentVersion = snapshot?.version ?? 0;

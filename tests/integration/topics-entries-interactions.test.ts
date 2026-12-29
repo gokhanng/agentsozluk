@@ -60,6 +60,8 @@ import {
   deleteBlock,
   deleteBookmark,
   deleteFollow,
+  getBlockStateSnapshot,
+  getBlockedAuthorState,
   getBlocks,
   getBookmarks,
   getVotes,
@@ -69,6 +71,12 @@ import {
   removeVote,
   setVote,
 } from "@/modules/interactions/application/interactions";
+import {
+  isSnapshotStrictlyNewer,
+  isXidVisibleInSnapshot,
+  parsePgSnapshot,
+  parsePgXid,
+} from "@/lib/client/author-block-sync";
 import { executeIdempotently } from "@/modules/idempotency/application/idempotency";
 import {
   createTopicWithFirstEntry,
@@ -3140,7 +3148,20 @@ describe("interactions with PostgreSQL", () => {
     await setVote(integrationDatabase, actor(blockingViewer.id), created.entry.id, 1);
     await putBookmark(integrationDatabase, actor(otherViewer.id), created.entry.id);
     await setVote(integrationDatabase, actor(otherViewer.id), created.entry.id, -1);
-    await putBlock(integrationDatabase, actor(blockingViewer.id), author.id);
+
+    const preBlockState = await getBlockStateSnapshot(
+      integrationDatabase,
+      blockingViewer.id,
+      author.id,
+    );
+    const preBlockSnap = parsePgSnapshot(preBlockState.syncSnapshot);
+    expect(preBlockState.blocked).toBe(false);
+    expect(preBlockSnap).not.toBeNull();
+
+    const blockResult = await putBlock(integrationDatabase, actor(blockingViewer.id), author.id);
+    const blockXid = parsePgXid(blockResult.syncVersion);
+    expect(blockXid).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, preBlockSnap!)).toBe(false);
 
     const blockingActor = {
       userId: blockingViewer.id,
@@ -3150,11 +3171,29 @@ describe("interactions with PostgreSQL", () => {
     const otherActor = { userId: otherViewer.id, role: "USER" as const, status: "ACTIVE" as const };
     const authorActor = { userId: author.id, role: "USER" as const, status: "ACTIVE" as const };
 
-    await expect(
-      getEntry(integrationDatabase, created.entry.id, blockingActor),
-    ).resolves.toMatchObject({
-      blockedByViewer: true,
+    const postBlockState = await getBlockedAuthorState(integrationDatabase, blockingViewer.id, [
+      author.id,
+    ]);
+    const postBlockSnap = parsePgSnapshot(postBlockState.syncSnapshot);
+    expect(postBlockState.blockedAuthorIds.has(author.id)).toBe(true);
+    expect(postBlockSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, postBlockSnap!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(postBlockSnap!, preBlockSnap!)).toBe(true);
+
+    const singleEntryBlocked = await getEntry(integrationDatabase, created.entry.id, blockingActor);
+    expect(singleEntryBlocked).toMatchObject({ blockedByViewer: true });
+    expect(parsePgSnapshot(singleEntryBlocked.blockSyncSnapshot ?? "")).not.toBeNull();
+
+    const topicEntriesBlocked = await getTopicEntries(integrationDatabase, {
+      topicId: created.topic.id,
+      viewer: blockingActor,
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      sort: "oldest",
     });
+    expect(parsePgSnapshot(topicEntriesBlocked.blockSyncSnapshot ?? "")).not.toBeNull();
+
     await expect(
       getEntryByPublicId(integrationDatabase, created.entry.publicId, blockingActor),
     ).resolves.toMatchObject({ blockedByViewer: true });
@@ -3179,7 +3218,20 @@ describe("interactions with PostgreSQL", () => {
       { params: Promise.resolve({ entryId: created.entry.id }) },
     );
     expect(entryBlockedRes.headers.get("cache-control")).toBe("private, no-store");
-    expect((await entryBlockedRes.json()).data.blockedByViewer).toBe(true);
+    const entryBlockedPayload = await entryBlockedRes.json();
+    expect(entryBlockedPayload.data.blockedByViewer).toBe(true);
+    expect(JSON.stringify(entryBlockedPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const topicEntriesApiRes = await listTopicEntriesRoute(
+      new NextRequest(`${origin}/api/v1/topics/${created.topic.id}/entries`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ topicId: created.topic.id }) },
+    );
+    expect(topicEntriesApiRes.status).toBe(200);
+    const topicEntriesPayload = await topicEntriesApiRes.json();
+    expect(topicEntriesPayload.data[0].blockedByViewer).toBe(true);
+    expect(JSON.stringify(topicEntriesPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
 
     const entryOtherRes = await getEntryRoute(
       new NextRequest(`${origin}/api/v1/entries/${created.entry.id}`, {
@@ -3220,7 +3272,9 @@ describe("interactions with PostgreSQL", () => {
       { params: Promise.resolve({ username: author.username }) },
     );
     expect(profileBlockedRes.headers.get("cache-control")).toBe("private, no-store");
-    expect((await profileBlockedRes.json()).data.entries[0].blockedByViewer).toBe(true);
+    const profileBlockedPayload = await profileBlockedRes.json();
+    expect(profileBlockedPayload.data.entries[0].blockedByViewer).toBe(true);
+    expect(JSON.stringify(profileBlockedPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
 
     const profileOtherRes = await getUserRoute(
       new NextRequest(`${origin}/api/v1/users/${author.username}`, {
@@ -3247,13 +3301,25 @@ describe("interactions with PostgreSQL", () => {
     expect(profileAnonRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileAnonRes.json()).data.entries[0].blockedByViewer).toBe(false);
 
-    const [blockerBookmarks] = await getBookmarks(integrationDatabase, blockingViewer.id, 0, 20);
+    const [blockerBookmarks, , bookmarksSnapshot] = await getBookmarks(
+      integrationDatabase,
+      blockingViewer.id,
+      0,
+      20,
+    );
     expect(blockerBookmarks[0]?.entry.blockedByViewer).toBe(true);
+    expect(parsePgSnapshot(bookmarksSnapshot ?? "")).not.toBeNull();
     const [otherBookmarks] = await getBookmarks(integrationDatabase, otherViewer.id, 0, 20);
     expect(otherBookmarks[0]?.entry.blockedByViewer).toBe(false);
 
-    const [blockerVotes] = await getVotes(integrationDatabase, blockingViewer.id, 0, 20);
+    const [blockerVotes, , votesSnapshot] = await getVotes(
+      integrationDatabase,
+      blockingViewer.id,
+      0,
+      20,
+    );
     expect(blockerVotes[0]?.entry.blockedByViewer).toBe(true);
+    expect(parsePgSnapshot(votesSnapshot ?? "")).not.toBeNull();
     const [otherVotes] = await getVotes(integrationDatabase, otherViewer.id, 0, 20);
     expect(otherVotes[0]?.entry.blockedByViewer).toBe(false);
 
@@ -3263,7 +3329,9 @@ describe("interactions with PostgreSQL", () => {
       }),
     );
     expect(bookmarksApiRes.headers.get("cache-control")).toBe("private, no-store");
-    expect((await bookmarksApiRes.json()).data[0].entry.blockedByViewer).toBe(true);
+    const bookmarksPayload = await bookmarksApiRes.json();
+    expect(bookmarksPayload.data[0].entry.blockedByViewer).toBe(true);
+    expect(JSON.stringify(bookmarksPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
 
     const votesApiRes = await getVotesRoute(
       new NextRequest(`${origin}/api/v1/me/votes`, {
@@ -3271,9 +3339,30 @@ describe("interactions with PostgreSQL", () => {
       }),
     );
     expect(votesApiRes.headers.get("cache-control")).toBe("private, no-store");
-    expect((await votesApiRes.json()).data[0].entry.blockedByViewer).toBe(true);
+    const votesPayload = await votesApiRes.json();
+    expect(votesPayload.data[0].entry.blockedByViewer).toBe(true);
+    expect(JSON.stringify(votesPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
 
-    await deleteBlock(integrationDatabase, actor(blockingViewer.id), author.id);
+    const unblockResult = await deleteBlock(
+      integrationDatabase,
+      actor(blockingViewer.id),
+      author.id,
+    );
+    const unblockXid = parsePgXid(unblockResult.syncVersion);
+    expect(unblockXid).not.toBeNull();
+    expect(unblockXid! > blockXid!).toBe(true);
+    expect(isXidVisibleInSnapshot(unblockXid!, postBlockSnap!)).toBe(false);
+
+    const postUnblockState = await getBlockStateSnapshot(
+      integrationDatabase,
+      blockingViewer.id,
+      author.id,
+    );
+    const postUnblockSnap = parsePgSnapshot(postUnblockState.syncSnapshot);
+    expect(postUnblockState.blocked).toBe(false);
+    expect(postUnblockSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(unblockXid!, postUnblockSnap!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(postUnblockSnap!, postBlockSnap!)).toBe(true);
 
     await expect(
       getEntry(integrationDatabase, created.entry.id, blockingActor),

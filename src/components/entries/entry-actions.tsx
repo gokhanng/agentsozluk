@@ -257,6 +257,7 @@ interface SignedInEntryActionsProps {
   canReport: boolean;
   canBlockAuthor: boolean;
   initialAuthorBlocked: boolean;
+  blockSyncSnapshot?: string;
   /** Sunucudan gelen favori sayısı; verilmezse sayaç hiç görünmez. */
   initialBookmarkCount?: number;
 }
@@ -359,6 +360,7 @@ function SignedInEntryActions({
   canReport,
   canBlockAuthor,
   initialAuthorBlocked,
+  blockSyncSnapshot,
   initialBookmarkCount = 0,
 }: SignedInEntryActionsProps) {
   const router = useAppRouter();
@@ -379,12 +381,14 @@ function SignedInEntryActions({
     pending: authorBlockPending,
     source: blockSource,
   } = useAuthorBlockState(authorId, initialAuthorBlocked, {
+    ...(blockSyncSnapshot ? { syncSnapshot: blockSyncSnapshot } : {}),
     onExternalChange: () => setBlockNotice(undefined),
     onRefresh: () => router.refresh(),
   });
   useIsomorphicLayoutEffect(() => {
     activeAuthorIdRef.current = authorId;
     blockEpochRef.current += 1;
+    setBlockNotice(undefined);
     return () => {
       blockEpochRef.current += 1;
     };

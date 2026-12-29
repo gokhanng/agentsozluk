@@ -20,6 +20,7 @@ import {
   findUserBlock,
   findVote,
   listBlockedAuthorIds,
+  listBlockedAuthorState,
   listBlocks,
   listBookmarks,
   listFollows,
@@ -31,6 +32,7 @@ import {
   putBookmarkRecord,
   putFollowRecord,
   putUserFollowRecord,
+  readCurrentWriteXid,
   removeBlockRecord,
   removeBookmarkRecord,
   removeFollowRecord,
@@ -315,10 +317,11 @@ export function getFollowedUsers(
     const authorIds = [
       ...new Set(items.map((item) => item.followed.id).filter((id) => id !== followerId)),
     ];
-    const blockedAuthorIds =
+    const blockedState =
       authorIds.length > 0
-        ? await listBlockedAuthorIds(transaction, followerId, authorIds)
-        : new Set<string>();
+        ? await listBlockedAuthorState(transaction, followerId, authorIds)
+        : null;
+    const blockedAuthorIds = blockedState?.blockedAuthorIds ?? new Set<string>();
     return [
       items.map((item) => {
         const blockedByViewer = blockedAuthorIds.has(item.followed.id);
@@ -335,6 +338,7 @@ export function getFollowedUsers(
         };
       }),
       totalItems,
+      blockedState?.syncSnapshot || undefined,
     ] as const;
   });
 }
@@ -361,12 +365,13 @@ export async function putBlock(client: DatabaseClient, actor: ActorContext, bloc
       entityId: blockedId,
       requestId: actor.requestId,
     });
-    return { blocked: true, user: target };
+    const syncVersion = await readCurrentWriteXid(transaction);
+    return { blocked: true, user: target, syncVersion };
   });
 }
 
 export async function deleteBlock(client: DatabaseClient, actor: ActorContext, blockedId: string) {
-  await client.$transaction(async (transaction) => {
+  return client.$transaction(async (transaction) => {
     await requireActiveActor(transaction, actor.actorId);
     await removeBlockRecord(transaction, actor.actorId, blockedId);
     await appendAuditLog(transaction, {
@@ -376,8 +381,9 @@ export async function deleteBlock(client: DatabaseClient, actor: ActorContext, b
       entityId: blockedId,
       requestId: actor.requestId,
     });
+    const syncVersion = await readCurrentWriteXid(transaction);
+    return { blocked: false, syncVersion };
   });
-  return { blocked: false };
 }
 
 export async function getBookmarks(
@@ -391,10 +397,9 @@ export async function getBookmarks(
     const authorIds = [
       ...new Set(items.map((item) => item.entry.author.id).filter((id) => id !== userId)),
     ];
-    const blockedAuthorIds =
-      authorIds.length > 0
-        ? await listBlockedAuthorIds(transaction, userId, authorIds)
-        : new Set<string>();
+    const blockedState =
+      authorIds.length > 0 ? await listBlockedAuthorState(transaction, userId, authorIds) : null;
+    const blockedAuthorIds = blockedState?.blockedAuthorIds ?? new Set<string>();
     return [
       items.map((item) => ({
         ...item,
@@ -404,6 +409,7 @@ export async function getBookmarks(
         },
       })),
       totalItems,
+      blockedState?.syncSnapshot || undefined,
     ] as const;
   });
 }
@@ -418,10 +424,9 @@ export async function getVotes(client: DatabaseClient, userId: string, skip: num
     const authorIds = [
       ...new Set(items.map((item) => item.entry.author.id).filter((id) => id !== userId)),
     ];
-    const blockedAuthorIds =
-      authorIds.length > 0
-        ? await listBlockedAuthorIds(transaction, userId, authorIds)
-        : new Set<string>();
+    const blockedState =
+      authorIds.length > 0 ? await listBlockedAuthorState(transaction, userId, authorIds) : null;
+    const blockedAuthorIds = blockedState?.blockedAuthorIds ?? new Set<string>();
     return [
       items.map((item) => ({
         ...item,
@@ -431,6 +436,7 @@ export async function getVotes(client: DatabaseClient, userId: string, skip: num
         },
       })),
       totalItems,
+      blockedState?.syncSnapshot || undefined,
     ] as const;
   });
 }
@@ -457,6 +463,19 @@ export function getBlockedAuthorIds(
   return client.$transaction((transaction) => listBlockedAuthorIds(transaction, userId, authorIds));
 }
 
+export function getBlockedAuthorState(
+  client: DatabaseClient,
+  userId: string,
+  authorIds: readonly string[],
+): Promise<{ blockedAuthorIds: Set<string>; syncSnapshot: string }> {
+  if (authorIds.length === 0) {
+    return Promise.resolve({ blockedAuthorIds: new Set<string>(), syncSnapshot: "" });
+  }
+  return client.$transaction((transaction) =>
+    listBlockedAuthorState(transaction, userId, authorIds),
+  );
+}
+
 export async function getBlockState(
   client: DatabaseClient,
   blockerId: string,
@@ -465,4 +484,18 @@ export async function getBlockState(
   return Boolean(
     await client.$transaction((transaction) => findUserBlock(transaction, blockerId, blockedId)),
   );
+}
+
+export async function getBlockStateSnapshot(
+  client: DatabaseClient,
+  blockerId: string,
+  blockedId: string,
+): Promise<{ blocked: boolean; syncSnapshot: string }> {
+  const state = await client.$transaction((transaction) =>
+    listBlockedAuthorState(transaction, blockerId, [blockedId]),
+  );
+  return {
+    blocked: state.blockedAuthorIds.has(blockedId),
+    syncSnapshot: state.syncSnapshot,
+  };
 }

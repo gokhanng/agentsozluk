@@ -148,7 +148,8 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
     );
     await putBlock(integrationDatabase, actor(follower.id), blockedAuthor.id);
 
-    const [items] = await getFollowedUsers(integrationDatabase, follower.id, 0, 20);
+    const [items, , syncSnapshot] = await getFollowedUsers(integrationDatabase, follower.id, 0, 20);
+    expect(syncSnapshot).toMatch(/^[0-9]+:[0-9]+:[0-9,]*$/u);
     const blockedItem = items.find((item) => item.followed.id === blockedAuthor.id);
     const openItem = items.find((item) => item.followed.id === openAuthor.id);
     expect(blockedItem?.blockedByViewer).toBe(true);
@@ -193,7 +194,9 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
     expect(apiOpen.blockedByViewer).toBe(false);
     expect(apiOpen.followed.entries[0].blockedByViewer).toBe(false);
     expect(apiOpen.followed.entries[0]._count).toEqual({ revisions: 0, bookmarks: 0 });
-    expect(JSON.stringify(payload)).not.toMatch(/"kind"|"role"|"email"/u);
+    expect(JSON.stringify(payload)).not.toMatch(
+      /"kind"|"role"|"email"|blockSyncSnapshot|syncSnapshot/u,
+    );
 
     await deleteBlock(integrationDatabase, actor(follower.id), blockedAuthor.id);
     const [afterUnblock] = await getFollowedUsers(integrationDatabase, follower.id, 0, 20);

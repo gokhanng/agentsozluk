@@ -10,7 +10,7 @@ import { getEntryReferenceIndex, getEntrySourceLinks } from "@/modules/entries";
 import { getHomeSampler } from "@/modules/feeds/application/feeds";
 import { peekSiteStatsTeaser } from "@/modules/feeds";
 import {
-  getBlockedAuthorIds,
+  getBlockedAuthorState,
   getViewerEntryStates,
 } from "@/modules/interactions/application/interactions";
 import { publicAlternates } from "@/modules/indexing/domain/public-seo";
@@ -51,23 +51,24 @@ export default async function HomePage() {
    */
   const entryIds = blocks.map((block) => block.entry.id);
   const authorIds = [...new Set(blocks.map((block) => block.entry.author.id))];
-  const [references, [votes, bookmarks], blockedAuthorIds, canGammaz, sourceLinks] =
-    await Promise.all([
-      getEntryReferenceIndex(
-        database,
-        blocks.map((block) => block.entry.body),
-      ),
-      session && entryIds.length > 0
-        ? getViewerEntryStates(database, session.userId, entryIds)
-        : Promise.resolve([[], []] as const),
-      session
-        ? getBlockedAuthorIds(database, session.userId, authorIds)
-        : Promise.resolve(new Set<string>()),
-      session?.user.status === "ACTIVE"
-        ? userHasModerationCapability(database, session.userId, "GAMMAZ")
-        : Promise.resolve(false),
-      getEntrySourceLinks(database, entryIds),
-    ]);
+  const [references, [votes, bookmarks], blockedState, canGammaz, sourceLinks] = await Promise.all([
+    getEntryReferenceIndex(
+      database,
+      blocks.map((block) => block.entry.body),
+    ),
+    session && entryIds.length > 0
+      ? getViewerEntryStates(database, session.userId, entryIds)
+      : Promise.resolve([[], []] as const),
+    session
+      ? getBlockedAuthorState(database, session.userId, authorIds)
+      : Promise.resolve({ blockedAuthorIds: new Set<string>(), syncSnapshot: "" }),
+    session?.user.status === "ACTIVE"
+      ? userHasModerationCapability(database, session.userId, "GAMMAZ")
+      : Promise.resolve(false),
+    getEntrySourceLinks(database, entryIds),
+  ]);
+  const blockedAuthorIds = blockedState.blockedAuthorIds;
+  const blockSyncSnapshot = blockedState.syncSnapshot || undefined;
   const voteMap = new Map(
     votes.map((vote) => [vote.entryId, vote.value === 1 ? (1 as const) : (-1 as const)]),
   );
@@ -113,6 +114,7 @@ export default async function HomePage() {
         sourceLinks={sourceLinks}
         guestActions={!session}
         blockedAuthorIds={blockedAuthorIds}
+        {...(blockSyncSnapshot ? { blockSyncSnapshot } : {})}
         {...(actions ? { actions } : {})}
         emptyMessage="Henüz gösterilecek başlık yok."
       />

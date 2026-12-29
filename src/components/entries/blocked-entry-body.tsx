@@ -25,6 +25,7 @@ export function AuthorBlockEntryBody({
   authorId,
   entryId,
   initialBlocked,
+  syncSnapshot,
   body,
   normalContent,
   revealedContent,
@@ -32,11 +33,16 @@ export function AuthorBlockEntryBody({
   authorId: string;
   entryId: string;
   initialBlocked: boolean;
+  syncSnapshot?: string;
   body: string;
   normalContent: ReactNode;
   revealedContent: ReactNode;
 }) {
-  const { blocked } = useAuthorBlockState(authorId, initialBlocked);
+  const { blocked } = useAuthorBlockState(
+    authorId,
+    initialBlocked,
+    syncSnapshot ? { syncSnapshot } : undefined,
+  );
   if (!blocked) return normalContent;
   return (
     <div className="prose-measure">
