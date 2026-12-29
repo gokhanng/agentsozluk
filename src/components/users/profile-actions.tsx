@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { toggleAuthorBlockShared, useAuthorBlockState } from "@/lib/client/author-block-sync";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import { useAppRouter } from "@/lib/navigation/app-navigation";
 
@@ -21,12 +22,16 @@ export function ProfileActions({
   canModerate: boolean;
 }) {
   const router = useAppRouter();
-  const [blocked, setBlocked] = useState(initialBlocked);
   const [followed, setFollowed] = useState(initialFollowed);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const activeUserIdRef = useRef(userId);
   const requestEpochRef = useRef(0);
+  const {
+    blocked,
+    pending: blockPending,
+    source: blockSource,
+  } = useAuthorBlockState(userId, initialBlocked, () => setNotice(undefined));
   useIsomorphicLayoutEffect(() => {
     activeUserIdRef.current = userId;
     requestEpochRef.current += 1;
@@ -37,32 +42,25 @@ export function ProfileActions({
     };
   }, [userId]);
   useEffect(() => {
-    setBlocked(initialBlocked);
-  }, [initialBlocked, userId]);
-  useEffect(() => {
     setFollowed(initialFollowed);
   }, [initialFollowed, userId]);
   const toggleBlock = async () => {
     const epoch = requestEpochRef.current;
     const targetUserId = userId;
-    setPending(true);
     setNotice(undefined);
     try {
-      const result = await apiRequest<{ blocked: boolean }>(`/api/v1/me/blocks/${targetUserId}`, {
-        method: blocked ? "DELETE" : "PUT",
-        csrf: true,
+      const outcome = await toggleAuthorBlockShared({
+        authorId: targetUserId,
+        currentBlocked: blocked,
+        source: blockSource,
       });
+      if (outcome.status === "ignored") return;
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
-      setBlocked(result.blocked);
-      setNotice(result.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
+      setNotice(outcome.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
       router.refresh();
     } catch (error) {
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
-    } finally {
-      if (requestEpochRef.current === epoch && activeUserIdRef.current === targetUserId) {
-        setPending(false);
-      }
     }
   };
   const toggleFollow = async () => {
@@ -97,7 +95,12 @@ export function ProfileActions({
       >
         {pending ? "İşleniyor…" : followed ? "Takibi bırak" : "Yazarı takip et"}
       </button>
-      <button type="button" className="button-secondary" disabled={pending} onClick={toggleBlock}>
+      <button
+        type="button"
+        className="button-secondary"
+        disabled={pending || blockPending}
+        onClick={toggleBlock}
+      >
         {blocked ? "Engeli kaldır" : "Kullanıcıyı engelle"}
       </button>
       {canModerate ? (

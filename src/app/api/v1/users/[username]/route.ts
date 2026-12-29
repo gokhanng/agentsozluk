@@ -13,12 +13,12 @@ export function GET(request: NextRequest, { params }: { params: Promise<{ userna
     const { username } = await params;
     const pagination = paginationFrom(new URL(request.url));
     const database = getDatabase();
-    const session = await optionalRequestSession(request);
     const result = await getPublicProfile(database, {
       username,
       skip: pagination.skip,
       take: pagination.pageSize,
     });
+    const session = await optionalRequestSession(request);
     const blockedByViewer =
       session && session.userId !== result.profile.id
         ? await getBlockState(database, session.userId, result.profile.id)

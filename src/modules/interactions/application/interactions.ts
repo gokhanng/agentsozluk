@@ -328,7 +328,7 @@ export function getFollowedUsers(
           followed: {
             ...item.followed,
             entries: item.followed.entries.map((entry) => ({
-              ...withEntryCounters(entry),
+              ...entry,
               blockedByViewer,
             })),
           },

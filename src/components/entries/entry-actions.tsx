@@ -16,7 +16,8 @@ import {
   UserX,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { toggleAuthorBlockShared, useAuthorBlockState } from "@/lib/client/author-block-sync";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import { EntryComposerField } from "@/components/entries/entry-composer-field";
 import { GammazButton } from "@/components/moderation/gammaz-button";
@@ -344,6 +345,8 @@ function GuestEntryActions({
   );
 }
 
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 function SignedInEntryActions({
   entryId,
   entryPublicId,
@@ -362,16 +365,26 @@ function SignedInEntryActions({
   const [score, setScore] = useState(initialScore);
   const [vote, setVote] = useState(initialVote);
   const [bookmarked, setBookmarked] = useState(initialBookmarked);
-  const [authorBlocked, setAuthorBlocked] = useState(initialAuthorBlocked);
-  useEffect(() => {
-    setAuthorBlocked(initialAuthorBlocked);
-  }, [initialAuthorBlocked]);
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [gammazOpen, setGammazOpen] = useState(false);
   const [text, setText] = useState(body);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const activeAuthorIdRef = useRef(authorId);
+  const blockEpochRef = useRef(0);
+  const {
+    blocked: authorBlocked,
+    pending: authorBlockPending,
+    source: blockSource,
+  } = useAuthorBlockState(authorId, initialAuthorBlocked, () => setNotice(undefined));
+  useIsomorphicLayoutEffect(() => {
+    activeAuthorIdRef.current = authorId;
+    blockEpochRef.current += 1;
+    return () => {
+      blockEpochRef.current += 1;
+    };
+  }, [authorId]);
   /**
    * Favori uçları yalnız `{ bookmarked }` döndürüyor, sayı döndürmüyor. Sayacı bu yüzden
    * sunucudan gelen sayıya kendi oyumuzun farkını ekleyerek türetiyoruz. Fark hesabı
@@ -431,16 +444,25 @@ function SignedInEntryActions({
       setDeleteOpen(false);
       router.refresh();
     });
-  const toggleAuthorBlock = () =>
-    run(async () => {
-      const result = await apiRequest<{ blocked: boolean }>(`/api/v1/me/blocks/${authorId}`, {
-        method: authorBlocked ? "DELETE" : "PUT",
-        csrf: true,
+  const toggleAuthorBlock = async () => {
+    const epoch = blockEpochRef.current;
+    const targetAuthorId = authorId;
+    setNotice(undefined);
+    try {
+      const outcome = await toggleAuthorBlockShared({
+        authorId: targetAuthorId,
+        currentBlocked: authorBlocked,
+        source: blockSource,
       });
-      setAuthorBlocked(result.blocked);
-      setNotice(result.blocked ? "Yazar engellendi." : "Yazarın engeli kaldırıldı.");
+      if (outcome.status === "ignored") return;
+      if (blockEpochRef.current !== epoch || activeAuthorIdRef.current !== targetAuthorId) return;
+      setNotice(outcome.blocked ? "Yazar engellendi." : "Yazarın engeli kaldırıldı.");
       router.refresh();
-    });
+    } catch (error) {
+      if (blockEpochRef.current !== epoch || activeAuthorIdRef.current !== targetAuthorId) return;
+      setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
+    }
+  };
   const { trigger: shareTrigger, fallbackNode } = useEntryShare(entryPublicId);
   /*
     Gammaz kipi ⋮ menüsünden açılıyor ve kontrollü kipte `GammazButton` kendi
@@ -518,7 +540,7 @@ function SignedInEntryActions({
             ) : null}
             {canBlockAuthor ? (
               <DropdownMenu.Item
-                disabled={pending}
+                disabled={pending || authorBlockPending}
                 onSelect={() => void toggleAuthorBlock()}
                 className={overflowItemClass}
               >

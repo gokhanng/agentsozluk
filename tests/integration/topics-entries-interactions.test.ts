@@ -3178,6 +3178,7 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ entryId: created.entry.id }) },
     );
+    expect(entryBlockedRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await entryBlockedRes.json()).data.blockedByViewer).toBe(true);
 
     const entryOtherRes = await getEntryRoute(
@@ -3186,13 +3187,31 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ entryId: created.entry.id }) },
     );
+    expect(entryOtherRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await entryOtherRes.json()).data.blockedByViewer).toBe(false);
 
     const entryAnonRes = await getEntryRoute(
       new NextRequest(`${origin}/api/v1/entries/${created.entry.id}`),
       { params: Promise.resolve({ entryId: created.entry.id }) },
     );
+    expect(entryAnonRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await entryAnonRes.json()).data.blockedByViewer).toBe(false);
+
+    const expiringSession = await createPersistedSession(blockingViewer.id);
+    const missingProfileRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/olmayan_yazar_404`, {
+        headers: { cookie: sessionCookie(expiringSession.token, expiringSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: "olmayan_yazar_404" }) },
+    );
+    expect(missingProfileRes.status).toBe(404);
+    expect(missingProfileRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(missingProfileRes.headers.get("set-cookie")).toBeNull();
+    const persistedExpiring = await integrationDatabase.session.findUniqueOrThrow({
+      where: { id: expiringSession.id },
+      select: { expiresAt: true },
+    });
+    expect(persistedExpiring.expiresAt.getTime()).toBe(expiringSession.expiresAt.getTime());
 
     const profileBlockedRes = await getUserRoute(
       new NextRequest(`${origin}/api/v1/users/${author.username}`, {
@@ -3200,6 +3219,7 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ username: author.username }) },
     );
+    expect(profileBlockedRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileBlockedRes.json()).data.entries[0].blockedByViewer).toBe(true);
 
     const profileOtherRes = await getUserRoute(
@@ -3208,6 +3228,7 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ username: author.username }) },
     );
+    expect(profileOtherRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileOtherRes.json()).data.entries[0].blockedByViewer).toBe(false);
 
     const profileSelfRes = await getUserRoute(
@@ -3216,12 +3237,14 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ username: author.username }) },
     );
+    expect(profileSelfRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileSelfRes.json()).data.entries[0].blockedByViewer).toBe(false);
 
     const profileAnonRes = await getUserRoute(
       new NextRequest(`${origin}/api/v1/users/${author.username}`),
       { params: Promise.resolve({ username: author.username }) },
     );
+    expect(profileAnonRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileAnonRes.json()).data.entries[0].blockedByViewer).toBe(false);
 
     const [blockerBookmarks] = await getBookmarks(integrationDatabase, blockingViewer.id, 0, 20);
@@ -3239,6 +3262,7 @@ describe("interactions with PostgreSQL", () => {
         headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
       }),
     );
+    expect(bookmarksApiRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await bookmarksApiRes.json()).data[0].entry.blockedByViewer).toBe(true);
 
     const votesApiRes = await getVotesRoute(
@@ -3246,6 +3270,7 @@ describe("interactions with PostgreSQL", () => {
         headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
       }),
     );
+    expect(votesApiRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await votesApiRes.json()).data[0].entry.blockedByViewer).toBe(true);
 
     await deleteBlock(integrationDatabase, actor(blockingViewer.id), author.id);
@@ -3261,6 +3286,7 @@ describe("interactions with PostgreSQL", () => {
       }),
       { params: Promise.resolve({ username: author.username }) },
     );
+    expect(profileUnblockedRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await profileUnblockedRes.json()).data.entries[0].blockedByViewer).toBe(false);
     const [unblockedBookmarks] = await getBookmarks(integrationDatabase, blockingViewer.id, 0, 20);
     expect(unblockedBookmarks[0]?.entry.blockedByViewer).toBe(false);

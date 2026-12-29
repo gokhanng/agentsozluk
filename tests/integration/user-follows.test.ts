@@ -49,6 +49,18 @@ function actor(userId: string): ActorContext {
   };
 }
 
+function assertRouteDatabaseIsIntegrationDatabase(): void {
+  if (
+    !process.env.DATABASE_URL ||
+    !process.env.TEST_DATABASE_URL ||
+    process.env.DATABASE_URL !== process.env.TEST_DATABASE_URL
+  ) {
+    throw new Error(
+      "Route integration tests require DATABASE_URL and TEST_DATABASE_URL to reference the same test database.",
+    );
+  }
+}
+
 beforeEach(resetIntegrationDatabase);
 afterAll(closeIntegrationDatabase);
 
@@ -112,6 +124,7 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
   });
 
   it("marks blockedByViewer per viewer on followed authors and their entries without leaking private fields", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
     const follower = await createUser("follow_block_reader");
     const otherFollower = await createUser("follow_other_reader");
     const blockedAuthor = await createUser("follow_blocked_writer");
@@ -140,8 +153,10 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
     const openItem = items.find((item) => item.followed.id === openAuthor.id);
     expect(blockedItem?.blockedByViewer).toBe(true);
     expect(blockedItem?.followed.entries[0]?.blockedByViewer).toBe(true);
+    expect(blockedItem?.followed.entries[0]?._count).toEqual({ revisions: 0, bookmarks: 0 });
     expect(openItem?.blockedByViewer).toBe(false);
     expect(openItem?.followed.entries[0]?.blockedByViewer).toBe(false);
+    expect(openItem?.followed.entries[0]?._count).toEqual({ revisions: 0, bookmarks: 0 });
     expect(JSON.stringify(items)).not.toMatch(/"kind"|"role"|"email"/u);
 
     const [otherItems] = await getFollowedUsers(integrationDatabase, otherFollower.id, 0, 20);
@@ -164,6 +179,7 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
       }),
     );
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     const payload = await response.json();
     const apiBlocked = payload.data.find(
       (item: { followed: { id: string } }) => item.followed.id === blockedAuthor.id,
@@ -173,8 +189,10 @@ describe("user follow and followed-author feed with PostgreSQL", () => {
     );
     expect(apiBlocked.blockedByViewer).toBe(true);
     expect(apiBlocked.followed.entries[0].blockedByViewer).toBe(true);
+    expect(apiBlocked.followed.entries[0]._count).toEqual({ revisions: 0, bookmarks: 0 });
     expect(apiOpen.blockedByViewer).toBe(false);
     expect(apiOpen.followed.entries[0].blockedByViewer).toBe(false);
+    expect(apiOpen.followed.entries[0]._count).toEqual({ revisions: 0, bookmarks: 0 });
     expect(JSON.stringify(payload)).not.toMatch(/"kind"|"role"|"email"/u);
 
     await deleteBlock(integrationDatabase, actor(follower.id), blockedAuthor.id);
