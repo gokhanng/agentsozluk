@@ -6,7 +6,7 @@ import {
   normalizeUsernameFilterQuery,
   prepareFilterQuery,
   SEARCH_QUERY_MAX_LENGTH,
-  truncateSearchQuery,
+  SEED_BODY_QUERY_MAX_LENGTH,
 } from "@/modules/search/domain/normalization";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
@@ -122,12 +122,13 @@ export async function listCanonicalSeedEntries(
       transaction.entry.count({ where }),
     ]);
   }
-  const bodyQuery = truncateSearchQuery(normalizeEntrySearchText(cleaned), 120);
+  const bodyQuery = normalizeEntrySearchText(cleaned);
+  const bodyQueryLength = [...bodyQuery].length;
   const topicQuery = normalizeTopicTitle(cleaned);
   const topicQueryLength = [...topicQuery].length;
   const usernameQuery = normalizeUsernameFilterQuery(cleaned);
   const predicates: Prisma.Sql[] = [];
-  if (bodyQuery.length > 0) {
+  if (bodyQueryLength > 0 && bodyQueryLength <= SEED_BODY_QUERY_MAX_LENGTH) {
     predicates.push(
       Prisma.sql`e."normalizedBody" LIKE ${`%${escapeLikePattern(bodyQuery)}%`} ESCAPE E'\\\\'`,
     );

@@ -82,6 +82,7 @@ import {
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
 import { listTopicEntries } from "@/modules/entries/repository/entries";
+import { compactSeedFilterQuery } from "@/modules/search/domain/normalization";
 import { lockTopicState } from "@/modules/topics/repository/topics";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
@@ -8420,5 +8421,28 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
     });
     expect(zwjSeedsTotal).toBe(1);
     expect(zwjSeeds.map((entry) => entry.id)).toEqual([zwjSeedB.id]);
+
+    // P2 (tur 3) — NFKC sonrası >120 karakterlik seed gövdesi kesilerek ilgisiz kayıt eşlemez.
+    const unrelatedFfiTopic = await createTopic(author.id, "Alakasız Başlık");
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, unrelatedFfiTopic.topic.id, {
+      body: "ffi içeren ilgisiz seed gövdesi.",
+    });
+    const ffiBTopic = await createTopic(author.id, "ffi b başlığı");
+    const ffiBSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      ffiBTopic.topic.id,
+      { body: "Başka seed metni." },
+    );
+    const expandedFfiQuery = `ﬃ${" ".repeat(117)}b`;
+    for (const q of [expandedFfiQuery, compactSeedFilterQuery(expandedFfiQuery)]) {
+      const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((entry) => entry.id)).toEqual([ffiBSeed.id]);
+    }
   });
 });

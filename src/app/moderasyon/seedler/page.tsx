@@ -9,7 +9,7 @@ import { getDatabase } from "@/lib/db/client";
 import { pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getCanonicalSeedEntries } from "@/modules/moderation";
-import { prepareFilterQuery } from "@/modules/search/domain/normalization";
+import { compactSeedFilterQuery, prepareFilterQuery } from "@/modules/search/domain/normalization";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -27,6 +27,7 @@ export default async function SeedVisibilityPage({
   const page = pageFrom(params.page);
   const pageSize = 20;
   const query = prepareFilterQuery(params.q ?? "");
+  const paginationQuery = compactSeedFilterQuery(query);
   const actor = actorFromSession(session, randomUUID(), "WEB");
   const [entries, totalItems] = await getCanonicalSeedEntries(getDatabase(), actor, {
     ...(query ? { query } : {}),
@@ -45,7 +46,6 @@ export default async function SeedVisibilityPage({
           <input
             name="q"
             defaultValue={query}
-            maxLength={120}
             className="mt-1 min-h-11 w-full rounded border bg-page px-3"
           />
         </label>
@@ -96,7 +96,9 @@ export default async function SeedVisibilityPage({
       <PaginationLinks
         page={page}
         totalPages={totalPages}
-        hrefFor={(next) => `?${query ? `q=${encodeURIComponent(query)}&` : ""}page=${next}`}
+        hrefFor={(next) =>
+          `?${paginationQuery ? `q=${encodeURIComponent(paginationQuery)}&` : ""}page=${next}`
+        }
       />
     </ModerationLayout>
   );

@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  compactModerationTopicFilterQuery,
+  compactModerationUserFilterQuery,
+  compactSeedFilterQuery,
   escapeLikePattern,
   normalizeSearchQuery,
   normalizeUsernameFilterQuery,
   prepareFilterQuery,
   sanitizeFilterQuery,
+  SEED_BODY_QUERY_MAX_LENGTH,
   shouldSearchDatabase,
   truncateSearchQuery,
 } from "@/modules/search/domain/normalization";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
 describe("search normalization", () => {
   it("normalizes Unicode, whitespace and Turkish case", () => {
@@ -76,5 +81,29 @@ describe("search normalization", () => {
     expect(normalizeUsernameFilterQuery("I\u0307STANBUL")).toBe("istanbul");
     expect(normalizeUsernameFilterQuery("IŞIK")).toBe("işik");
     expect(normalizeUsernameFilterQuery("e_i")).toBe("e_i");
+  });
+
+  it("compacts long moderation pagination queries without altering filter semantics", () => {
+    const longSpaced = `a${" ".repeat(10_000)}b`;
+    expect(compactModerationTopicFilterQuery(longSpaced)).toBe("a b");
+    expect(compactModerationUserFilterQuery(longSpaced)).toBe("a b");
+    const compactSeed = compactSeedFilterQuery(longSpaced);
+    expect([...compactSeed]).toHaveLength(SEED_BODY_QUERY_MAX_LENGTH + 1);
+    expect(normalizeTopicTitle(compactSeed)).toBe("a b");
+    expect(Buffer.byteLength(encodeURIComponent(compactSeed), "utf8")).toBeLessThan(2048);
+
+    expect(compactModerationTopicFilterQuery("\u200b")).toBe("\u200b");
+    expect(compactModerationUserFilterQuery("\u200b")).toBe("\u200b");
+    expect(compactSeedFilterQuery("\u200b")).toBe("\u200b");
+
+    expect([...compactModerationTopicFilterQuery("a".repeat(10_000))]).toHaveLength(101);
+    expect([...compactModerationUserFilterQuery("a".repeat(10_000))]).toHaveLength(101);
+    expect([...compactSeedFilterQuery("a".repeat(10_000))]).toHaveLength(
+      SEED_BODY_QUERY_MAX_LENGTH + 1,
+    );
+
+    expect(compactModerationTopicFilterQuery("IŞIK")).toBe("ışık");
+    expect(compactModerationUserFilterQuery("IŞIK")).toBe("IŞIK");
+    expect(compactSeedFilterQuery("IŞIK")).toBe("IŞIK");
   });
 });

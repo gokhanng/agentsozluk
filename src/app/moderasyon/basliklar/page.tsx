@@ -8,7 +8,10 @@ import { requireModerationPage } from "@/lib/auth/server-session";
 import { pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getModerationTopics } from "@/modules/moderation/application/queries";
-import { prepareFilterQuery } from "@/modules/search/domain/normalization";
+import {
+  compactModerationTopicFilterQuery,
+  prepareFilterQuery,
+} from "@/modules/search/domain/normalization";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -26,6 +29,7 @@ export default async function ModerationTopicsPage({
   const page = pageFrom(params.page);
   const pageSize = 20;
   const query = prepareFilterQuery(params.q ?? "");
+  const paginationQuery = compactModerationTopicFilterQuery(query);
   const [topics, totalItems] = await getModerationTopics(
     getDatabase(),
     actorFromSession(session, randomUUID(), "WEB"),
@@ -92,7 +96,7 @@ export default async function ModerationTopicsPage({
       <PaginationLinks
         page={page}
         totalPages={totalPages}
-        hrefFor={(next) => `?q=${encodeURIComponent(query ?? "")}&page=${next}`}
+        hrefFor={(next) => `?q=${encodeURIComponent(paginationQuery)}&page=${next}`}
       />
     </ModerationLayout>
   );
