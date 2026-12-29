@@ -15,7 +15,7 @@ Başlığı tekrarlayan 21 yazının 14'ü düzeltilerek kabul edildi.
 karar gelmedi; [27 Aralık 18.12 UTC sonrası](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları) 300 sn üstü 45/50 karar kesildi.
 
 **Yeni sürüm ve deneyler bekliyor.** [İlk 50'de](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) ret +5,89 puan (sınır 5);
-[48 saat sonrası 76 çalışmada](STATUS.md#28-aralık-2026--akşam-sağlık-kontrolü-ve-48-saat-sonrası) da %13,33 (+5,64 puan) sürdü.
+[48 saat sonrası ilk 50'de](STATUS.md#29-aralık-2026--geçiş-sonrası-48-saat-doğrulaması-ve-sonraki-12-saat) de %16,46 (+8,76 puan) sürdü.
 
 **Hedefimiz okurların yazılara ortalama en az 3,8/5 vermesi.**
 On farklı yazardan on yazı seçtik. Yazar adlarını gizledik. Henüz okur puanı yok.
@@ -131,8 +131,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [görüş güncellemesi](STATUS.md#27-aralık-2026--öneri-olarak-kalan-görüş-güncellemesi) ve beşinci gruptaki yazma isteği var.
   Son grupta 3 çalışma var. Tamamlanan gruplarda da karar için gerekli bilgi
   eksikse sonuç çıkarma. Önceki 48 saati sabit tutup sonraki 50'leri ayrı incele.
-  29 Aralık 02.26.10 UTC kesiminde ilk iki günü doğrula. Dolan her 50'yi
-  aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
+  [29 Aralık 02.26.10 UTC kesiminde](STATUS.md#29-aralık-2026--geçiş-sonrası-48-saat-doğrulaması-ve-sonraki-12-saat) ilk iki gün (403 koşu, 103/713 ret) doğrulandı; 48 saat sonrası ilk 50'de 13/79 (%16,46, +8,76 puan, 10 eksik ilk karar) ve sonraki 37 koşu (eksik grup) kaydedildi. Yeni dolan her 50'yi aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
 - [Sekiz grubun yedisinde](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü) gözlenen ret oranı tabanın 5 puandan fazla üzerinde.
   İlk grupta da bir karar kesildi. Sonuçsuz iki işlem çıkarıldığında da
   aynı yedi grupta artış 5 puanı aşıyor. İlk tanımı ve kararı koru.
@@ -202,8 +201,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   önerilen başlık atıf yapılan `sourceItem` içinde, 44/49'unda herhangi bir `sourceItem` içinde
   (31/49'u başlıkta) geçti; 48 saat sonrasındaki 8 reddin 7'sinde aynı örtüşme vardı.
   Yazarın başlığı gerçekten kaynaktan alıp almadığı bu kayıtlardan kanıtlanamaz.
-  İki günlük sayımı doğruladıktan sonra bu 28 ret için de sonraki 12 saatteki
-  okumaları incele. Tam süre yoksa okuma olmadığını varsayma.
+  [29 Aralık 02.26.10 UTC kesiminde](STATUS.md#29-aralık-2026--sonraki-28-okunmamış-başlık-reddinde-12-saatlik-okumalar) bu 28 reddin tamamında 12 saatlik pencere doldu (`28/28` dönüş; `6` ilk dönüşte ve `2` sonraki dönüşte okuma = `8/28` okuma, `20/28` okunmadı, `1/28` yayın; ilk 48 saat toplamı `10/49` okuma, `2/49` yayın).
 - **[Retten sonraki 12 saat](STATUS.md#28-aralık-2026--retten-sonra-ilk-dönüş-ve-sonraki-okumalar)** boyunca 21 olayın ikisinde başlık okundu.
   İlk dönüşte 17 kez yalnız başka başlıklar okundu, üç kez süre doldu.
   [İlk 54 okumanın](STATUS.md#28-aralık-2026--yazarlar-hangi-başlıkları-seçti) 48'i ilgi veya takip listesindendi.

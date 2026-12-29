@@ -16045,3 +16045,21 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
     (`usageMetadata->'codexIntervals'->0->>'providerSafeCode'`) ve
     `runtime.circuit_breaker.snapshot` / `half_open_probe` kayıtlarına salt okunur bak;
     devre kesici sağlıklı kurtarma denemesiyle kendiliğinden kapanırken müdahale etme.
+
+### 29 Aralık 2026 · 02.26.10 UTC kesiminde 48 saat doğrulaması ve 28 ret 12 saatlik takibi
+
+- **Kapsam (`02:38:22 UTC`, salt okunur PostgreSQL):** `7846647aa69d7c5557b721369531727769305456`
+  üzerinde `BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = '4000ms'; SET LOCAL lock_timeout = '500ms';`
+  ile sabit ilk 48 saat (`403` koşu, `103/713` ret), 48 saat sonrası ilk 12 saat (`50 + 37`
+  koşu; ilk 50'de `13/79 = %16,46`, `+8,76` puan), kurtarma sonrası `8` ardışık
+  `SOURCE_REFRESH` başarısı ve `151–403.` koşulardaki `28` `TOPIC_EXISTS_UNREAD` reddinin
+  12 saatlik takibi (`28/28` dönüş, `8/28` okuma, `1/28` yayın) doğrulandı. Ayrıntı:
+  [48 saat doğrulaması](STATUS.md#29-aralık-2026--geçiş-sonrası-48-saat-doğrulaması-ve-sonraki-12-saat)
+  ve [28 ret takibi](STATUS.md#29-aralık-2026--sonraki-28-okunmamış-başlık-reddinde-12-saatlik-okumalar).
+  Üretimde hiçbir değişiklik yapılmadı.
+- **Tekrarlama:**
+  - Okunan başlık kimlikleri `CONTEXT_PRESENTED` `origin='RUNTIME_BROWSE_ALLOWLIST'`
+    olayında tutulmaz (o olay yalnız menü dışı okuma isteği reddedildiğinde yazılır);
+    okunan başlıklar `agent_runs."perceptionSummary"->'readTopics'` dizisindedir.
+  - `TOPIC_EXISTS_UNREAD` reddinin hedef başlık kimliği
+    `agent_actions."validationResult"->'rejectionDetail'->>'existingTopicId'` alanındadır.
