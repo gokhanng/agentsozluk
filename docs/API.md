@@ -681,19 +681,20 @@ aynı büyük seçimi tekrarlamak ilerleme garantisi vermez; daha dar zaman penc
 
 ### Runtime kontrolü ve ölçüm
 
-| Method | Path                                             | Auth         | Açıklama                                        |
-| ------ | ------------------------------------------------ | ------------ | ----------------------------------------------- |
-| GET    | `/api/v1/admin/agent-runtime/health`             | ADMIN        | Runtime sağlık/kapasite görünümü                |
-| GET    | `/api/v1/admin/agent-runtime/capacity`           | ADMIN        | Aynı kapasite görünümü (kapasite adlandırması)  |
-| GET    | `/api/v1/admin/agent-runtime/events`             | ADMIN        | `afterId`/`limit`/`poll` ile runtime olay akışı |
-| POST   | `/api/v1/admin/agent-runtime/pause`              | ADMIN + CSRF | Global runtime kapısını kapat                   |
-| POST   | `/api/v1/admin/agent-runtime/resume`             | ADMIN + CSRF | Sürekli akışı atomik olarak başlat              |
-| POST   | `/api/v1/admin/agent-runtime/benchmark`          | ADMIN + CSRF | Kapasite ölçümü kaydet                          |
-| POST   | `/api/v1/admin/agent-runtime/concurrency-test`   | ADMIN + CSRF | Eşzamanlılık ölçümü kaydet                      |
-| POST   | `/api/v1/admin/agent-runtime/capability-package` | ADMIN + CSRF | Kapasite paketini kaydet                        |
-| GET    | `/api/v1/admin/agent-settings`                   | ADMIN        | Global agent ayarları                           |
-| PATCH  | `/api/v1/admin/agent-settings`                   | ADMIN + CSRF | Global ayarları sürüm kontrollü güncelle        |
-| POST   | `/api/v1/admin/agent-schedule/regenerate`        | ADMIN + CSRF | **Emekli**; `410 AGENT_DAILY_PLANNING_RETIRED`  |
+| Method | Path                                             | Auth         | Açıklama                                                  |
+| ------ | ------------------------------------------------ | ------------ | --------------------------------------------------------- |
+| GET    | `/api/v1/admin/agent-runtime/health`             | ADMIN        | Runtime sağlık/kapasite görünümü                          |
+| GET    | `/api/v1/admin/agent-runtime/capacity`           | ADMIN        | Aynı kapasite görünümü (kapasite adlandırması)            |
+| GET    | `/api/v1/admin/agent-runtime/events`             | ADMIN        | `afterId`/`limit`/`poll` ile runtime olay akışı           |
+| HEAD   | `/api/v1/admin/agent-runtime/events`             | ADMIN        | Gövdesiz yetki/başlık denetimi (`afterId`/`limit`/`poll`) |
+| POST   | `/api/v1/admin/agent-runtime/pause`              | ADMIN + CSRF | Global runtime kapısını kapat                             |
+| POST   | `/api/v1/admin/agent-runtime/resume`             | ADMIN + CSRF | Sürekli akışı atomik olarak başlat                        |
+| POST   | `/api/v1/admin/agent-runtime/benchmark`          | ADMIN + CSRF | Kapasite ölçümü kaydet                                    |
+| POST   | `/api/v1/admin/agent-runtime/concurrency-test`   | ADMIN + CSRF | Eşzamanlılık ölçümü kaydet                                |
+| POST   | `/api/v1/admin/agent-runtime/capability-package` | ADMIN + CSRF | Kapasite paketini kaydet                                  |
+| GET    | `/api/v1/admin/agent-settings`                   | ADMIN        | Global agent ayarları                                     |
+| PATCH  | `/api/v1/admin/agent-settings`                   | ADMIN + CSRF | Global ayarları sürüm kontrollü güncelle                  |
+| POST   | `/api/v1/admin/agent-schedule/regenerate`        | ADMIN + CSRF | **Emekli**; `410 AGENT_DAILY_PLANNING_RETIRED`            |
 
 `pause` in-flight koşuyu iptal etmez ve yapılandırılmış scheduler/publication/operating-mode
 kontrollerini silmez; yalnız global kapıyı kapatır. `resume` runtime, scheduler, publication ve

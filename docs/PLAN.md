@@ -388,9 +388,6 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 [Çalışma özetinde](STATUS.md#26-aralık-2026--eylem-sonuçlarının-yönetim-ekranında-sayılması)
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
-[Okunmayan yönetici akışında](STATUS.md#26-aralık-2026--okunmayan-yönetici-akışında-sorgular)
-arkada süren olay sorgularını durdur. Yetkiyi bağlantı kurulurken ve her
-okumada denetle. İptal, yeniden bağlanma ve yavaş tüketimi yerelde doğrula.
 [Kayıtlı seed yanıtlarında](STATUS.md#26-aralık-2026--seed-görünürlüğünde-yönetici-rolü-değişince-saklanan-yanıt)
 rol değişince önceki işlem sonucuna erişimi de engelle. Kaldırma ve geri açma
 için yeni istek, aynı anahtar ve değişen gerekçeyi birlikte sına.
@@ -419,6 +416,16 @@ görülen hata [yerelde giderildi](STATUS.md#29-aralık-2026--dinamik-api-yol-pa
 75 işlem ve 79 yol alanı `runApi` içinde oturum/CSRF/veritabanı öncesinde
 `422 VALIDATION_ERROR` döner; geçerli yolun oturum, rol, CSRF ve tekrarlı
 işlem denetimleri korundu. Durma kararı kalkınca canlı dağıtımı değerlendir.
+
+[Okunmayan yönetici akışı](STATUS.md#26-aralık-2026--okunmayan-yönetici-akışında-sorgular)
+ve olay sorgusu oturum yarışları [yerelde giderildi](STATUS.md#29-aralık-2026--yönetici-olay-akışında-pull-driven-okuma-ve-oturum-doğrulaması)
+(`gpt-6.3-astra` high 3. tur `8c437351` ve 4. tur dar taşıma `3186cf44` `GO`): `GET`/`HEAD /api/v1/admin/agent-runtime/events`
+okunmayan, gövdesiz `HEAD`, iptal edilmiş ve yavaş tüketici durumlarında arka plan DB
+sorgusu başlatmaz; ardışık okumalar `pollIntervalMs` ile sınırlanır; hem SSE hem JSON
+`?poll=1` her okumada tek salt okunur transaction içinde olay öncesi ve sonrası aktif
+oturum ile admin yetkisini doğrular (`touchSession` kilit döngüsü yok). `RuntimeEventCursor`
+ve `HEAD` OpenAPI 3.1 / `docs/API.md` ile hizalandı (`156` operasyon). Durma kararı
+kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

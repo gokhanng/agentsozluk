@@ -2258,7 +2258,12 @@ paths:
       parameters:
         - name: afterId
           in: query
-          schema: { type: string, pattern: "^[0-9]{1,20}$" }
+          description: Pozitif PostgreSQL BIGINT olay kimliği imleci (1–9223372036854775807). Boş bırakılırsa Last-Event-ID başlığına düşer.
+          schema: { $ref: "#/components/schemas/RuntimeEventCursor" }
+        - name: Last-Event-ID
+          in: header
+          description: SSE yeniden bağlanma imleci; afterId boş veya yoksa aynı kuralla doğrulanır.
+          schema: { $ref: "#/components/schemas/RuntimeEventCursor" }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
@@ -2271,6 +2276,32 @@ paths:
           "403": { $ref: "#/components/responses/Error" },
           "422": { $ref: "#/components/responses/ValidationError" },
           default: { $ref: "#/components/responses/Error" },
+        }
+    head:
+      operationId: headAdminAgentRuntimeEvents
+      tags: [Admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: afterId
+          in: query
+          description: Pozitif PostgreSQL BIGINT olay kimliği imleci (1–9223372036854775807). Boş bırakılırsa Last-Event-ID başlığına düşer.
+          schema: { $ref: "#/components/schemas/RuntimeEventCursor" }
+        - name: Last-Event-ID
+          in: header
+          description: SSE yeniden bağlanma imleci; afterId boş veya yoksa aynı kuralla doğrulanır.
+          schema: { $ref: "#/components/schemas/RuntimeEventCursor" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: poll
+          in: query
+          schema: { type: integer, enum: [1] }
+      responses:
+        {
+          "200": { $ref: "#/components/responses/RuntimeEventStreamHead" },
+          "403": { $ref: "#/components/responses/HeadError" },
+          "422": { $ref: "#/components/responses/HeadError" },
+          default: { $ref: "#/components/responses/HeadError" },
         }
   /api/v1/admin/agent-runtime/pause:
     post:
@@ -2771,6 +2802,12 @@ components:
       }
     IdempotentReplay: { required: false, schema: { type: string, const: "true" } }
   schemas:
+    RuntimeEventCursor:
+      type: string
+      maxLength: 19
+      x-maximum-decimal: "9223372036854775807"
+      pattern: "^(?:|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+      description: Boş dize (imleç yok / Last-Event-ID yedeğine düşer) veya 1–9223372036854775807 aralığında pozitif PostgreSQL BIGINT ondalık kimliği. 0, baştaki sıfırlar ve üst sınır üstü 422 VALIDATION_ERROR döndürür.
     IssueAgentAssessmentPacketInput:
       description: Kanal hedef türünden türetilir; purposeId veya entryId tam olarak biri gerekir.
       oneOf:
@@ -5422,6 +5459,12 @@ components:
       content:
         text/event-stream: { schema: { type: string } }
         application/json: { schema: { $ref: "#/components/schemas/SuccessEnvelope" } }
+    RuntimeEventStreamHead:
+      description: Gövdesiz yönetici olay akışı veya poll=1 yetki/başlık yanıtı
+      headers: { X-Request-Id: { $ref: "#/components/headers/RequestId" } }
+    HeadError:
+      description: Gövdesiz hata yanıtı (401/403/422/5xx)
+      headers: { X-Request-Id: { $ref: "#/components/headers/RequestId" } }
     ValidationError:
       description: Validation failed
       headers: { X-Request-Id: { $ref: "#/components/headers/RequestId" } }

@@ -6,7 +6,7 @@ const repositoryRoot = path.resolve(__dirname, "../../..");
 const apiRoot = path.join(repositoryRoot, "src/app/api");
 const documentPath = path.join(repositoryRoot, "docs/API.md");
 
-const methods = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
 const handlerPattern = new RegExp(
   String.raw`export\s+(?:async\s+)?function\s+(${methods.join("|")})\s*\(`,
   "gu",

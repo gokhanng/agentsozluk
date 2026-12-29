@@ -1,20 +1,33 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { requestSession } from "@/lib/auth/request-session";
+import { requestSession, sessionToken } from "@/lib/auth/request-session";
 import { getDatabase } from "@/lib/db/client";
 import { runApi, success } from "@/lib/http/api";
 import { AppError } from "@/lib/http/errors";
-import { authorizeAgentAdmin, listRuntimeEvents } from "@/modules/agents";
+import { createAdminRuntimeEventsStream } from "@/lib/http/runtime-events-stream";
+import { authorizeAgentAdmin } from "@/modules/agents";
+import { listRuntimeEventsForActiveSession } from "@/modules/agents/application/runtime-events-stream";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_PG_BIGINT = 9223372036854775807n;
+const SSE_HEADERS = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "private, no-cache, no-store, no-transform",
+  Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
+};
+
 function eventId(value: string | null): bigint | undefined {
   if (!value) return undefined;
-  if (!/^\d{1,20}$/u.test(value))
+  if (!/^[1-9]\d{0,18}$/u.test(value))
     throw new AppError("VALIDATION_ERROR", 422, "Geçerli bir event kimliği gönderin.");
-  return BigInt(value);
+  const parsed = BigInt(value);
+  if (parsed > MAX_PG_BIGINT)
+    throw new AppError("VALIDATION_ERROR", 422, "Geçerli bir event kimliği gönderin.");
+  return parsed;
 }
 
 function takeValue(value: string | null): number {
@@ -22,20 +35,35 @@ function takeValue(value: string | null): number {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? Math.min(parsed, 100) : 50;
 }
 
-export function GET(request: NextRequest) {
-  return runApi(request, async (context) => {
+async function handleEventsRequest(request: NextRequest, headOnly: boolean) {
+  const isHead = headOnly || request.method === "HEAD";
+  const response = await runApi(request, async (context) => {
     const session = await requestSession(request);
+    const rawSessionToken = sessionToken(request);
     const actor = actorFromSession(session, context.requestId, "API");
     const url = new URL(request.url);
+    const rawAfterId = url.searchParams.get("afterId");
     const afterId = eventId(
-      url.searchParams.get("afterId") ?? request.headers.get("last-event-id"),
+      rawAfterId !== null && rawAfterId !== "" ? rawAfterId : request.headers.get("last-event-id"),
     );
     const take = takeValue(url.searchParams.get("limit"));
     const includeTechnical = url.searchParams.get("technical") === "1";
-    if (url.searchParams.get("poll") === "1") {
+    const isPoll = url.searchParams.get("poll") === "1";
+    if (isHead) {
+      await authorizeAgentAdmin(getDatabase(), actor);
+      return new NextResponse(null, {
+        status: 200,
+        headers: isPoll ? { "Content-Type": "application/json" } : SSE_HEADERS,
+      });
+    }
+    if (isPoll) {
       return success(
-        await listRuntimeEvents(getDatabase(), actor, {
-          ...(afterId ? { afterId } : {}),
+        await listRuntimeEventsForActiveSession(getDatabase(), {
+          rawSessionToken,
+          expectedSessionId: session.id,
+          expectedUserId: session.userId,
+          requestId: context.requestId,
+          ...(afterId !== undefined ? { afterId } : {}),
           take,
           includeTechnical,
         }),
@@ -43,66 +71,33 @@ export function GET(request: NextRequest) {
       );
     }
     await authorizeAgentAdmin(getDatabase(), actor);
-    const encoder = new TextEncoder();
-    let cursor = afterId;
-    let polling = false;
-    let closed = false;
-    let pollTimer: ReturnType<typeof setInterval> | undefined;
-    let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const close = () => {
-          if (closed) return;
-          closed = true;
-          if (pollTimer) clearInterval(pollTimer);
-          if (heartbeatTimer) clearInterval(heartbeatTimer);
-          try {
-            controller.close();
-          } catch {
-            // The browser can close the stream before server cleanup runs.
-          }
-        };
-        const poll = async () => {
-          if (closed || polling) return;
-          polling = true;
-          try {
-            const events = await listRuntimeEvents(getDatabase(), actor, {
-              ...(cursor ? { afterId: cursor } : {}),
-              take,
-              includeTechnical,
-            });
-            for (const event of events) {
-              cursor = BigInt(event.id);
-              controller.enqueue(
-                encoder.encode(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`),
-              );
-            }
-          } catch {
-            close();
-          } finally {
-            polling = false;
-          }
-        };
-        request.signal.addEventListener("abort", close, { once: true });
-        void poll();
-        pollTimer = setInterval(() => void poll(), 1000);
-        heartbeatTimer = setInterval(() => {
-          if (!closed) controller.enqueue(encoder.encode(": heartbeat\n\n"));
-        }, 15_000);
-      },
-      cancel() {
-        closed = true;
-        if (pollTimer) clearInterval(pollTimer);
-        if (heartbeatTimer) clearInterval(heartbeatTimer);
+    const stream = createAdminRuntimeEventsStream({
+      signal: request.signal,
+      ...(afterId !== undefined ? { initialCursor: afterId } : {}),
+      fetchEvents: (cursor, streamSignal) => {
+        if (streamSignal.aborted) return Promise.resolve([]);
+        return listRuntimeEventsForActiveSession(getDatabase(), {
+          rawSessionToken,
+          expectedSessionId: session.id,
+          expectedUserId: session.userId,
+          requestId: context.requestId,
+          ...(cursor !== undefined ? { afterId: cursor } : {}),
+          take,
+          includeTechnical,
+          isAborted: () => streamSignal.aborted,
+        });
       },
     });
-    return new NextResponse(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "private, no-cache, no-store, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
+    return new NextResponse(stream, { headers: SSE_HEADERS });
   });
+  if (!isHead || response.body === null) return response;
+  return new NextResponse(null, { status: response.status, headers: response.headers });
+}
+
+export function GET(request: NextRequest) {
+  return handleEventsRequest(request, false);
+}
+
+export function HEAD(request: NextRequest) {
+  return handleEventsRequest(request, true);
 }

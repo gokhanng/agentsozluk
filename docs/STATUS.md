@@ -14287,3 +14287,68 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   üzerinden tanımlı olması.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
+
+## 29 Aralık 2026 — yönetici olay akışında pull-driven okuma ve oturum doğrulaması
+
+- **Dal / taban / hakemli SHA:** `fix/admin-runtime-events-stream`, taban
+  `2b1954764b1c7d9a518cc83236001be5166ba27b`, hakemli kod SHA'sı
+  `8c437351b97fdad66e08363a3c3afd6306b2de34` → `3186cf44687fb6047bc840121f9553e76534d99c`.
+- **Değişiklik kapsamı:**
+  - `src/lib/http/runtime-events-stream.ts`: `highWaterMark: 0` pull-driven
+    `ReadableStream`, akışa ait `streamAbortController` sinyali (`cancel()` ve `abort`
+    ile kapanış), tüm ardışık okumalarda `pollIntervalMs` (`1000 ms`) hız sınırı,
+    monoton `nextCursor`, geri saat sıçraması ve geçersiz aralık koruması, `15_000 ms`
+    heartbeat.
+  - `src/modules/auth/application/sessions.ts` ve barrel-dışı
+    `src/modules/agents/application/runtime-events-stream.ts`: `touchSession` yapmayan
+    salt okunur `assertSessionStillActiveInTransaction` ve her `await` sınırında
+    `isAborted` denetimli `listRuntimeEventsForActiveSession` (olay okuma öncesi + sonrası
+    oturum ve `HUMAN ADMIN` doğrulaması tek transaction içinde; `sessions` yazma kilidi
+    olmadığı için `changePassword` ile kilit sırası döngüsü yok).
+    `src/modules/agents/application/control-plane.ts` `main` ile byte-byte aynı bırakıldı;
+    böylece `date-fns` bağımlılığı `agent:*` runtime betiklerine girmedi.
+  - `src/app/api/v1/admin/agent-runtime/events/route.ts`: gövdesiz `HEAD` (ve `GET`
+    `method: "HEAD"`), SSE ve JSON `?poll=1` için `listRuntimeEventsForActiveSession`,
+    `eventId()` için pozitif PostgreSQL `BIGINT` (`1..9223372036854775807`, `"0"` ve
+    baştaki sıfırlar `422 VALIDATION_ERROR`, boş `?afterId=` `Last-Event-ID` yedeğine
+    düşer).
+  - `docs/openapi.yaml`, `docs/API.md`, `scripts/validate-openapi.ts`,
+    `tests/unit/docs/api-doc-coverage.test.ts`: `RuntimeEventCursor` standart regex
+    (`"" ∪ { "1" .. "9223372036854775807" }`) ve gövdesiz `HEAD` operasyonu (`156`
+    operasyon).
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`4a705166`, `NO-GO`): P1 oturum iptal/süre dolma yarışı, P2 dolu sonuçlarda
+       sınırsız sorgu sıklığı, P3 `cancel()` sonrası ek sorgu, P3 OpenAPI imleç uyumu.
+  - 2. tur (`7cbbbed1`, `NO-GO`): P2 `touchSession` ↔ `changePassword` kilit sırası
+       döngüsü, P3 kilit/principal beklerken iptal sonrası sorgular, P3 sahte pozitif iptal
+       testi, P3 OpenAPI standart regex + `HEAD`, P1 mevcut JSON `?poll=1` oturum yarışı.
+  - 3. tur (`8c437351`, **`GO`**): 5 bulgunun tamamı kapandı; `100.679` girdide OpenAPI
+       şeması ile `eventId()` arasında sıfır ayrışma, `156` operasyon doğrulandı, `8/8`
+       JSON kilit yarışı senaryosunda sıfır olay sızıntısı, `8/8` iptal/abort mutasyonunda
+       testlerin gerçek hata yakaladığı doğrulandı.
+  - 4. tur dar taşıma (`3186cf44687fb6047bc840121f9553e76534d99c`, **`GO`**): PR #594
+       CI `edfb1a6e` koşusunda `tests/unit/ops/release-artifact.test.ts:137` (`date-fns`
+       sızıntısı) düştü. `listRuntimeEventsForActiveSession` barrel-dışı
+       `src/modules/agents/application/runtime-events-stream.ts` dosyasına taşındı;
+       Astra high `control-plane.ts`'nin `main` ile byte-byte aynı olduğunu ve `24`
+       betikte `258` yerel dosya + `5` dış paket kapanışının korunduğunu doğrulayıp
+       `GO` verdi.
+- **Yerel doğrulama (`8c437351` ve `3186cf44`, Node `v24.24.0` ortam uyarısıyla):**
+  `runtime-events-stream.test.ts` `15/15`, `runtime-events-stream-session.test.ts` `6/6`,
+  `api-doc-coverage.test.ts` `4/4`, `runtime-import-boundary.test.ts` `1/1`,
+  `runtime-events.test.tsx` `5/5`, `pnpm openapi:validate` (`156` operasyon); geçici
+  PostgreSQL 16.14 üzerinde `45` migration, `admin-runtime-events-stream.test.ts` `8/8`,
+  `topics-entries-interactions.test.ts` `89/89`, `operator-admin.test.ts` `4/4`;
+  taşıma sonrası `3186cf44` üzerinde `release-artifact.test.ts` `10/10`,
+  `runtime-import-boundary.test.ts` `1/1`, `runtime-events-stream.test.ts` `15/15`,
+  `runtime-events-stream-session.test.ts` `6/6`, `api-doc-coverage.test.ts` `4/4`,
+  `pnpm openapi:validate` (`156` operasyon) ve `pnpm format:check && pnpm lint && pnpm typecheck`
+  `0` hata/uyarı.
+- **Engelleyici olmayan 2 takip notu (Astra 3. tur):** (1) bağlantı açılışında ilk
+  `requestSession` sonrası `authorizeAgentAdmin` kilit beklerken oturum iptal edilirse
+  `HEAD` ve SSE `GET` `200` dönüp sıfır olay sorgusuyla ilk okumada kapanıyor (önceden
+  mevcut, içerik sızıntısı yok); (2) `scripts/validate-openapi.ts:1219–1237` içinde
+  `HEAD` yanıtlarının gövdesiz (`content` yok) kalmasını ayrıca zorunlu kılan kural
+  eklenebilir.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.

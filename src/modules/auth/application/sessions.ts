@@ -92,6 +92,27 @@ export async function authenticateSession(
   });
 }
 
+export async function assertSessionStillActiveInTransaction(
+  transaction: TransactionClient,
+  rawToken: string | undefined,
+  expected: { sessionId: string; userId: string },
+): Promise<SessionWithUser> {
+  if (!rawToken) throw new AppError("AUTH_REQUIRED", 401, "Bu işlem için giriş yapmalısınız.");
+  const session = await findSessionByTokenHash(transaction, sha256(rawToken));
+  const now = new Date();
+  if (
+    !session ||
+    session.id !== expected.sessionId ||
+    session.userId !== expected.userId ||
+    session.revokedAt ||
+    session.expiresAt <= now ||
+    session.user.status === "DEACTIVATED"
+  ) {
+    throw new AppError("AUTH_REQUIRED", 401, "Bu işlem için giriş yapmalısınız.");
+  }
+  return session;
+}
+
 export async function requireSession(
   client: DatabaseClient,
   rawToken: string | undefined,
