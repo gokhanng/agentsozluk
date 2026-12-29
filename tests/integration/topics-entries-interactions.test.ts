@@ -111,6 +111,7 @@ import {
   createReport,
   decideReport,
   getModerationReport,
+  getModerationReportDetail,
   getModerationReportQueue,
   getModerationReports,
 } from "@/modules/moderation/application/reports";
@@ -4789,20 +4790,7 @@ describe("reports and moderation with PostgreSQL", () => {
       sourceReportId: ownEntryReport.id,
     });
 
-    const appliedActionType = (
-      report: Awaited<ReturnType<typeof getModerationReport>>["report"],
-      actions: Awaited<ReturnType<typeof getModerationReport>>["moderationActions"],
-    ) =>
-      report.decision
-        ? (actions.find(
-            (action) =>
-              action.decisionId === report.decision?.id &&
-              action.actionType !== "GAMMAZ_REASON_ACCEPTED" &&
-              action.actionType !== "GAMMAZ_REASON_REJECTED",
-          )?.actionType ?? null)
-        : null;
-
-    const ownerTopicDetail = await getModerationReport(
+    const ownerTopicDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(ownerMod.id),
       ownTopicReport.id,
@@ -4813,10 +4801,7 @@ describe("reports and moderation with PostgreSQL", () => {
         target: ownerTopicDetail.target,
         viewerId: ownerMod.id,
         viewerCanFormat: ownerTopicDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          ownerTopicDetail.report,
-          ownerTopicDetail.moderationActions,
-        ),
+        appliedContentActionType: ownerTopicDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: "OWN_CONTENT",
@@ -4824,24 +4809,23 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
 
-    const ownerHiddenDetail = await getModerationReport(
+    const ownerHiddenDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(ownerMod.id),
       ownEntryReport.id,
     );
     expect(ownerHiddenDetail.viewerCanFormat).toBe(true);
+    expect(ownerHiddenDetail.appliedContentAction?.actionType).toBe("ENTRY_HIDDEN");
     expect(
       evaluateReportDetailActions({
         report: ownerHiddenDetail.report,
         target: ownerHiddenDetail.target,
         viewerId: ownerMod.id,
         viewerCanFormat: ownerHiddenDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          ownerHiddenDetail.report,
-          ownerHiddenDetail.moderationActions,
-        ),
+        appliedContentActionType: ownerHiddenDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: "OWN_CONTENT",
@@ -4849,23 +4833,22 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
 
-    const otherHiddenDetail = await getModerationReport(
+    const otherHiddenDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(otherMod.id),
       ownEntryReport.id,
     );
+    expect(otherHiddenDetail.appliedContentAction?.actionType).toBe("ENTRY_HIDDEN");
     expect(
       evaluateReportDetailActions({
         report: otherHiddenDetail.report,
         target: otherHiddenDetail.target,
         viewerId: otherMod.id,
         viewerCanFormat: otherHiddenDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          otherHiddenDetail.report,
-          otherHiddenDetail.moderationActions,
-        ),
+        appliedContentActionType: otherHiddenDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: null,
@@ -4873,9 +4856,107 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: true,
+      availableContentActions: [],
     });
 
-    const otherOpenDetail = await getModerationReport(
+    const baseCreatedAt = otherHiddenDetail.appliedContentAction!.createdAt.getTime();
+    await integrationDatabase.moderationAction.createMany({
+      data: Array.from({ length: 19 }, (_, index) => ({
+        moderatorId: otherMod.id,
+        actionType: "NOTE",
+        targetType: "ENTRY",
+        targetId: ownTopic.entry.id,
+        reason: `Geçmiş sınırı sonraki işlem ${index + 1}.`,
+        metadata: {},
+        createdAt: new Date(baseCreatedAt + (index + 1) * 1000),
+      })),
+    });
+    const at19Detail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(otherMod.id),
+      ownEntryReport.id,
+    );
+    expect(at19Detail.moderationActions).toHaveLength(20);
+    expect(
+      at19Detail.moderationActions.some(
+        (action) =>
+          action.decisionId === at19Detail.report.decision?.id &&
+          action.actionType === "ENTRY_HIDDEN",
+      ),
+    ).toBe(true);
+    expect(at19Detail.appliedContentAction?.actionType).toBe("ENTRY_HIDDEN");
+
+    await integrationDatabase.moderationAction.create({
+      data: {
+        moderatorId: otherMod.id,
+        actionType: "NOTE",
+        targetType: "ENTRY",
+        targetId: ownTopic.entry.id,
+        reason: "Geçmiş sınırı sonraki işlem 20.",
+        metadata: {},
+        createdAt: new Date(baseCreatedAt + 20_000),
+      },
+    });
+    const at20OtherDetail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(otherMod.id),
+      ownEntryReport.id,
+    );
+    expect(at20OtherDetail.moderationActions).toHaveLength(20);
+    expect(
+      at20OtherDetail.moderationActions.some(
+        (action) => action.decisionId === at20OtherDetail.report.decision?.id,
+      ),
+    ).toBe(false);
+    expect(at20OtherDetail.appliedContentAction?.actionType).toBe("ENTRY_HIDDEN");
+    expect(
+      evaluateReportDetailActions({
+        report: at20OtherDetail.report,
+        target: at20OtherDetail.target,
+        viewerId: otherMod.id,
+        viewerCanFormat: at20OtherDetail.viewerCanFormat,
+        appliedContentActionType: at20OtherDetail.appliedContentAction?.actionType ?? null,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: true,
+      availableContentActions: [],
+    });
+
+    const at20OwnerDetail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(ownerMod.id),
+      ownEntryReport.id,
+    );
+    expect(at20OwnerDetail.appliedContentAction?.actionType).toBe("ENTRY_HIDDEN");
+    expect(
+      evaluateReportDetailActions({
+        report: at20OwnerDetail.report,
+        target: at20OwnerDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: at20OwnerDetail.viewerCanFormat,
+        appliedContentActionType: at20OwnerDetail.appliedContentAction?.actionType ?? null,
+      }),
+    ).toEqual({
+      blockReason: "OWN_CONTENT",
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+      availableContentActions: [],
+    });
+
+    const apiDetail = await getModerationReport(
+      integrationDatabase,
+      actor(otherMod.id),
+      ownEntryReport.id,
+    );
+    expect("appliedContentAction" in apiDetail).toBe(false);
+
+    const otherOpenDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(ownerMod.id),
       otherEntryReport.id,
@@ -4886,10 +4967,7 @@ describe("reports and moderation with PostgreSQL", () => {
         target: otherOpenDetail.target,
         viewerId: ownerMod.id,
         viewerCanFormat: otherOpenDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          otherOpenDetail.report,
-          otherOpenDetail.moderationActions,
-        ),
+        appliedContentActionType: otherOpenDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: null,
@@ -4897,12 +4975,13 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
 
     await decideReport(integrationDatabase, actor(ownerMod.id), otherEntryReport.id, "ACCEPTED", {
       resolutionNote: "İçerik işlemi adımı için kabul edildi.",
     });
-    const otherAcceptedDetail = await getModerationReport(
+    const otherAcceptedDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(ownerMod.id),
       otherEntryReport.id,
@@ -4913,10 +4992,7 @@ describe("reports and moderation with PostgreSQL", () => {
         target: otherAcceptedDetail.target,
         viewerId: ownerMod.id,
         viewerCanFormat: otherAcceptedDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          otherAcceptedDetail.report,
-          otherAcceptedDetail.moderationActions,
-        ),
+        appliedContentActionType: otherAcceptedDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: null,
@@ -4924,23 +5000,22 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: true,
       canRestoreHiddenEntry: false,
+      availableContentActions: ["ENTRY_HIDDEN", "ENTRY_MOVED"],
     });
 
-    const legacyDetail = await getModerationReport(
+    const legacyDetail = await getModerationReportDetail(
       integrationDatabase,
       actor(ownerMod.id),
       legacyReport.id,
     );
+    expect(legacyDetail.appliedContentAction).toBeNull();
     expect(
       evaluateReportDetailActions({
         report: legacyDetail.report,
         target: legacyDetail.target,
         viewerId: ownerMod.id,
         viewerCanFormat: legacyDetail.viewerCanFormat,
-        appliedContentActionType: appliedActionType(
-          legacyDetail.report,
-          legacyDetail.moderationActions,
-        ),
+        appliedContentActionType: legacyDetail.appliedContentAction?.actionType ?? null,
       }),
     ).toEqual({
       blockReason: "LEGACY_REPORT",
@@ -4948,6 +5023,7 @@ describe("reports and moderation with PostgreSQL", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
   });
 

@@ -213,3 +213,28 @@ export function listTargetModerationHistory(
     take: 20,
   });
 }
+
+export function findDecisionContentAction(
+  transaction: Prisma.TransactionClient,
+  input: {
+    decisionId: string;
+    targetType: ReportTargetType;
+    targetId: string;
+  },
+) {
+  return transaction.moderationAction.findFirst({
+    where: {
+      decisionId: input.decisionId,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      actionType: { notIn: ["GAMMAZ_REASON_ACCEPTED", "GAMMAZ_REASON_REJECTED"] },
+    },
+    select: {
+      id: true,
+      actionType: true,
+      decisionId: true,
+      reason: true,
+      createdAt: true,
+    },
+  });
+}

@@ -9,7 +9,7 @@ const {
   notFound,
   cookies,
   authenticateSession,
-  getModerationReport,
+  getModerationReportDetail,
   resolveSuggestedCanonicalTopic,
 } = vi.hoisted(() => ({
   redirect: vi.fn((path: string): never => {
@@ -22,7 +22,7 @@ const {
     get: () => ({ value: "test-session-token" }),
   })),
   authenticateSession: vi.fn(),
-  getModerationReport: vi.fn(),
+  getModerationReportDetail: vi.fn(),
   resolveSuggestedCanonicalTopic: vi.fn(),
 }));
 
@@ -36,7 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/db/client", () => ({ getDatabase: () => ({}) }));
 vi.mock("@/modules/auth/application/sessions", () => ({ authenticateSession }));
-vi.mock("@/modules/moderation/application/reports", () => ({ getModerationReport }));
+vi.mock("@/modules/moderation/application/reports", () => ({ getModerationReportDetail }));
 vi.mock("@/modules/moderation/application/duplicate-topics", () => ({
   resolveSuggestedCanonicalTopic,
 }));
@@ -85,8 +85,29 @@ function baseData(overrides: Record<string, unknown> = {}) {
     relatedReports: [],
     moderationActions:
       (overrides.moderationActions as Array<Record<string, unknown>> | undefined) ?? [],
+    appliedContentAction:
+      "appliedContentAction" in overrides ? overrides.appliedContentAction : null,
     viewerCanFormat: Boolean(overrides.viewerCanFormat ?? true),
   };
+}
+
+function hiddenAppliedAction() {
+  return {
+    id: "a1",
+    decisionId: DECISION_ID,
+    actionType: "ENTRY_HIDDEN",
+    reason: "Gizlendi.",
+    createdAt: new Date("2026-12-29T05:05:00.000Z"),
+  };
+}
+
+function twentyUnrelatedActions() {
+  return Array.from({ length: 20 }, (_, index) => ({
+    id: `n-${index}`,
+    decisionId: null,
+    actionType: "NOTE",
+    reason: `Sonraki işlem ${index + 1}`,
+  }));
 }
 
 function acceptedDecision() {
@@ -106,7 +127,7 @@ beforeEach(() => {
   cookies.mockClear();
   authenticateSession.mockReset();
   authenticateSession.mockResolvedValue(activeModeratorSession());
-  getModerationReport.mockReset();
+  getModerationReportDetail.mockReset();
   resolveSuggestedCanonicalTopic.mockReset();
   resolveSuggestedCanonicalTopic.mockResolvedValue({
     id: CANONICAL_ID,
@@ -120,7 +141,7 @@ afterEach(cleanup);
 
 describe("Gammaz detayı işlem sınırları", () => {
   it("tarihsel bildirimde işlem sunmaz; nedeni ve geçmişi gösterir", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { reason: "OFF_TOPIC", status: "OPEN" },
         moderationActions: [{ id: "a1", actionType: "NOTE", reason: "Tarihsel kayıt." }],
@@ -141,7 +162,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("bulunamayan hedef için açık Gammazda işlem sunmaz", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         target: null,
         report: {
@@ -166,7 +187,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("bulunamayan hedef için kabul edilmiş Gammazda içerik işlemi sunmaz", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         target: null,
         report: { status: "RESOLVED", decision: acceptedDecision() },
@@ -190,7 +211,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("kendi başlığında birleştirme önerisi aramaz ve karar düğmesi göstermez", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: {
           targetType: "TOPIC",
@@ -217,7 +238,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("kendi yazısında kabul sonrası içerik işlemi sunmaz", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { status: "RESOLVED", decision: acceptedDecision() },
         target: { id: TARGET_ID, authorId: VIEWER_ID, status: "ACTIVE", body: "kendi entry" },
@@ -232,11 +253,12 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("kendi gizlenmiş yazısında Uygulandı bilgisini korur ama Geri aç sunmaz", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { status: "RESOLVED", decision: acceptedDecision() },
         target: { id: TARGET_ID, authorId: VIEWER_ID, status: "HIDDEN", body: "gizli kendi" },
         viewerCanFormat: true,
+        appliedContentAction: hiddenAppliedAction(),
         moderationActions: [
           {
             id: "a1",
@@ -257,7 +279,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("yetkili moderatör için başkasının kopya başlığında birleştirme ve ret seçeneklerini korur", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: {
           targetType: "TOPIC",
@@ -281,7 +303,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("yetkili moderatör için başkasının açık bildiriminde karar düğmelerini korur", async () => {
-    getModerationReport.mockResolvedValue(baseData());
+    getModerationReportDetail.mockResolvedValue(baseData());
 
     render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
 
@@ -291,7 +313,7 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("yetkili moderatör için kabul sonrası içerik işlemini korur", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { status: "RESOLVED", decision: acceptedDecision() },
       }),
@@ -305,11 +327,12 @@ describe("Gammaz detayı işlem sınırları", () => {
   });
 
   it("yetkili moderatör için başkasının gizlenmiş yazısında Geri aç düğmesini yalnız FORMAT yetkisinde gösterir", async () => {
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { status: "RESOLVED", decision: acceptedDecision() },
         target: { id: TARGET_ID, authorId: OTHER_ID, status: "HIDDEN", body: "gizli başkası" },
         viewerCanFormat: true,
+        appliedContentAction: hiddenAppliedAction(),
         moderationActions: [
           {
             id: "a1",
@@ -329,11 +352,12 @@ describe("Gammaz detayı işlem sınırları", () => {
     expect(screen.getByRole("button", { name: "Geri aç" })).toBeInTheDocument();
     unmount();
 
-    getModerationReport.mockResolvedValue(
+    getModerationReportDetail.mockResolvedValue(
       baseData({
         report: { status: "RESOLVED", decision: acceptedDecision() },
         target: { id: TARGET_ID, authorId: OTHER_ID, status: "HIDDEN", body: "gizli başkası" },
         viewerCanFormat: false,
+        appliedContentAction: hiddenAppliedAction(),
         moderationActions: [
           {
             id: "a1",
@@ -350,8 +374,98 @@ describe("Gammaz detayı işlem sınırları", () => {
     expect(screen.queryByRole("button", { name: "Geri aç" })).toBeNull();
   });
 
+  it("20 kayıtlık geçmiş listesinden düşmüş ENTRY_HIDDEN için yetkili moderatörde Geri aç korur", async () => {
+    getModerationReportDetail.mockResolvedValue(
+      baseData({
+        report: { status: "RESOLVED", decision: acceptedDecision() },
+        target: { id: TARGET_ID, authorId: OTHER_ID, status: "HIDDEN", body: "gizli başkası" },
+        viewerCanFormat: true,
+        appliedContentAction: hiddenAppliedAction(),
+        moderationActions: twentyUnrelatedActions(),
+      }),
+    );
+
+    render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(screen.getByText("Uygulandı: ENTRY_HIDDEN")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Geri aç" })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/İşlem gerekçesi/u)).toBeNull();
+  });
+
+  it("20 kayıtlık geçmiş listesinden düşmüş ENTRY_HIDDEN için içerik sahibinde işlem sunmaz", async () => {
+    getModerationReportDetail.mockResolvedValue(
+      baseData({
+        report: { status: "RESOLVED", decision: acceptedDecision() },
+        target: { id: TARGET_ID, authorId: VIEWER_ID, status: "HIDDEN", body: "gizli kendi" },
+        viewerCanFormat: true,
+        appliedContentAction: hiddenAppliedAction(),
+        moderationActions: twentyUnrelatedActions(),
+      }),
+    );
+
+    render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(screen.getByText("Uygulandı: ENTRY_HIDDEN")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "İşlem sınırı" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Geri aç" })).toBeNull();
+    expect(screen.queryByLabelText(/İşlem gerekçesi/u)).toBeNull();
+  });
+
+  it.each(["MERGED", "HIDDEN"] as const)(
+    "aktif olmayan (%s) kopya başlıkta kabul sonrası manuel birleştirme sunmaz",
+    async (status) => {
+      getModerationReportDetail.mockResolvedValue(
+        baseData({
+          report: {
+            targetType: "TOPIC",
+            reason: "TOPIC_CANONICALIZATION_REQUEST",
+            status: "RESOLVED",
+            decision: acceptedDecision(),
+            evidence: { suggestedTitle: "kanonik başlık" },
+          },
+          target: { id: TARGET_ID, createdById: OTHER_ID, status, title: "eski başlık" },
+        }),
+      );
+
+      render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+      expect(resolveSuggestedCanonicalTopic).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "Başlığı kanonik başlıkla birleştir" }),
+      ).toBeNull();
+      expect(screen.getByLabelText("Yeni kanonik başlık")).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    { targetType: "TOPIC", target: { id: TARGET_ID, createdById: OTHER_ID, status: "HIDDEN" } },
+    { targetType: "TOPIC", target: { id: TARGET_ID, createdById: OTHER_ID, status: "MERGED" } },
+    { targetType: "ENTRY", target: { id: TARGET_ID, authorId: OTHER_ID, status: "HIDDEN" } },
+  ] as const)(
+    "aktif olmayan hedefte uygulanabilir işlem kalmayan kabul edilmiş hukuk kararında çökmeden not gösterir (%#)",
+    async ({ targetType, target }) => {
+      getModerationReportDetail.mockResolvedValue(
+        baseData({
+          report: {
+            targetType,
+            reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+            status: "RESOLVED",
+            decision: { ...acceptedDecision(), reviewTrack: "LEGAL", constitutionalArticles: [23] },
+          },
+          target,
+        }),
+      );
+
+      render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+      expect(screen.getByRole("heading", { name: "İçerik işlemi" })).toBeInTheDocument();
+      expect(screen.getByText(/uygulanabilir ek içerik işlemine uygun değil/u)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/İşlem gerekçesi/u)).toBeNull();
+    },
+  );
+
   it("REPORT_NOT_FOUND, MODERATION_CAPABILITY_REQUIRED ve beklenmeyen hataları doğru işler", async () => {
-    getModerationReport.mockRejectedValueOnce(
+    getModerationReportDetail.mockRejectedValueOnce(
       new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı."),
     );
     await expect(ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) })).rejects.toThrow(
@@ -359,7 +473,7 @@ describe("Gammaz detayı işlem sınırları", () => {
     );
     expect(notFound).toHaveBeenCalledTimes(1);
 
-    getModerationReport.mockRejectedValueOnce(
+    getModerationReportDetail.mockRejectedValueOnce(
       new AppError("MODERATION_CAPABILITY_REQUIRED", 403, "Yetki yok."),
     );
     await expect(ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) })).rejects.toThrow(
@@ -367,7 +481,7 @@ describe("Gammaz detayı işlem sınırları", () => {
     );
     expect(redirect).toHaveBeenCalledWith("/yasak");
 
-    getModerationReport.mockRejectedValueOnce(new TypeError("veritabanı bağlantısı koptu"));
+    getModerationReportDetail.mockRejectedValueOnce(new TypeError("veritabanı bağlantısı koptu"));
     await expect(ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) })).rejects.toThrow(
       "veritabanı bağlantısı koptu",
     );

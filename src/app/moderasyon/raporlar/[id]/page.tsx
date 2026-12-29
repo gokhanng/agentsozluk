@@ -13,11 +13,10 @@ import { requireModerationPage } from "@/lib/auth/server-session";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { topicPublicUrl } from "@/lib/routing/public-urls";
 import { resolveSuggestedCanonicalTopic } from "@/modules/moderation/application/duplicate-topics";
-import { getModerationReport } from "@/modules/moderation/application/reports";
+import { getModerationReportDetail } from "@/modules/moderation/application/reports";
 import {
   evaluateReportDetailActions,
   gammazDecisionLabel,
-  allowedContentActions,
   reportDetailActionBlockNotice,
   reviewTrackForGammazReason,
   reviewTrackLabel,
@@ -40,7 +39,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
   const session = await requireModerationPage();
   let data;
   try {
-    data = await getModerationReport(
+    data = await getModerationReportDetail(
       getDatabase(),
       actorFromSession(session, randomUUID(), "WEB"),
       id,
@@ -53,18 +52,10 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
       redirect("/yasak");
     throw error;
   }
-  const { report } = data;
+  const { report, appliedContentAction } = data;
   const evidenceRows = gammazEvidenceRows(report.evidence);
   const reviewTrack = isGammazReason(report.reason)
     ? reviewTrackForGammazReason(report.reason)
-    : null;
-  const appliedContentAction = report.decision
-    ? (data.moderationActions.find(
-        (action) =>
-          action.decisionId === report.decision?.id &&
-          action.actionType !== "GAMMAZ_REASON_ACCEPTED" &&
-          action.actionType !== "GAMMAZ_REASON_REJECTED",
-      ) ?? null)
     : null;
   /*
     Kopya başlık raporu (TOPIC_CANONICALIZATION_REQUEST): önerilen başlık sunucuda var olan
@@ -254,7 +245,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
           </section>
         ) : null}
         {report.decision?.outcome === "ACCEPTED" &&
-        (appliedContentAction !== null || actionBoundary.canApplyContentAction) ? (
+        (appliedContentAction !== null || actionBoundary.blockReason === null) ? (
           <section className="surface-card p-6">
             <h2 className="title-section">İçerik işlemi</h2>
             <p className="mt-2 text-muted">
@@ -285,10 +276,14 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
                 reportId={report.id}
                 targetType={report.targetType}
                 targetId={report.targetId}
-                actions={allowedContentActions(report.reason, report.targetType)}
+                actions={actionBoundary.availableContentActions}
                 {...(suggestedTitle ? { suggestedTitle } : {})}
               />
-            ) : null}
+            ) : (
+              <p className="mt-4 rounded-lg bg-page p-4 text-sm text-muted">
+                Hedefin mevcut durumu bu karar için uygulanabilir ek içerik işlemine uygun değil.
+              </p>
+            )}
           </section>
         ) : null}
         <section className="surface-card p-6">

@@ -96,6 +96,7 @@ describe("constitutional moderation domain", () => {
           canLookupCanonicalMerge: false,
           canApplyContentAction: false,
           canRestoreHiddenEntry: false,
+          availableContentActions: [],
         });
       }
     }
@@ -124,6 +125,7 @@ describe("constitutional moderation domain", () => {
           canLookupCanonicalMerge: false,
           canApplyContentAction: false,
           canRestoreHiddenEntry: false,
+          availableContentActions: [],
         });
       }
     }
@@ -146,6 +148,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
     expect(
       evaluateReportDetailActions({
@@ -166,6 +169,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
   });
 
@@ -190,6 +194,7 @@ describe("constitutional moderation domain", () => {
         canLookupCanonicalMerge: false,
         canApplyContentAction: false,
         canRestoreHiddenEntry: false,
+        availableContentActions: [],
       });
     }
     expect(
@@ -211,6 +216,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
   });
 
@@ -234,6 +240,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: true,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
     expect(
       evaluateReportDetailActions({
@@ -254,6 +261,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: true,
       canApplyContentAction: true,
       canRestoreHiddenEntry: false,
+      availableContentActions: ["TOPIC_RENAMED", "TOPIC_MERGED"],
     });
     expect(
       evaluateReportDetailActions({
@@ -274,6 +282,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     });
     expect(
       evaluateReportDetailActions({
@@ -294,6 +303,7 @@ describe("constitutional moderation domain", () => {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: true,
+      availableContentActions: [],
     });
     expect(
       evaluateReportDetailActions({
@@ -323,5 +333,94 @@ describe("constitutional moderation domain", () => {
         appliedContentActionType: "ENTRY_HIDDEN",
       }).canRestoreHiddenEntry,
     ).toBe(false);
+  });
+
+  it("filters content actions against non-active target statuses", () => {
+    for (const status of ["MERGED", "HIDDEN"] as const) {
+      expect(
+        evaluateReportDetailActions({
+          report: {
+            reason: "TOPIC_CANONICALIZATION_REQUEST",
+            status: "RESOLVED",
+            targetType: "TOPIC",
+            decision: { outcome: "ACCEPTED" },
+          },
+          target: { id: "t1", createdById: "other", status },
+          viewerId: "viewer",
+          viewerCanFormat: true,
+          appliedContentActionType: null,
+        }),
+      ).toEqual({
+        blockReason: null,
+        canDecide: false,
+        canLookupCanonicalMerge: false,
+        canApplyContentAction: true,
+        canRestoreHiddenEntry: false,
+        availableContentActions: ["TOPIC_RENAMED"],
+      });
+      expect(
+        evaluateReportDetailActions({
+          report: {
+            reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+            status: "RESOLVED",
+            targetType: "TOPIC",
+            decision: { outcome: "ACCEPTED" },
+          },
+          target: { id: "t1", createdById: "other", status },
+          viewerId: "viewer",
+          viewerCanFormat: false,
+          appliedContentActionType: null,
+        }),
+      ).toEqual({
+        blockReason: null,
+        canDecide: false,
+        canLookupCanonicalMerge: false,
+        canApplyContentAction: false,
+        canRestoreHiddenEntry: false,
+        availableContentActions: [],
+      });
+    }
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+          status: "RESOLVED",
+          targetType: "ENTRY",
+          decision: { outcome: "ACCEPTED" },
+        },
+        target: { id: "e1", authorId: "other", status: "HIDDEN" },
+        viewerId: "viewer",
+        viewerCanFormat: false,
+        appliedContentActionType: null,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+      availableContentActions: [],
+    });
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+          status: "RESOLVED",
+          targetType: "ENTRY",
+          decision: { outcome: "ACCEPTED" },
+        },
+        target: { id: "e1", authorId: "other", status: "HIDDEN" },
+        viewerId: "viewer",
+        viewerCanFormat: true,
+        appliedContentActionType: null,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: true,
+      canRestoreHiddenEntry: false,
+      availableContentActions: ["ENTRY_MOVED"],
+    });
   });
 });

@@ -95,6 +95,7 @@ export interface ReportDetailActionState {
   canLookupCanonicalMerge: boolean;
   canApplyContentAction: boolean;
   canRestoreHiddenEntry: boolean;
+  availableContentActions: ConstitutionalContentAction[];
 }
 
 export function reportTargetOwnerId(targetType: string, target: unknown): string | null {
@@ -158,6 +159,7 @@ export function evaluateReportDetailActions(input: {
       canLookupCanonicalMerge: false,
       canApplyContentAction: false,
       canRestoreHiddenEntry: false,
+      availableContentActions: [],
     };
   }
 
@@ -167,7 +169,20 @@ export function evaluateReportDetailActions(input: {
       : null;
   const canDecide = report.status === "OPEN";
   const isAccepted = report.decision?.outcome === "ACCEPTED";
-  const canApplyContentAction = isAccepted && appliedContentActionType === null;
+  const rawActions =
+    isAccepted &&
+    appliedContentActionType === null &&
+    isGammazReason(report.reason) &&
+    (report.targetType === "ENTRY" || report.targetType === "TOPIC")
+      ? allowedContentActions(report.reason, report.targetType)
+      : [];
+  const availableContentActions = rawActions.filter((action) => {
+    if (action === "TOPIC_MERGED" || action === "TOPIC_HIDDEN" || action === "ENTRY_HIDDEN") {
+      return targetStatus === "ACTIVE";
+    }
+    return true;
+  });
+  const canApplyContentAction = availableContentActions.length > 0;
   const canLookupCanonicalMerge =
     report.reason === "TOPIC_CANONICALIZATION_REQUEST" &&
     report.targetType === "TOPIC" &&
@@ -186,5 +201,6 @@ export function evaluateReportDetailActions(input: {
     canLookupCanonicalMerge,
     canApplyContentAction,
     canRestoreHiddenEntry,
+    availableContentActions,
   };
 }
