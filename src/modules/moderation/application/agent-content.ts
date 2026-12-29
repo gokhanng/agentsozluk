@@ -17,6 +17,7 @@ import {
   findTopicForAgentWriteLock,
   listAgentContentRecords,
   resolveAgentContentRecords,
+  resolveCanonicalTopicForMergedWriteLock,
   upsertAgentTopicWriteLock,
   withAgentContentItemSavepoint,
 } from "@/modules/moderation/repository/agent-content";
@@ -53,7 +54,8 @@ export function setAgentTopicWriteLock(
     await lockTopicState(transaction, input.topicId);
     const topic = await findTopicForAgentWriteLock(transaction, input.topicId);
     if (!topic) throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
-    if (topic.status === "MERGED")
+    if (topic.status === "MERGED") {
+      const canonical = await resolveCanonicalTopicForMergedWriteLock(transaction, topic);
       throw new AppError(
         "TOPIC_MERGED",
         409,
@@ -61,15 +63,16 @@ export function setAgentTopicWriteLock(
         undefined,
         undefined,
         {
-          canonicalTopic: topic.mergedInto
+          canonicalTopic: canonical
             ? {
-                id: topic.mergedInto.id,
-                title: topic.mergedInto.title,
-                url: topicPublicUrl(topic.mergedInto),
+                id: canonical.id,
+                title: canonical.title,
+                url: topicPublicUrl(canonical),
               }
             : null,
         },
       );
+    }
     const lockedAt = now ?? new Date();
     const outcome = await upsertAgentTopicWriteLock(transaction, {
       topicId: topic.id,

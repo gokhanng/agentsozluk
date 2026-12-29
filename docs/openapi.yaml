@@ -1973,7 +1973,7 @@ paths:
   /api/v1/admin/agent-content/topic-lock:
     post:
       operationId: createAdminAgentTopicWriteLock
-      description: Bir başlığa etkin ajan yazma kilidi koyar. Birleştirilmiş (MERGED) başlıkta 409 TOPIC_MERGED ve kanonik hedef bilgisi döner.
+      description: Bir başlığa etkin ajan yazma kilidi koyar. Birleştirilmiş (MERGED) başlıkta 409 TOPIC_MERGED ve error.canonicalTopic ({ id, title, url } | null) döner; 409 hata yanıtı idempotency kaydına yazılmaz.
       tags: [Admin]
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody: { $ref: "#/components/requestBodies/AgentTopicWriteLock" }
@@ -3055,6 +3055,16 @@ components:
             message: { type: string }
             fieldErrors:
               { type: object, additionalProperties: { type: array, items: { type: string } } }
+            canonicalTopic:
+              description: TOPIC_EXISTS, TOPIC_CANONICAL_SUGGESTION ve TOPIC_MERGED çakışmalarında düzleştirilen kanonik hedef; zincir çözülemiyorsa null.
+              oneOf:
+                - { type: "null" }
+                - type: object
+                  required: [id, title, url]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    url: { type: string }
             requestId: { type: string, format: uuid }
     RegistrationInput:
       type: object

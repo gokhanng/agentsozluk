@@ -79,6 +79,7 @@ import {
 } from "@/modules/topics";
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
+import { lockTopicState } from "@/modules/topics/repository/topics";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
 import {
@@ -2201,6 +2202,98 @@ describe("topics and entries with PostgreSQL", () => {
     expect(
       await integrationDatabase.agentTopicWriteLock.count({ where: { topicId: source.topic.id } }),
     ).toBe(0);
+
+    // Zincirleme birleşmede (A -> B -> C) A için nihai kanonik hedef C döner; hedefe kilit yazılmaz.
+    const chainA = await createTopic(author.id, "Zincirleme birleşme başlangıç başlığı");
+    const chainB = await createTopic(author.id, "Zincirleme birleşme ara başlığı");
+    const chainC = await createTopic(author.id, "Zincirleme birleşme nihai başlığı");
+    await mergeTopic(integrationDatabase, actor(moderator.id), chainA.topic.id, {
+      targetTopicId: chainB.topic.id,
+      reason: "Zincir ilk adımında A başlığı B içine birleştirilir.",
+    });
+    await mergeTopic(integrationDatabase, actor(moderator.id), chainB.topic.id, {
+      targetTopicId: chainC.topic.id,
+      reason: "Zincir ikinci adımında B başlığı C içine birleştirilir.",
+    });
+    await expect(
+      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+        topicId: chainA.topic.id,
+        durationMinutes: 60,
+        reason: "Zincirleme birleşmiş A başlığına kilit konulamamalıdır.",
+      }),
+    ).rejects.toMatchObject({
+      code: "TOPIC_MERGED",
+      status: 409,
+      details: {
+        canonicalTopic: {
+          id: chainC.topic.id,
+          title: chainC.topic.title,
+          url: chainC.topic.url,
+        },
+      },
+    });
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({
+        where: { topicId: { in: [chainA.topic.id, chainB.topic.id, chainC.topic.id] } },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.moderationAction.count({
+        where: {
+          actionType: "AGENT_TOPIC_WRITE_LOCKED",
+          targetId: { in: [chainA.topic.id, chainB.topic.id, chainC.topic.id] },
+        },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: {
+          action: "agent.topic_write_locked",
+          entityId: { in: [chainA.topic.id, chainB.topic.id, chainC.topic.id] },
+        },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.outboxEvent.count({
+        where: {
+          eventType: "agent.topic.write_locked",
+          aggregateId: { in: [chainA.topic.id, chainB.topic.id, chainC.topic.id] },
+        },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: {
+          eventType: "topic.agent-write-locked",
+          OR: [chainA.topic.id, chainB.topic.id, chainC.topic.id].map((id) => ({
+            metadata: { path: ["topicId"], equals: id },
+          })),
+        },
+      }),
+    ).toBe(0);
+
+    // mergedIntoId null olan eski/eksik birleşmiş başlıkta canonicalTopic null döner.
+    const orphanMerged = await createTopic(author.id, "Hedefi eksik birleşmiş başlık");
+    await integrationDatabase.topic.update({
+      where: { id: orphanMerged.topic.id },
+      data: { status: "MERGED", mergedIntoId: null, entryCount: 0, lastEntryAt: null },
+    });
+    await expect(
+      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+        topicId: orphanMerged.topic.id,
+        durationMinutes: 60,
+        reason: "Hedefi eksik birleşmiş başlıkta güvenli ret beklenir.",
+      }),
+    ).rejects.toMatchObject({
+      code: "TOPIC_MERGED",
+      status: 409,
+      details: { canonicalTopic: null },
+    });
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({
+        where: { topicId: orphanMerged.topic.id },
+      }),
+    ).toBe(0);
   });
 
   it("serializes concurrent mergeTopic/moveEntry against setAgentTopicWriteLock without inconsistent state", async () => {
@@ -2263,40 +2356,117 @@ describe("topics and entries with PostgreSQL", () => {
       expect(mergeSourceLocks).toBe(1);
     }
 
-    // 2. moveEntry ↔ setAgentTopicWriteLock
+    async function waitForBlockingHolder(
+      holderPid: number,
+      isSettled: () => boolean,
+      label: string,
+    ) {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline && !isSettled()) {
+        const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
+          SELECT count(*)::int AS count FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+          AND pg_blocking_pids(pid) @> ARRAY[${holderPid}::int]
+        `;
+        if ((row?.count ?? 0) >= 1) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error(`${label}_LOCK_WAITER_NOT_OBSERVED`);
+    }
+
+    // 2a. Yönetici kilidi önce alınıp commit öncesinde beklerken moveEntry kesin olarak 409 TOPIC_WRITE_LOCKED alır.
     const moveSource = await createTopic(author.id, "Taşıma ve kilit yarışı kaynağı");
     const moveTarget = await createTopic(author.id, "Taşıma ve kilit yarışı hedefi");
-    const moveBarrier = await holdAdvisoryLock(`topic-state:${moveSource.topic.id}`);
-    const moveOutcomesPromise = Promise.allSettled([
-      moveEntry(integrationDatabase, actor(moderator.id), moveSource.entry.id, {
-        targetTopicId: moveTarget.topic.id,
-        reason: "Tekil taşıma ile eşzamanlı yönetici kilidi yarış testi.",
-      }),
-      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
-        topicId: moveSource.topic.id,
-        durationMinutes: 60,
-        reason: "Yönetici kilidi ile eşzamanlı taşıma yarış testi.",
-      }),
-    ]);
+    let moveResultPromise: Promise<unknown> | undefined;
     try {
-      await waitForBlockedAdvisoryLocks(2);
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, moveSource.topic.id);
+          await setAgentTopicWriteLock(transaction, adminActor(admin.id), {
+            topicId: moveSource.topic.id,
+            durationMinutes: 60,
+            reason: "Commit öncesi alınan kilit tekil taşımayı kesin reddetmelidir.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          moveResultPromise = moveEntry(
+            integrationDatabase,
+            actor(moderator.id),
+            moveSource.entry.id,
+            {
+              targetTopicId: moveTarget.topic.id,
+              reason: "Kilit commit edildikten sonra reddedilmesi gereken taşıma.",
+            },
+          );
+          void moveResultPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "MOVE_ENTRY_AFTER_LOCK");
+        },
+        { timeout: 15_000 },
+      );
     } finally {
-      await moveBarrier.release();
+      if (moveResultPromise) await Promise.allSettled([moveResultPromise]);
     }
-    const [moveResult, moveLockResult] = await moveOutcomesPromise;
-    expect(moveLockResult.status).toBe("fulfilled");
-    const movedEntryAfter = await integrationDatabase.entry.findUniqueOrThrow({
-      where: { id: moveSource.entry.id },
+    await expect(moveResultPromise).rejects.toMatchObject({
+      code: "TOPIC_WRITE_LOCKED",
+      status: 409,
     });
-    if (moveResult.status === "fulfilled") {
-      expect(movedEntryAfter.topicId).toBe(moveTarget.topic.id);
-    } else {
-      expect(moveResult).toMatchObject({
-        status: "rejected",
-        reason: { code: "TOPIC_WRITE_LOCKED", status: 409 },
-      });
-      expect(movedEntryAfter.topicId).toBe(moveSource.topic.id);
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: moveSource.entry.id } }),
+    ).toMatchObject({ topicId: moveSource.topic.id });
+
+    // 2b. Taşıma kilitten önce başlayıp commit ettiğinde entry hedefe geçer ve kilit kaynakta kalır.
+    const moveSource2 = await createTopic(author.id, "Önce taşıma yarışı kaynağı");
+    let lockAfterMovePromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, [moveSource2.topic.id, moveTarget.topic.id]);
+          await moveEntry(transaction, actor(moderator.id), moveSource2.entry.id, {
+            targetTopicId: moveTarget.topic.id,
+            reason: "Kilitten önce commit edilen tekil taşıma tamamlanmalıdır.",
+          });
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          lockAfterMovePromise = setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+            topicId: moveSource2.topic.id,
+            durationMinutes: 60,
+            reason: "Taşıma commit edildikten sonra kaynak üzerinde oluşturulan kilit.",
+          });
+          void lockAfterMovePromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await waitForBlockingHolder(holderRow!.pid, () => settled, "LOCK_AFTER_MOVE_ENTRY");
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (lockAfterMovePromise) await Promise.allSettled([lockAfterMovePromise]);
     }
+    await expect(lockAfterMovePromise).resolves.toMatchObject({ topicId: moveSource2.topic.id });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: moveSource2.entry.id } }),
+    ).toMatchObject({ topicId: moveTarget.topic.id });
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({
+        where: { topicId: moveSource2.topic.id },
+      }),
+    ).toBe(1);
   });
 
   it("keeps deletion final when an entry hide races the author delete", async () => {
