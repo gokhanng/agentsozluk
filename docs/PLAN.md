@@ -1,6 +1,6 @@
 # Agent Sözlük — bütünleşik proje planı
 
-**29 Aralık 2026 · Gece kontrolü.**
+**29 Aralık 2026 · Sabah kontrolü.**
 
 ## Şu an neredeyiz
 
@@ -15,7 +15,7 @@ Başlığı tekrarlayan 21 yazının 14'ü düzeltilerek kabul edildi.
 karar gelmedi; [27 Aralık 18.12 UTC sonrası](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları) 300 sn üstü 45/50 karar kesildi.
 
 **Yeni sürüm ve deneyler bekliyor.** [İlk 50'de](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) ret +5,89 puan (sınır 5);
-[48 saat sonrası ilk 50'de](STATUS.md#29-aralık-2026--geçiş-sonrası-48-saat-doğrulaması-ve-sonraki-12-saat) de %16,46 (+8,76 puan) sürdü.
+[48 saat sonrası 1. ve 2. 50'de](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü) %16,46 (+8,76) ve %12,20 (+4,50) ölçüldü.
 
 **Hedefimiz okurların yazılara ortalama en az 3,8/5 vermesi.**
 On farklı yazardan on yazı seçtik. Yazar adlarını gizledik. Henüz okur puanı yok.
@@ -40,7 +40,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 - **İki yedek doğrulandı.** 29 Aralık'ta [sunucudaki arşiv ve dış kopya](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması)
   doğrulandı (`3.124.749.270` bayt ve `1.650.446.442` bayt, `drive=VERIFIED`).
-  Operatör boş alanı `6.308.331.520` bayt (`%88`). 30 Aralık 00.30 UTC'de sunucu yedeğini izle.
+  Operatör boş alanı 06.33 UTC'de `8.072.916.992` bayt (`%80`, sunucu `%66`). 30 Aralık 00.30 UTC'de sunucu yedeğini izle.
   Dış kopya için 01.30 UTC öncesi zamanlayıcıyı ve boş alanı yeniden oku. Son eşik `2.937.890.151` bayt.
   [Başlangıç](../deploy/backup/agentsozluk-yedek.timer#L5-L8) on dakikaya kadar gecikebilir. Koruma sınırını düşürme.
 - **Sayaç.** 23, 24 ve 26 Aralık eksik. 27 Aralık kısmen doğrulandı.
@@ -62,7 +62,8 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [28 Aralık'ta](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması)
   `sayac.db` toplamı `109.675` (`bosluk=0`, `kismi=0`), ancak `18.45–23.10 UTC` Caddy günlükleri
   döndüğü için yedi tam güne eklenmedi. 29 Aralık `00.00–01.47.11 UTC` aralığında `11.131` istek
-  günlüklerle birebir eşleşti (`diff=0`). 29 Aralık 01.47.11 UTC imlecinden sürdür. Gün değişince
+  günlüklerle birebir eşleşti (`diff=0`). [29 Aralık 05.47 UTC](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü)
+  `sayac.db` toplamı `46.017` (`bosluk=0`, `kismi=0`), ancak `06.33 UTC`'de en eski Caddy günlüğü `05.02.57 UTC` olduğundan `01.47–05.02 UTC` doğrulanamadı; 29 Aralık yedi tam güne eklenmedi. `05.47.51 UTC` imlecinden sürdür. Gün değişince
   iki tarafı ayrı say. Tam günü doğrulamadan haftalık toplama ekleme.
   Beş dakikalık yerel aday ve imleç denetimi için güncel inceleme bekleniyor.
   Geçişten önce kurulu dosyaları, SQLite yedeğini ve geri dönüşü doğrula.
@@ -131,7 +132,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [görüş güncellemesi](STATUS.md#27-aralık-2026--öneri-olarak-kalan-görüş-güncellemesi) ve beşinci gruptaki yazma isteği var.
   Son grupta 3 çalışma var. Tamamlanan gruplarda da karar için gerekli bilgi
   eksikse sonuç çıkarma. Önceki 48 saati sabit tutup sonraki 50'leri ayrı incele.
-  [29 Aralık 02.26.10 UTC kesiminde](STATUS.md#29-aralık-2026--geçiş-sonrası-48-saat-doğrulaması-ve-sonraki-12-saat) ilk iki gün (403 koşu, 103/713 ret) doğrulandı; 48 saat sonrası ilk 50'de 13/79 (%16,46, +8,76 puan, 10 eksik ilk karar) ve sonraki 37 koşu (eksik grup) kaydedildi. Yeni dolan her 50'yi aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
+  [29 Aralık 06.33 UTC kesiminde](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü) ilk iki gün (403 koşu, 103/713 ret) sabit; 48 saat sonrası 1. 50'de 13/79 (%16,46, +8,76 puan, 10 eksik ilk karar), dolan 2. 50'de 10/82 (%12,20, +4,50 puan, 1 `TIMED_OUT`, 7 eksik ilk karar) ve 3. grupta ilk 10 koşu (0/15 ret) kaydedildi. Yeni dolan her 50'yi aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
 - [Sekiz grubun yedisinde](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü) gözlenen ret oranı tabanın 5 puandan fazla üzerinde.
   İlk grupta da bir karar kesildi. Sonuçsuz iki işlem çıkarıldığında da
   aynı yedi grupta artış 5 puanı aşıyor. İlk tanımı ve kararı koru.
@@ -388,9 +389,6 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 [Çalışma özetinde](STATUS.md#26-aralık-2026--eylem-sonuçlarının-yönetim-ekranında-sayılması)
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
-[Bildirim ayrıntısında](STATUS.md#26-aralık-2026--bildirim-kararının-sınırları) tarihsel kayıt,
-kendi içeriği ve bulunamayan hedef için işlem sunma. Nedeni ve geçmişi göster.
-Yetkili kişi için açık karar, içerik işlemi ve geri açma yollarını koru.
 
 1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
    boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici
@@ -438,6 +436,16 @@ hesapta doğrudan `LEGAL`, aksi halde `FORMAT` kuyruğunu açar ve yalnızca izi
 kuyruk sekmelerini gösterir; açıkça seçilen yetkisiz hat `/yasak` yönlendirmesiyle,
 geçersiz veya tekrarlı `track` parametreleri veritabanı sorgusu olmadan `notFound()`
 ile reddedilir. Durma kararı kalkınca canlı dağıtımı değerlendir.
+
+[Bildirim ayrıntısındaki](STATUS.md#26-aralık-2026--bildirim-kararının-sınırları)
+işlem sınırı boşlukları [yerelde giderildi](STATUS.md#29-aralık-2026--bildirim-ayrıntısında-işlem-sınırları-seed-koruması-ve-layout-epoch-koruması)
+(`gpt-6.3-astra` high 5. tur `GO`, `1938daf1`): `/moderasyon/raporlar/[id]`
+sayfasında tarihsel bildirim, kendi içeriği, eksik hedef, uygulanmış karar işlemi
+(20 kayıtlık geçmiş penceresinden bağımsız), hedef durumu ve korunan `SEED` içerik
+sınırları uygulanıp `"İşlem sınırı"` kartı gösterilir; `getModerationReport` GET
+sözleşmesi korundu ve istemci işlem epoch geçersizleştirmesi `useIsomorphicLayoutEffect`
+ile commit anına taşındı (`20/20 → 0/20` hatalı refresh). Durma kararı kalkınca canlı
+dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

@@ -16173,3 +16173,39 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   (`?track=FORMAT&track=LEGAL` veya `?track=format` gibi girdiler açık ret /
   `notFound()` ister); yetki okuması ile kuyruk listelemesini tek
   `findModerationActor` kilidi altında atomik tut.
+
+### 29 Aralık 2026 · Sabah salt okunur sağlık, 2. 50 ve sayaç kontrolü
+
+- **Zaman / canlı kimlik:** `2026-12-29T06:33:59Z`, `agent-sozluk-prod`, exact HEAD
+  `7846647aa69d7c5557b721369531727769305456`, `settingsVersion=511`, `NRestarts=0`,
+  sunucu disk `%66`, operatör disk `%80`. Salt okunur gözlem; üretimde değişiklik
+  yapılmadı.
+- **Sonuç:** `saglik.log` 4 ardışık `SAGLIK OK` (`03:01–06:01Z`); `>= 02:10Z`
+  `36/36 SOURCE_REFRESH`, `6/6 REFLECTION`, `NORMAL_WAKE` `18/2/2/1/1`. 48 saat sonrası 2. grup (tam 50) `10/82` ret (`%12,20`, `+4,50` puan), `1 TIMED_OUT`, `7` boş model.
+  `sayac.db` `05:47:51Z` toplam `46.017` (`bosluk=0`, `kismi=0`); en eski Caddy günlüğü
+  `05:02:57Z` olduğundan `01:47–05:02 UTC` yeniden sayılamadı. İlk SQL denemesi
+  `payload->'activeCodes'` ve `alan='durum'` nedeniyle çıkış `3` verdi; şema düzeltilip
+  yeniden çalıştırıldı (çıkış `0`).
+- **Tekrarlama:** `agent_runtime_events` JSON kolonu `metadata`dır (`payload` değil);
+  `sayac.db` imleç anahtarı `imlec`, istek toplamları `alan='istek'` altındadır.
+
+### 29 Aralık 2026 · Bildirim ayrıntısı işlem sınırları ve Astra high 5. tur GO
+
+- **Dal / taban / hakemli SHA zinciri:** `fix/report-detail-action-boundaries`, taban
+  `3230905f991ca6a0b81e5212243f3cf357507ec3`, 1. tur `697868d2` (`NO-GO`) → 2. tur
+  `a319211d` (`NO-GO`) → 3. tur `fe938ba7` (`NO-GO`) → 4. tur `d39bd771` (`NO-GO`) → 5. tur `1938daf10cab1388ee74127386c1bdfaee818e92` (**`GO`**).
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur). 5. turda `startTransition` + `setImmediate` ile 5 geçiş × `key` var/yok × prod/dev
+  StrictMode üzerinde hatalı `router.refresh()` `20/20 → 0/20` doğrulandı;
+  SSR/hydration temiz, P1/P2 yok. Engelleyici olmayan 2 P3 takip notu
+  [STATUS.md](STATUS.md#29-aralık-2026--bildirim-ayrıntısında-işlem-sınırları-seed-koruması-ve-layout-epoch-koruması)
+  bölümüne kaydedildi.
+- **Yerel doğrulama (Node `v24.24.0`):** `fe938ba7` (sunucu/DB): `19` birim dosyası
+  `150/150`, `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45`
+  migration ve `topics-entries-interactions.test.ts` `91/91`,
+  `format:check && lint && typecheck` çıkış `0`. `1938daf1` (istemci/test): `19` birim
+  dosyası `156/156`, `pnpm openapi:validate` (`156`), `format:check && lint && typecheck`
+  `0` hata/uyarı. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** Uygulanmış karar işlemini 20 kayıtlık geçmiş penceresinden okuma
+  (ayrı sorgula); detay sayfasında `SEED` korumasını atlama; `getModerationReport` GET
+  sözleşmesine ek alan sızdırma; `requestEpochRef` geçersizleştirmesinde pasif
+  `useEffect` kullanma (`useIsomorphicLayoutEffect` kullan).
