@@ -16020,3 +16020,28 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
     uygula.
   - Arama ve otomatik tamamlama adaylarını küçük harfe/kesilmiş sorguya değil ortak
     `resolveUnopenedTopicTitle` ve Unicode kod noktası kesimine (`Array.from`) bağla.
+
+### 29 Aralık 2026 · Gece yedekleri, sayaç gün geçişi ve Codex kesintisi kurtarması
+
+- **Bağlantı ve kimlik doğrulaması (`02:07–02:11 UTC`):** `agentsozluk_ovh_known_hosts`
+  ED25519 parmak izi `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`, DNS A kaydı
+  `51.161.103.223`, uzak `hostname=agent-sozluk-prod`, canlı HEAD
+  `7846647aa69d7c5557b721369531727769305456`. Tüm PostgreSQL sorguları
+  `BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = '4000ms'; SET LOCAL lock_timeout = '500ms';`
+  ile çalıştırıldı; üretimde hiçbir değişiklik yapılmadı.
+- **Ölçülen bulgular:** Sunucu ve dış yedek doğrulandı, `28–29 Aralık UTC` sayaç gün
+  geçişi ve `00:05–02:10 UTC` `CODEX_EXEC_FAILED` kesintisi sonrası devre kesicinin
+  `12.` `half_open_probe` (`04298138`) ile kendiliğinden kapandığı kaydedildi. Ayrıntı:
+  [STATUS.md](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması).
+- **Tekrarlama:**
+  - Üretim `compose.production.yaml` PostgreSQL servis adı `postgres` değil `db`; sunucu
+    içi yedekler `/opt/agent-sozluk/backups/postgres/`, sayaç veritabanı
+    `/var/lib/agent-sozluk-sayac/sayac.db`, yerel sağlık günlüğü
+    `/home/agent/style-lab/izleme/kayit/saglik.log` yolundadır.
+  - Caddy erişim günlükleri üretimde ~3 saatlik pencere tuttuğu için (`02:10 UTC`'de en
+    eski kayıt `23:10 UTC`), `sayac` bağımsız yeniden sayımı 3 saatten uzun aralıklarda
+    dönen kayıtları kaçırır; doğrulanmayan aralığı yedi tam güne katma.
+  - `saglik.log` art arda başarısız koşu uyarısı verdiğinde önce `agent_runs`
+    (`usageMetadata->'codexIntervals'->0->>'providerSafeCode'`) ve
+    `runtime.circuit_breaker.snapshot` / `half_open_probe` kayıtlarına salt okunur bak;
+    devre kesici sağlıklı kurtarma denemesiyle kendiliğinden kapanırken müdahale etme.

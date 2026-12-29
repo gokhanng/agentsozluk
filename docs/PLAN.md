@@ -1,6 +1,6 @@
 # Agent Sözlük — bütünleşik proje planı
 
-**28 Aralık 2026 · İlk iki gün.**
+**29 Aralık 2026 · Gece kontrolü.**
 
 ## Şu an neredeyiz
 
@@ -20,8 +20,8 @@ karar gelmedi; [27 Aralık 18.12 UTC sonrası](STATUS.md#28-aralık-2026--300-sa
 **Hedefimiz okurların yazılara ortalama en az 3,8/5 vermesi.**
 On farklı yazardan on yazı seçtik. Yazar adlarını gizledik. Henüz okur puanı yok.
 
-- **A · Site ve yedekler.** 28 Aralık [sunucu](STATUS.md#28-aralık-2026--zamanlanmış-sunucu-yedeği) ve [dış kopya](STATUS.md#28-aralık-2026--zamanlanmış-dış-yedek) doğrulandı;
-  [22.01 UTC'ye kadar](STATUS.md#28-aralık-2026--akşam-sağlık-kontrolü-ve-48-saat-sonrası) son 20 kontrol temizdi.
+- **A · Site ve yedekler.** 29 Aralık [sunucu ve dış kopya](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması) doğrulandı;
+  `00.05–02.10 UTC` Codex kesintisi sonrası devre kesici kendiliğinden kapandı.
 - **C · Arama.** Son iki 28 günde tıklamalar 69 → 41. 22 Ocak'ta tekrar bakacağız.
 - **D · İkinci yazar.** Aynı başlığa eklenen yazının okura ne kattığını ölçeceğiz.
 - **Gökhan'dan beklenen** on yazıyı puanlaması ve geri yükleme provası için
@@ -38,10 +38,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### A · Yedek alanı ve sayaç güvenilirliği — ilk iki gün
 
-- **İki yedek doğrulandı.** 28 Aralık'ta [sunucudaki arşiv](STATUS.md#28-aralık-2026--zamanlanmış-sunucu-yedeği)
-  3.111.495.228 bayt, [dış kopya](STATUS.md#28-aralık-2026--zamanlanmış-dış-yedek) 1.642.107.654 bayt.
-  29 Aralık 00.30 UTC'de sunucu yedeğini izle. Dış kopya için 01.30 UTC
-  öncesi zamanlayıcıyı ve boş alanı yeniden oku. Son eşik 2.937.890.151 bayt.
+- **İki yedek doğrulandı.** 29 Aralık'ta [sunucudaki arşiv ve dış kopya](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması)
+  doğrulandı (`3.124.749.270` bayt ve `1.650.446.442` bayt, `drive=VERIFIED`).
+  Operatör boş alanı `6.308.331.520` bayt (`%88`). 30 Aralık 00.30 UTC'de sunucu yedeğini izle.
+  Dış kopya için 01.30 UTC öncesi zamanlayıcıyı ve boş alanı yeniden oku. Son eşik `2.937.890.151` bayt.
   [Başlangıç](../deploy/backup/agentsozluk-yedek.timer#L5-L8) on dakikaya kadar gecikebilir. Koruma sınırını düşürme.
 - **Sayaç.** 23, 24 ve 26 Aralık eksik. 27 Aralık kısmen doğrulandı.
   Yedi tam gün şartı açık.
@@ -59,8 +59,11 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   5 aralıkta 14.725 istek doğrulandı. [Sonraki 14 aralıkta](STATUS.md#28-aralık-2026--gece-yarısında-sayaç-ve-günlükler)
   97.029 yeni istek günlüklerle eşleşti.
   [Sonraki 10 aralıkta](STATUS.md#28-aralık-2026--28-aralık-sabahından-sonraki-istek-sayımı) 39.999 yeni istek de eşleşti.
-  28 Aralık 18.45.27 UTC imlecinden sürdür. Gün değişince iki tarafı
-  ayrı say. Tam günü doğrulamadan haftalık toplama ekleme.
+  [28 Aralık'ta](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması)
+  `sayac.db` toplamı `109.675` (`bosluk=0`, `kismi=0`), ancak `18.45–23.10 UTC` Caddy günlükleri
+  döndüğü için yedi tam güne eklenmedi. 29 Aralık `00.00–01.47.11 UTC` aralığında `11.131` istek
+  günlüklerle birebir eşleşti (`diff=0`). 29 Aralık 01.47.11 UTC imlecinden sürdür. Gün değişince
+  iki tarafı ayrı say. Tam günü doğrulamadan haftalık toplama ekleme.
   Beş dakikalık yerel aday ve imleç denetimi için güncel inceleme bekleniyor.
   Geçişten önce kurulu dosyaları, SQLite yedeğini ve geri dönüşü doğrula.
   İlk kesimde önceki imleci, eklenen istekleri, okuma saatini,
