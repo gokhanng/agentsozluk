@@ -48,7 +48,7 @@ import type * as BehaviorFeedbackRepository from "@/modules/moderation/repositor
 import type * as ModerationActionsRepository from "@/modules/moderation/repository/actions";
 import type * as ControlPlaneRepository from "@/modules/agents/repository/control-plane";
 import { TransientLockConflictError } from "@/lib/db/errors";
-import { inIsolatedTransaction } from "@/lib/db/transaction";
+import { inIsolatedTransaction, inTransaction } from "@/lib/db/transaction";
 
 /*
   Moderasyonun ajan kilitlerini beklemeden denediği yardımcılar sayılır: yarış testleri
@@ -14575,6 +14575,607 @@ describe("internal agent runtime API with PostgreSQL", () => {
       },
     );
     expect(bulkResult.succeeded).toHaveLength(2);
+    expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+  });
+
+  async function waitForLockWaiter(holderPid: number, isSettled: () => boolean, label: string) {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !isSettled()) {
+      const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
+        SELECT count(*)::int AS count FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+        AND pg_blocking_pids(pid) @> ARRAY[${holderPid}::int]
+      `;
+      if ((row?.count ?? 0) >= 1) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(`${label}_LOCK_WAITER_NOT_OBSERVED`);
+  }
+
+  it("rechecks topic write lock under lockTopicState for CREATE_ENTRY during concurrent setAgentTopicWriteLock", async () => {
+    const fixture = await createFixture();
+    const topic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "yayın kilidi create entry yarışı",
+        entryBody: "Eşzamanlı kilit testi için ilk insan entry içeriği.",
+      },
+    );
+    const deadlocksBefore = await databaseDeadlockCount();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "create-entry-write-lock-race-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+      [topic.topic.id],
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_ENTRY",
+            safeReason: "Başlık kilidi beklenirken yürürlüğe giren karar yazımı durdurmalıdır.",
+            targetType: "TOPIC",
+            targetId: topic.topic.id,
+            input: {
+              topicId: topic.topic.id,
+              body: "Aynı anda alınan yazma kilidi nedeniyle bu katkı yayımlanmamalıdır.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "CREATE_ENTRY eşzamanlı yazma kilidi regresyon testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    let settingsLocked!: () => void;
+    const settingsLockedPromise = new Promise<void>((resolve) => {
+      settingsLocked = resolve;
+    });
+    let actionPromise: Promise<Awaited<ReturnType<typeof executeRuntimeAction>>> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, topic.topic.id);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          actionPromise = executeRuntimeAction(
+            integrationDatabase,
+            writePrincipal,
+            runId,
+            { workerId, sequence: 1 },
+            {
+              afterPublicWriteSettingsLocked: async () => {
+                settingsLocked();
+              },
+            },
+          );
+          void actionPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await settingsLockedPromise;
+          await waitForLockWaiter(holderRow!.pid, () => settled, "CREATE_ENTRY_TOPIC_LOCK");
+          await setAgentTopicWriteLock(transaction, adminActor(fixture.admin.id), {
+            topicId: topic.topic.id,
+            durationMinutes: 60,
+            reason: "CREATE_ENTRY kilit beklerken konulan yönetici yazma kilidi.",
+          });
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (actionPromise) await Promise.allSettled([actionPromise]);
+    }
+    const result = await actionPromise!;
+    expect(result).toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "TOPIC_WRITE_LOCKED",
+    });
+    expect(
+      await integrationDatabase.entry.count({
+        where: { topicId: topic.topic.id, authorId: fixture.created.agent.user.id },
+      }),
+    ).toBe(0);
+    const events = await integrationDatabase.agentRuntimeEvent.findMany({
+      where: { actionId: result.id, eventType: "ACTION_STATUS_CHANGED" },
+      orderBy: { agentSequence: "asc" },
+      select: { beforeState: true, afterState: true },
+    });
+    expect(events).toEqual([
+      {
+        beforeState: { status: "PROPOSED" },
+        afterState: expect.objectContaining({
+          status: "REJECTED",
+          rejectionCode: "TOPIC_WRITE_LOCKED",
+        }),
+      },
+    ]);
+    expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+  });
+
+  it("rechecks topic write lock under lockTopicState for CREATE_TOPIC_WITH_ENTRY resolving to an empty existing topic inside an outer transaction", async () => {
+    const fixture = await createFixture();
+    const emptyTopic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "kilitli boş başlık yarışı",
+        entryBody: "Görünürlüğü gizlenecek ilk insan entry içeriği.",
+      },
+    );
+    await integrationDatabase.entry.update({
+      where: { id: emptyTopic.entry.id },
+      data: { status: "HIDDEN", hiddenAt: new Date() },
+    });
+    const deadlocksBefore = await databaseDeadlockCount();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "empty-topic-write-lock-race-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Boş mevcut başlık kilidi beklenirken konulan karar yazımı durdurmalıdır.",
+            input: {
+              title: emptyTopic.topic.title,
+              body: "Var olan boş başlığa dönüşte yürürlüğe giren kilit nedeniyle bu metin yazılmamalıdır.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "Boş başlık savepoint kilit yarışı regresyon testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    let canonicalResolved!: () => void;
+    const canonicalResolvedPromise = new Promise<void>((resolve) => {
+      canonicalResolved = resolve;
+    });
+    let actionPromise: Promise<Awaited<ReturnType<typeof executeRuntimeAction>>> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, emptyTopic.topic.id);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          actionPromise = inTransaction(integrationDatabase, (outerTransaction) =>
+            executeRuntimeAction(
+              outerTransaction,
+              writePrincipal,
+              runId,
+              { workerId, sequence: 1 },
+              {
+                afterCanonicalTopicResolved: async () => {
+                  canonicalResolved();
+                },
+              },
+            ),
+          );
+          void actionPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await canonicalResolvedPromise;
+          await waitForLockWaiter(holderRow!.pid, () => settled, "EMPTY_TOPIC_GUARD_LOCK");
+          await setAgentTopicWriteLock(transaction, adminActor(fixture.admin.id), {
+            topicId: emptyTopic.topic.id,
+            durationMinutes: 60,
+            reason: "Boş başlık kilit beklerken konulan yönetici yazma kilidi.",
+          });
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (actionPromise) await Promise.allSettled([actionPromise]);
+    }
+    const result = await actionPromise!;
+    expect(result).toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "TOPIC_WRITE_LOCKED",
+    });
+    expect(
+      await integrationDatabase.entry.count({
+        where: { topicId: emptyTopic.topic.id, authorId: fixture.created.agent.user.id },
+      }),
+    ).toBe(0);
+    const events = await integrationDatabase.agentRuntimeEvent.findMany({
+      where: { actionId: result.id, eventType: "ACTION_STATUS_CHANGED" },
+      orderBy: { agentSequence: "asc" },
+      select: { beforeState: true, afterState: true },
+    });
+    expect(events).toEqual([
+      {
+        beforeState: { status: "PROPOSED" },
+        afterState: expect.objectContaining({
+          status: "REJECTED",
+          rejectionCode: "TOPIC_WRITE_LOCKED",
+        }),
+      },
+    ]);
+    expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+  });
+
+  it("rejects CREATE_TOPIC_WITH_ENTRY on an empty topic resolved via slug collision when locked concurrently and allows write once expired", async () => {
+    const fixture = await createFixture();
+    const emptyTopic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "kilitli kesit",
+        entryBody: "Slug çakışması testi için gizlenecek insan entry içeriği.",
+      },
+    );
+    await integrationDatabase.entry.update({
+      where: { id: emptyTopic.entry.id },
+      data: { status: "HIDDEN", hiddenAt: new Date() },
+    });
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "empty-topic-slug-lock-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Slug ile çözülen boş başlık kilitlendiğinde yazım reddedilmelidir.",
+            input: {
+              title: "kilitli-kesit",
+              body: "Kilit aktifken bu katkı boş mevcut başlığa yazılmamalıdır.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "Slug çakışması yazma kilidi regresyon testidir.",
+            },
+          },
+          {
+            sequence: 2,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Süresi dolan yazma kilidi boş başlığa yazımı engellememelidir.",
+            input: {
+              title: "kilitli-kesit",
+              body: "Yazma kilidi süresi dolduktan sonra boş mevcut başlığa eklenen katkı.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "Süresi dolan yazma kilidi sonrası kabul testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    const lockAt = new Date();
+    const expiresAt = new Date(lockAt.getTime() + 60 * 60_000);
+    const secondClient = new PrismaClient({ datasourceUrl: process.env.TEST_DATABASE_URL! });
+    try {
+      await expect(
+        executeRuntimeAction(
+          integrationDatabase,
+          writePrincipal,
+          runId,
+          { workerId, sequence: 1 },
+          {
+            afterCanonicalTopicResolved: async () => {
+              await setAgentTopicWriteLock(
+                secondClient,
+                adminActor(fixture.admin.id),
+                {
+                  topicId: emptyTopic.topic.id,
+                  durationMinutes: 60,
+                  reason: "Ön çözümleme sonrasında eklenen yazma kilidi.",
+                },
+                lockAt,
+              );
+            },
+          },
+        ),
+      ).resolves.toMatchObject({
+        actionStatus: "REJECTED",
+        rejectionCode: "TOPIC_WRITE_LOCKED",
+      });
+      expect(
+        await integrationDatabase.entry.count({
+          where: { topicId: emptyTopic.topic.id, authorId: fixture.created.agent.user.id },
+        }),
+      ).toBe(0);
+
+      await expect(
+        executeRuntimeAction(
+          integrationDatabase,
+          writePrincipal,
+          runId,
+          { workerId, sequence: 2 },
+          { writeLockClock: () => new Date(expiresAt.getTime() + 1) },
+        ),
+      ).resolves.toMatchObject({
+        actionStatus: "SUCCEEDED",
+        result: expect.objectContaining({
+          topicId: emptyTopic.topic.id,
+          topicResolution: "EXISTING",
+        }),
+      });
+      expect(
+        await integrationDatabase.entry.count({
+          where: { topicId: emptyTopic.topic.id, authorId: fixture.created.agent.user.id },
+        }),
+      ).toBe(1);
+    } finally {
+      await secondClient.$disconnect();
+    }
+  });
+
+  it("acquires agent-life before topic lock in CREATE_ENTRY to avoid deadlocking with two-topic bulk moderation", async () => {
+    const fixture = await createFixture();
+    const topicB = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "create entry deadlock önleme",
+        entryBody: "İkinci başlık için ilk insan entry içeriği.",
+      },
+    );
+    const profileId = fixture.created.agent.profile.id;
+    const deadlocksBefore = await databaseDeadlockCount();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "create-entry-deadlock-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+      [topicB.topic.id],
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "CREATE_ENTRY",
+            safeReason: "İki başlıklı toplu moderasyonla deadlock oluşmamalıdır.",
+            targetType: "TOPIC",
+            targetId: topicB.topic.id,
+            input: {
+              topicId: topicB.topic.id,
+              body: "Yaşam defteri kilidi başlıktan önce alındığında eşzamanlı toplu işlem döngüye girmez.",
+            },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "CREATE_ENTRY deadlock regresyon testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    let settingsLocked!: () => void;
+    const settingsLockedPromise = new Promise<void>((resolve) => {
+      settingsLocked = resolve;
+    });
+    let actionPromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockAgentLifeLedger(transaction, profileId);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          actionPromise = executeRuntimeAction(
+            integrationDatabase,
+            writePrincipal,
+            runId,
+            { workerId, sequence: 1 },
+            {
+              afterPublicWriteSettingsLocked: async () => {
+                settingsLocked();
+              },
+            },
+          );
+          void actionPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await settingsLockedPromise;
+          await waitForLockWaiter(holderRow!.pid, () => settled, "CREATE_ENTRY_LIFE_LOCK");
+          await lockTopicState(transaction, topicB.topic.id);
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (actionPromise) await Promise.allSettled([actionPromise]);
+    }
+    await expect(actionPromise).resolves.toMatchObject({ actionStatus: "SUCCEEDED" });
+    expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
+  });
+
+  it("rechecks topic write lock under lockTopicState for FOLLOW_TOPIC during concurrent setAgentTopicWriteLock", async () => {
+    const fixture = await createFixture();
+    const topic = await createTopicWithFirstEntry(
+      integrationDatabase,
+      adminActor(fixture.admin.id),
+      {
+        title: "follow topic write lock yarışı",
+        entryBody: "Takip kilidi yarışı testi için ilk insan entry içeriği.",
+      },
+    );
+    const deadlocksBefore = await databaseDeadlockCount();
+    const leasePrincipal = await runtimePrincipal(fixture.credential, "runtime:lease");
+    const writePrincipal = await runtimePrincipal(fixture.credential);
+    const workerId = "follow-topic-write-lock-race-worker";
+    const leased = await leaseRuntimeRun(integrationDatabase, leasePrincipal, {
+      workerId,
+      leaseSeconds: 60,
+    });
+    const runId = leased.run!.id;
+    await getRuntimeRunContext(
+      integrationDatabase,
+      await runtimePrincipal(fixture.credential, "runtime:read"),
+      runId,
+      workerId,
+      [topic.topic.id],
+    );
+    await recordRuntimeActions(
+      integrationDatabase,
+      writePrincipal,
+      runId,
+      runtimeActionsSchema.parse({
+        workerId,
+        actions: [
+          {
+            sequence: 1,
+            actionType: "FOLLOW_TOPIC",
+            safeReason:
+              "Başlık kilidi beklenirken konulan yazma kilidi takip işlemini durdurmalıdır.",
+            targetType: "TOPIC",
+            targetId: topic.topic.id,
+            input: { topicId: topic.topic.id },
+            provenance: {
+              evidenceType: "PLATFORM_EVENT",
+              evidenceIds: [runId],
+              shortRationale: "FOLLOW_TOPIC eşzamanlı yazma kilidi regresyon testidir.",
+            },
+          },
+        ],
+      }),
+    );
+
+    let settingsLocked!: () => void;
+    const settingsLockedPromise = new Promise<void>((resolve) => {
+      settingsLocked = resolve;
+    });
+    let actionPromise: Promise<unknown> | undefined;
+    try {
+      await integrationDatabase.$transaction(
+        async (transaction) => {
+          await lockTopicState(transaction, topic.topic.id);
+          const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          let settled = false;
+          actionPromise = executeRuntimeAction(
+            integrationDatabase,
+            writePrincipal,
+            runId,
+            { workerId, sequence: 1 },
+            {
+              afterPublicWriteSettingsLocked: async () => {
+                settingsLocked();
+              },
+            },
+          );
+          void actionPromise.then(
+            () => {
+              settled = true;
+            },
+            () => {
+              settled = true;
+            },
+          );
+          await settingsLockedPromise;
+          await waitForLockWaiter(holderRow!.pid, () => settled, "FOLLOW_TOPIC_LOCK");
+          await setAgentTopicWriteLock(transaction, adminActor(fixture.admin.id), {
+            topicId: topic.topic.id,
+            durationMinutes: 60,
+            reason: "FOLLOW_TOPIC kilit beklerken konulan yönetici yazma kilidi.",
+          });
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      if (actionPromise) await Promise.allSettled([actionPromise]);
+    }
+    await expect(actionPromise).resolves.toMatchObject({
+      actionStatus: "REJECTED",
+      rejectionCode: "TOPIC_WRITE_LOCKED",
+    });
+    expect(
+      await integrationDatabase.topicFollow.count({
+        where: { topicId: topic.topic.id, userId: fixture.created.agent.user.id },
+      }),
+    ).toBe(0);
     expect(await databaseDeadlockCount()).toBe(deadlocksBefore);
   });
 
