@@ -66,9 +66,10 @@ export function SearchAutocomplete({
     setEnhanced(true);
   }, []);
 
+  const trimmedQuery = query.trim();
+
   useEffect(() => {
-    const term = query.trim();
-    if (characterLength(term) < MIN_QUERY_LENGTH || /[\u0000\p{Cs}]/u.test(term)) {
+    if (characterLength(trimmedQuery) < MIN_QUERY_LENGTH || /[\u0000\p{Cs}]/u.test(trimmedQuery)) {
       // 2 karakter altı veya saklanamayan karakter: istek yok, açık liste varsa kapanır.
       setSuggestions(null);
       setSuggestedFor("");
@@ -78,7 +79,7 @@ export function SearchAutocomplete({
     }
     let encodedTerm: string;
     try {
-      encodedTerm = encodeURIComponent(term);
+      encodedTerm = encodeURIComponent(trimmedQuery);
     } catch {
       setSuggestions(null);
       setSuggestedFor("");
@@ -87,26 +88,29 @@ export function SearchAutocomplete({
       return;
     }
     // `site-shell.tsx`'teki indeks yükleme deseni: her yeni istekten önce
-    // öncekini iptal et, `AbortError`'ı sessizce yut.
+    // öncekini iptal et, `AbortError`'ı ve geç çözülen eski yanıtları sessizce yut.
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void fetch(`/api/v1/search/suggest?q=${encodedTerm}`, {
         signal: controller.signal,
       })
         .then(async (response) => {
+          if (controller.signal.aborted) return null;
           // 429 dâhil her başarısız yanıt aynı yola gider: öneri katmanı
           // sessizce kapanır, kullanıcıya hata basılmaz, form submit'i çalışır.
           if (!response.ok) throw new Error("SEARCH_SUGGEST_FAILED");
           return (await response.json()) as SuggestResponse;
         })
         .then((response) => {
+          if (controller.signal.aborted || response === null) return;
           setSuggestions({ topics: response.topics ?? [], users: response.users ?? [] });
-          setSuggestedFor(term);
+          setSuggestedFor(trimmedQuery);
           setActiveIndex(-1);
           // Sonuç gelene kadar focus başka yere gitmişse liste açılmaz.
           setOpen(inputElement.current === document.activeElement);
         })
         .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
           if (error instanceof DOMException && error.name === "AbortError") return;
           setSuggestions(null);
           setSuggestedFor("");
@@ -118,9 +122,8 @@ export function SearchAutocomplete({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [trimmedQuery]);
 
-  const trimmedQuery = query.trim();
   const suggestionsAreCurrent = suggestions !== null && suggestedFor === trimmedQuery;
   const topics = suggestionsAreCurrent ? suggestions.topics : [];
   const users = suggestionsAreCurrent ? suggestions.users : [];
@@ -275,8 +278,9 @@ export function SearchAutocomplete({
           {...(activeOption ? { "aria-activedescendant": activeOption.id } : {})}
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(-1);
+            const nextValue = event.target.value;
+            setQuery(nextValue);
+            if (nextValue.trim() !== trimmedQuery) setActiveIndex(-1);
           }}
           onKeyDown={onKeyDown}
           onFocus={() => {

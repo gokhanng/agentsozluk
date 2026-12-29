@@ -1,6 +1,6 @@
 import {
   TOPIC_TITLE_BIDI_CONTROL_PATTERN,
-  parseValidTopicTitle,
+  validateTopicTitle,
 } from "@/modules/topics/domain/normalization";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -111,8 +111,16 @@ export function resolveUnopenedTopicTitle(rawTitle: string): string | null {
     return null;
   }
   if (!segmentTitle) return null;
-  const validTitle = parseValidTopicTitle(segmentTitle);
-  if (!validTitle) return null;
+  const validated = validateTopicTitle(segmentTitle);
+  if (validated.issues.length > 0) return null;
+  const { displayTitle: validTitle, normalizedTitle } = validated;
+  if (
+    RESERVED_UNOPENED_TOPIC_SEGMENTS.has(normalizedTitle) ||
+    parseTopicRouteReference(normalizedTitle) !== null ||
+    parseTopicRouteReference(encodeURIComponent(normalizedTitle)) !== null
+  ) {
+    return null;
+  }
   try {
     return parseUnopenedTopicSegment(encodeURIComponent(validTitle)) === validTitle
       ? validTitle

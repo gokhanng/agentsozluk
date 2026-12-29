@@ -69,6 +69,10 @@ describe("public content URLs", () => {
       "a\u200b",
       "deneme--1\u200d2",
       "a".repeat(101),
+      "a\u200bc",
+      "AC",
+      ".\u200d.",
+      "00000000\u200b-0000-4000-8000-000000000101",
     ]) {
       expect(resolveUnopenedTopicTitle(rejected)).toBeNull();
     }

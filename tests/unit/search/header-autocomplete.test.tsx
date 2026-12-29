@@ -353,4 +353,60 @@ describe("header search autocomplete", () => {
     fireEvent.keyDown(input(), { key: "Enter" });
     expect(navigation.push).toHaveBeenCalledWith("/baslik/%C4%B0zzzq");
   });
+
+  it("keeps the keyboard selection when only trailing whitespace changes", async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq " } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+    expect(suggestCalls()).toHaveLength(1);
+
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(suggestCalls()).toHaveLength(1);
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).toHaveBeenCalledWith("/baslik/zzzq");
+  });
+
+  it("ignores a late resolution from an aborted request", async () => {
+    let resolveAborted!: (response: Response) => void;
+    vi.mocked(fetch)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveAborted = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ topics: [], users: [] }));
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "hello" } });
+    await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+
+    fireEvent.change(input(), { target: { value: "world" } });
+    const worldOption = await screen.findByRole("option", { name: "«world» başlığını aç" });
+    expect(worldOption).toHaveAttribute("href", "/baslik/world");
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+
+    resolveAborted(
+      jsonResponse({
+        topics: [{ title: "eski başlık", url: "/baslik/eski-baslik--1" }],
+        users: [],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByRole("option", { name: "«world» başlığını aç" })).toHaveAttribute(
+      "href",
+      "/baslik/world",
+    );
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).toHaveBeenCalledWith("/baslik/world");
+  });
 });

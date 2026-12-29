@@ -43,6 +43,9 @@ describe("/ara page unopened-topic link", () => {
     "deneme--1\ufeff2",
     ".\ufeff.",
     "deneme--1\u200d2",
+    "a\u200bc",
+    ".\u200d.",
+    "00000000\u200b-0000-4000-8000-000000000101",
   ])("omits the unopened-topic link for rejected query %j", async (query) => {
     const html = renderToStaticMarkup(
       await SearchPage({ searchParams: Promise.resolve({ q: query }) }),
