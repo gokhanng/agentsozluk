@@ -14395,3 +14395,54 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   yetkisi ön denetim sonrası hizmette kontrol ediliyor.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
+
+## 29 Aralık 2026 — gammazlar kuyruğunda yalnız hukuk yetkisi varsayılanı
+
+- **Dal / taban / hakemli SHA:** `fix/moderation-reports-legal-default-track`, taban
+  `10967e3c1d8d0a2567e0542e48a8282f61157fe4` (PR #595 sonrası `main`), hakemli kod
+  SHA'sı `41fde314be0d5284ae58e1076e418a2713271d53`.
+- **Değişiklik kapsamı:**
+  - `src/modules/moderation/domain/constitutional-moderation.ts`:
+    `isModerationReviewTrack` tip koruyucusu eklendi.
+  - `src/modules/moderation/domain/authorization.ts`: `permittedReviewTracks` ve
+    `resolveModerationReviewTrack` eklendi (`requestedTrack` verilmediğinde
+    `FORMAT_MODERATOR` varsa `FORMAT`, yalnız `LEGAL_REVIEWER` varsa `LEGAL`, ikisi de
+    yoksa `MODERATION_CAPABILITY_REQUIRED` `403`; açıkça seçilen yetkisiz hat `403`;
+    geçersiz çalışma zamanı değeri `VALIDATION_ERROR` `422`).
+  - `src/modules/moderation/application/reports.ts` ve `src/modules/moderation/index.ts`:
+    tek veritabanı işleminde atomik çalışan `getModerationReportQueue` eklendi; mevcut
+    `getModerationReports` ve `/api/v1/moderation/reports` sözleşmesi değiştirilmedi.
+  - `src/app/moderasyon/raporlar/page.tsx`: `parseRequestedTrack` eklendi (eksik
+    `track` izinli varsayılan hatta açılır; açık `FORMAT`/`LEGAL` yetkisizse
+    `withModerationCapability` ile `/yasak` yönlendirmesi yapılır; `""`, `"format"`,
+    `"legal"`, `"UNKNOWN"` ve tekrarlı `string[]` değerler DB sorgusu yapmadan
+    `notFound()` döner). `<nav aria-label="Moderasyon kuyruğu">` yalnız
+    `availableTracks` sekmelerini gösterir; gizli `track` alanı ve sayfalama
+    bağlantıları çözümlenen hattı korur.
+  - `tests/unit/moderation/authorization.test.ts`,
+    `tests/unit/moderation/reports-page.test.tsx` (yeni) ve
+    `tests/integration/topics-entries-interactions.test.ts`: yetki/hat matrisi,
+    geçersiz/tekrarlı parametreler, gerçek `withModerationCapability` ve gerçek
+    PostgreSQL 16 üzerinde ardışık yetki iptali ile rol düşürülmesi testleri eklendi.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  1. tur — **`GO`** (`41fde314be0d5284ae58e1076e418a2713271d53`). 15 yetki/hat
+     birleşimi, 7 geçersiz/tekrarlı parametre (`notFound()`, sıfır kuyruk
+     transaction'ı), yetkisiz sekme gizleme, eski API/tarihsel kayıtlar ve release
+     bağımlılık kapanışı (5 paket) doğrulandı; engelleyici bulgu yok.
+- **Yerel doğrulama (`41fde314`, Node `v24.24.0` ortam uyarısıyla):** `20`
+  birim/bileşen test dosyası `127/127` (`reports-page.test.tsx` `16/16`,
+  `authorization.test.ts`, `moderation-capability-page.test.ts`,
+  `navigation-inventory.test.ts`, `release-artifact.test.ts`, `page-params.test.ts`),
+  `pnpm openapi:validate` (`156` operasyon); geçici PostgreSQL 16.14 üzerinde `45`
+  migration, `topics-entries-interactions.test.ts` `90/90`;
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan 2 takip notu (Astra 1. tur, tabanda önceden mevcut):** (1) P3
+  — `src/modules/moderation/repository/reports.ts:148` içindeki `findMany` + `count`
+  varsayılan `READ COMMITTED` altında eşzamanlı kararda anlık liste/toplam ayrışması
+  üretebiliyor; (2) P3 — `src/app/moderasyon/raporlar/page.tsx:49` içinde
+  `requireModerationPage()` sonrası kullanıcı `USER` veya `SUSPENDED` olursa
+  `requireModerator` erişimi doğru biçimde `FORBIDDEN 403` ile kesiyor fakat
+  `withModerationCapability` yalnız `MODERATION_CAPABILITY_REQUIRED` yakaladığı için
+  `/yasak` yönlendirmesi yerine hata sınırına düşüyor.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
