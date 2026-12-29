@@ -390,9 +390,7 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
-   daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
-2. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
+1. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
@@ -489,6 +487,18 @@ final sigma eşleşmesiyle), `listModerationTopics` ve `listCanonicalSeedEntries
 `?scope=topic` sayfalama sıkıştırması, `key={`${query}\0${page}`}` dirty-input
 sıfırlaması ve `firstSearchParam`/`pageFrom` yinelenen URL parametresi tekilleştirmesi
 eklendi. Durma kararı kalkınca canlı dağıtımı değerlendir.
+
+[Engellenen yazar görünürlüğü ve PostgreSQL MVCC senkronizasyonu](PROJE_INCELEMESI_2026-12-25.md#i̇kinci-carbon-turu--ürün-ve-erişilebilirlik)
+[yerelde giderildi](STATUS.md#29-aralık-2026--engellenen-yazar-görünürlüğü-ve-postgresql-mvcc-senkronizasyonu)
+(`gpt-6.3-astra` high 8. tur `GO`, `35f4b33a`): tekil entry, profil, başlık, DEBE,
+ana sayfa ve kişisel listelerde `AuthorBlockEntryBody` daraltması ile tek seferlik
+gösterme korunur; `GET /api/v1/users/[username]` geriye uyumlu `viewer.blocked`
+alanını ekler; `GET /api/v1/me/blocks/[userId]` (`157` OpenAPI operasyonu,
+`docs/API.md` ile hizalı), `PUT`/`DELETE` `syncVersion` ve PostgreSQL 16 MVCC
+`pg_current_snapshot()::text` tabanlı `author-block-sync.ts` eşzamanlaması ile
+sınırlı kurtarma okuması eklendi. Durma kararı kalkınca canlı dağıtımı değerlendir;
+kapsam dışı mevcut takip notu: arama özetleri
+`src/modules/search/repository/search.ts:132` / `src/app/ara/page.tsx:141`.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

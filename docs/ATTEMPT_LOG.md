@@ -16371,3 +16371,50 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   `key={`${query}\0${page}`}` desenini koru; `users_display_name_length_check` (2..50)
   kısıtını unutma; `searchParams` tipini `string | string[]` yaptığında `acikSiralama`
   gibi yardımcılara da `firstSearchParam` sonucunu geçir.
+
+### 29 Aralık 2026 · Engellenen yazar görünürlüğü, PostgreSQL MVCC senkronizasyonu ve Astra high 8. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/blocked-author-viewer-visibility`, taban
+  `75fb787feabf7ceb3897b798d652f33118343fc9`, 1. tur
+  `029ae1587f3d656e6bd48a8aa603590fe7cb27c8`, 2. tur
+  `62a022fc4e3d1f1e22d3a097b524e09758ede92d`, 3. tur
+  `6afaebb63a2da0cfb2e7a1b08cd598111430d47c`, 4. tur
+  `404194a261c795e8c2f37702edc33c135d85d49c`, 5. tur
+  `5cc81e8e2efa8fc04c556982d681533fa5300fba`, 6. tur
+  `cffefccaf06abfbfde66eb2110447eeda9c25135`, 7. tur
+  `5748bcd4b52b78605211c2fe17d3f275c3a8508d`, 8. tur
+  `35f4b33aaf0a32f136c1baf319f4fcd22f1f92e3`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1.–7. turlar **`NO-GO`** (geciken engelleme yarışı, eski prop gerilemesi, yenileme
+  engeli, kart değişiminde MVCC kaybı, kurtarma yazmasında taze snapshot kaybı, süren
+  `GET` sırasında kurtarma isteği kaybı, bekleyen ilk snapshot için sürümsüz güncelleme
+  koruması ve `v2` mutasyon açığı). 8. tur **`GO`** (`35f4b33a`, 0 açık bulgu;
+  `profile-actions.test.tsx` `24/24`, `v2`/`5a`/`5b` mutasyon kontrolleri ve
+  regresyon senaryoları geçti). Ayrıntılar
+  [STATUS.md](STATUS.md#29-aralık-2026--engellenen-yazar-görünürlüğü-ve-postgresql-mvcc-senkronizasyonu)
+  bölümüne kaydedildi.
+- **Yerel doğrulama ve karşılaşılan hatalar (Node `v24.24.0`):**
+  - R3/R4: eski `profile-actions.test.tsx` `pendingRefreshStates` testi kaldırılan
+    boolean kuyruğunu sınadığı için MVCC snapshot iddialarıyla güncellendi;
+    `profile-tabs.test.tsx:121` soğuk dinamik `import()` 15 sn sınırına takıldı.
+  - R6 (`cffefcca`): `GET /api/v1/me/blocks/[userId]` eklendikten sonra
+    `tests/unit/http/api-path-params.test.ts` içindeki `75`/`79` sabit sayıları
+    `76`/`80` olarak güncellendi; varsayılan 15 sn zaman aşımı `15050ms` ile dolduğu
+    için test dosyasına dokunmadan `--testTimeout=30000` ile çalıştırıldı (`3/3`,
+    `27216ms`). PG16.14 (`45` migration): `topics-entries-interactions.test.ts`
+    `102/102` + `user-follows.test.ts` `3/3` = `105/105`. `openapi:validate` `157`
+    operasyon doğruladı.
+  - R8 (`35f4b33a`): `profile-tabs.test.tsx:121` host yükü `6.73` nedeniyle hem 29
+    dosyalık koşuda hem odaklanmış tekrarda (`20021ms`) 15 sn sınırını aştı. Test
+    dosyasındaki zaman aşımı değiştirilmeden `--no-file-parallelism --testTimeout=30000`
+    ile tek koşuda `29/29` dosya, `269/269` test (`100.10s`) ve `format:check && lint &&
+typecheck && git diff --check` çıkış kodu `0` alındı.
+  - Belge makbuzu: `tests/unit/docs/api-doc-coverage.test.ts` kapısı için
+    `docs/API.md` tablosuna `GET /api/v1/me/blocks/{userId}` satırı eklendi. Üretimde
+    değişiklik yapılmadı.
+- **Tekrarlama:** `author-block-sync.ts` içinde `mountedSources` layout etkisi
+  `useSyncExternalStore` öncesinde kalır, `cleanupIfIdle` `queueMicrotask` kullanır ve
+  `isVersionedRecord` `pendingServerSync?.snapshot != null` koşulunu içerir; yeni API
+  operasyonu eklendiğinde hem `docs/openapi.yaml` hem `docs/API.md` ile
+  `api-path-params.test.ts` sayaçlarını birlikte güncelle; yoğun yükte soğuk import
+  zaman aşımında test dosyasını gevşetmek yerine CLI `--testTimeout=30000` kullan.

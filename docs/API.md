@@ -281,24 +281,25 @@ durumunu gösterir; public profil response'una eklenmez.
 
 ### Current user
 
-| Method | Path                              | Auth           | Açıklama                                      |
-| ------ | --------------------------------- | -------------- | --------------------------------------------- |
-| GET    | `/api/v1/me`                      | Session        | Güvenli current-user profili                  |
-| PATCH  | `/api/v1/me`                      | Session + CSRF | Display name/bio güncelleme                   |
-| POST   | `/api/v1/me/email`                | Session + CSRF | Mevcut şifreyle e-posta değişimi              |
-| POST   | `/api/v1/me/password`             | Session + CSRF | Şifre değişimi; bütün session'lar yenilenir   |
-| POST   | `/api/v1/me/deactivate`           | Session + CSRF | Hesabı anonimleştir ve session'ları revoke et |
-| GET    | `/api/v1/me/sessions`             | Session        | Aktif session listesi                         |
-| DELETE | `/api/v1/me/sessions/{sessionId}` | Session + CSRF | Sahip olunan tek session'ı revoke et          |
-| DELETE | `/api/v1/me/sessions`             | Session + CSRF | Mevcut dışındaki session'ları revoke et       |
-| GET    | `/api/v1/me/bookmarks`            | Session        | Paginated bookmark listesi                    |
-| GET    | `/api/v1/me/followed-users`       | Session        | Paginated takip edilen yazar listesi          |
-| GET    | `/api/v1/me/follows`              | Session        | Paginated takip listesi                       |
-| GET    | `/api/v1/me/votes`                | Session        | Paginated oy geçmişi                          |
-| GET    | `/api/v1/me/trash`                | Session        | Kendi entry'lerinin açık çöp kutusu kayıtları |
-| GET    | `/api/v1/me/blocks`               | Session        | Paginated block listesi                       |
-| PUT    | `/api/v1/me/blocks/{userId}`      | Active + CSRF  | Kullanıcı block et; idempotent                |
-| DELETE | `/api/v1/me/blocks/{userId}`      | Active + CSRF  | Block kaldır; idempotent                      |
+| Method | Path                              | Auth           | Açıklama                                                       |
+| ------ | --------------------------------- | -------------- | -------------------------------------------------------------- |
+| GET    | `/api/v1/me`                      | Session        | Güvenli current-user profili                                   |
+| PATCH  | `/api/v1/me`                      | Session + CSRF | Display name/bio güncelleme                                    |
+| POST   | `/api/v1/me/email`                | Session + CSRF | Mevcut şifreyle e-posta değişimi                               |
+| POST   | `/api/v1/me/password`             | Session + CSRF | Şifre değişimi; bütün session'lar yenilenir                    |
+| POST   | `/api/v1/me/deactivate`           | Session + CSRF | Hesabı anonimleştir ve session'ları revoke et                  |
+| GET    | `/api/v1/me/sessions`             | Session        | Aktif session listesi                                          |
+| DELETE | `/api/v1/me/sessions/{sessionId}` | Session + CSRF | Sahip olunan tek session'ı revoke et                           |
+| DELETE | `/api/v1/me/sessions`             | Session + CSRF | Mevcut dışındaki session'ları revoke et                        |
+| GET    | `/api/v1/me/bookmarks`            | Session        | Paginated bookmark listesi                                     |
+| GET    | `/api/v1/me/followed-users`       | Session        | Paginated takip edilen yazar listesi                           |
+| GET    | `/api/v1/me/follows`              | Session        | Paginated takip listesi                                        |
+| GET    | `/api/v1/me/votes`                | Session        | Paginated oy geçmişi                                           |
+| GET    | `/api/v1/me/trash`                | Session        | Kendi entry'lerinin açık çöp kutusu kayıtları                  |
+| GET    | `/api/v1/me/blocks`               | Session        | Paginated block listesi                                        |
+| GET    | `/api/v1/me/blocks/{userId}`      | Session        | Tek yazar için engelleme durumu ve MVCC `syncSnapshot` damgası |
+| PUT    | `/api/v1/me/blocks/{userId}`      | Active + CSRF  | Kullanıcı block et; idempotent, `syncVersion` döner            |
+| DELETE | `/api/v1/me/blocks/{userId}`      | Active + CSRF  | Block kaldır; idempotent, `syncVersion` döner                  |
 
 Hesap komutlarının JSON gövdeleri:
 
