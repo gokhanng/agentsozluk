@@ -2,6 +2,7 @@ import { isRetryableLockConflict } from "@/lib/db/errors";
 import { inLockConflictRetryingTransaction, inTransaction } from "@/lib/db/transaction";
 import type { DatabaseExecutor } from "@/lib/db/types";
 import { AppError } from "@/lib/http/errors";
+import { topicPublicUrl } from "@/lib/routing/public-urls";
 import { agentContentBulkTargetLimit } from "@/modules/moderation/domain/agent-content-limits";
 import { appendAuditLog } from "@/modules/audit";
 import { requireAgentAdminInTransaction, requireHumanAdmin } from "@/modules/agents";
@@ -13,6 +14,7 @@ import { findModerationActor } from "@/modules/moderation/repository/actions";
 import {
   type AgentContentListInput,
   deleteAgentTopicWriteLock,
+  findTopicForAgentWriteLock,
   listAgentContentRecords,
   resolveAgentContentRecords,
   upsertAgentTopicWriteLock,
@@ -44,17 +46,37 @@ export function setAgentTopicWriteLock(
   client: DatabaseExecutor,
   actor: ActorContext,
   input: AgentTopicWriteLockInput,
-  now = new Date(),
+  now?: Date,
 ) {
   return inTransaction(client, async (transaction) => {
     await requireAgentAdminInTransaction(transaction, actor);
     await lockTopicState(transaction, input.topicId);
+    const topic = await findTopicForAgentWriteLock(transaction, input.topicId);
+    if (!topic) throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
+    if (topic.status === "MERGED")
+      throw new AppError(
+        "TOPIC_MERGED",
+        409,
+        "Birleştirilmiş başlığa ajan yazma kilidi konulamaz; kanonik hedef başlığı kilitleyin.",
+        undefined,
+        undefined,
+        {
+          canonicalTopic: topic.mergedInto
+            ? {
+                id: topic.mergedInto.id,
+                title: topic.mergedInto.title,
+                url: topicPublicUrl(topic.mergedInto),
+              }
+            : null,
+        },
+      );
+    const lockedAt = now ?? new Date();
     const outcome = await upsertAgentTopicWriteLock(transaction, {
-      topicId: input.topicId,
+      topicId: topic.id,
       reason: input.reason,
       createdById: actor.actorId,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + input.durationMinutes * 60_000),
+      createdAt: lockedAt,
+      expiresAt: new Date(lockedAt.getTime() + input.durationMinutes * 60_000),
     });
     if (!outcome) throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
     const metadata = {
@@ -75,7 +97,7 @@ export function setAgentTopicWriteLock(
       moderatorId: actor.actorId,
       actionType: "AGENT_TOPIC_WRITE_LOCKED",
       targetType: "Topic",
-      targetId: input.topicId,
+      targetId: topic.id,
       reason: input.reason,
       metadata,
     });
@@ -83,14 +105,14 @@ export function setAgentTopicWriteLock(
       actorId: actor.actorId,
       action: "agent.topic_write_locked",
       entityType: "Topic",
-      entityId: input.topicId,
+      entityId: topic.id,
       requestId: actor.requestId,
       metadata,
     });
     await appendOutboxEvent(transaction, {
       eventType: "agent.topic.write_locked",
       aggregateType: "Topic",
-      aggregateId: input.topicId,
+      aggregateId: topic.id,
       actorId: actor.actorId,
       actorKind: actor.actorKind,
       requestId: actor.requestId,
@@ -99,7 +121,7 @@ export function setAgentTopicWriteLock(
     await appendRuntimeEvent(transaction, {
       eventType: "topic.agent-write-locked",
       safeMessage: "Topic agent yazımına geçici olarak kapatıldı.",
-      metadata: { topicId: input.topicId, ...metadata },
+      metadata: { topicId: topic.id, ...metadata },
     });
     return outcome.lock;
   });

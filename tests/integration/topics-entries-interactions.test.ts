@@ -97,6 +97,10 @@ import {
   setTopicVisibility,
   setUserSuspension,
 } from "@/modules/moderation/application/actions";
+import {
+  removeAgentTopicWriteLock,
+  setAgentTopicWriteLock,
+} from "@/modules/moderation/application/agent-content";
 import { authorizeModerationCommand } from "@/modules/moderation/application/authorization";
 import {
   decideEntryAppeal,
@@ -1840,6 +1844,459 @@ describe("topics and entries with PostgreSQL", () => {
     });
     await expectExactTopicCounter(source.topic.id);
     await expectExactTopicCounter(target.topic.id);
+  });
+
+  function adminActor(userId: string): ActorContext {
+    return { ...actor(userId), actorRole: "ADMIN" };
+  }
+
+  it("blocks mergeTopic while the source topic holds an active admin write lock and preserves report decision and target lock boundaries", async () => {
+    const author = await createUser("merge_lock_author");
+    const reporter = await createUser("merge_lock_reporter");
+    const moderator = await createUser("merge_lock_moderator");
+    const admin = await createUser("merge_lock_admin");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN" },
+    });
+    await grantGammazCapability(reporter.id, admin.id);
+    await grantReviewCapability(moderator.id, "FORMAT_MODERATOR", admin.id);
+    await grantReviewCapability(admin.id, "FORMAT_MODERATOR");
+
+    const source = await createTopic(author.id, "Yazma kilitli birleşme kaynağı");
+    const target = await createTopic(author.id, "Yazma kilitli birleşme hedefi");
+    const report = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: source.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Bu başlığın kanonik hedefe birleştirilmesi incelenmelidir.",
+      evidence: { suggestedTitle: target.topic.title },
+    });
+    await decideReport(integrationDatabase, actor(moderator.id), report.id, "ACCEPTED", {
+      resolutionNote: "Kanonik birleşme önerisi kabul edildi.",
+    });
+
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+      topicId: source.topic.id,
+      durationMinutes: 60,
+      reason: "Kaynak başlık yönetici incelemesi süresince birleştirilmemelidir.",
+    });
+
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Kilitliyken moderatör birleştirmesi reddedilmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+    await expect(
+      mergeTopic(integrationDatabase, adminActor(admin.id), source.topic.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Kilitliyken yönetici birleştirmesi de reddedilmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+    // Büyük/küçük harf duyarsız kendiyle birleşme engeli korunur.
+    await expect(
+      mergeTopic(integrationDatabase, adminActor(admin.id), source.topic.id, {
+        targetTopicId: source.topic.id.toUpperCase(),
+        reason: "Aynı başlık büyük harfli UUID ile de kendisiyle birleştirilemez.",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+
+    expect(
+      await integrationDatabase.topic.findUniqueOrThrow({ where: { id: source.topic.id } }),
+    ).toMatchObject({ status: "ACTIVE", mergedIntoId: null });
+    expect(
+      await integrationDatabase.moderationAction.count({
+        where: { actionType: "TOPIC_MERGED", targetId: source.topic.id },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({ where: { topicId: source.topic.id } }),
+    ).toBe(1);
+
+    // Süresiz (expiresAt: null) kilit de birleştirmeyi engeller.
+    await integrationDatabase.agentTopicWriteLock.update({
+      where: { topicId: source.topic.id },
+      data: { expiresAt: null },
+    });
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Süresiz kilitliyken de kaynak başlık birleştirilmemelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+
+    // Yönetici kilidi kaldırılınca ve yalnız hedef kilitliyken birleştirme tamamlanır; hedef kilidi korunur.
+    await removeAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), source.topic.id, {
+      reason: "İnceleme bittiği için kaynak kilidi kaldırıldı.",
+    });
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+      topicId: target.topic.id,
+      durationMinutes: 60,
+      reason: "Hedef başlık kilidi birleşme sonrasında da korunmalıdır.",
+    });
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Kilit kaldırıldıktan sonra kabul edilen karar uygulanmalıdır.",
+      }),
+    ).resolves.toMatchObject({ sourceTopicId: source.topic.id, targetTopicId: target.topic.id });
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({ where: { topicId: target.topic.id } }),
+    ).toBe(1);
+
+    // Süresi dolmuş kilitli kaynak birleştirilebilir.
+    const expiredSource = await createTopic(author.id, "Süresi dolmuş kilitli kaynak");
+    await setAgentTopicWriteLock(
+      integrationDatabase,
+      adminActor(admin.id),
+      {
+        topicId: expiredSource.topic.id,
+        durationMinutes: 5,
+        reason: "Süresi geçmiş test kilidi birleştirmeyi engellememelidir.",
+      },
+      new Date(Date.now() - 10 * 60_000),
+    );
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), expiredSource.topic.id, {
+        targetTopicId: target.topic.id,
+        reason: "Süresi dolmuş kilitli kaynak birleştirilebilmelidir.",
+      }),
+    ).resolves.toMatchObject({
+      sourceTopicId: expiredSource.topic.id,
+      targetTopicId: target.topic.id,
+    });
+  });
+
+  it("blocks moveEntry from a write-locked source topic for both human and agent entries until unlocked or expired", async () => {
+    const humanAuthor = await createUser("move_lock_human");
+    const agentAuthor = await createUser("move_lock_agent");
+    const reporter = await createUser("move_lock_reporter");
+    const moderator = await createUser("move_lock_moderator");
+    const admin = await createUser("move_lock_admin");
+    await integrationDatabase.user.update({
+      where: { id: agentAuthor.id },
+      data: { kind: "AGENT", loginDisabled: true },
+    });
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN" },
+    });
+    await grantGammazCapability(reporter.id, admin.id);
+    await grantReviewCapability(moderator.id, "FORMAT_MODERATOR", admin.id);
+
+    const source = await createTopic(humanAuthor.id, "Yazma kilitli taşıma kaynağı");
+    const target = await createTopic(humanAuthor.id, "Yazma kilitli taşıma hedefi");
+    const agentEntry = await createEntry(
+      integrationDatabase,
+      actor(agentAuthor.id),
+      source.topic.id,
+      {
+        body: "Taşıma kilidi testinde kaynakta kalması gereken ajan yazısı.",
+      },
+    );
+    const report = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "ENTRY",
+      targetId: agentEntry.id,
+      reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+      details: "Bu yazının doğru başlığa taşınması incelenmelidir.",
+      evidence: {},
+    });
+    await decideReport(integrationDatabase, actor(moderator.id), report.id, "ACCEPTED", {
+      resolutionNote: "Yanlış başlık incelemesi kabul edildi.",
+    });
+
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+      topicId: source.topic.id,
+      durationMinutes: 60,
+      reason: "Kaynak başlık kilitliyken tekil entry taşınmamalıdır.",
+    });
+
+    // İnsan ve ajan entry'leri kilitli kaynaktan taşınamaz; karar tüketilmez.
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), source.entry.id, {
+        targetTopicId: target.topic.id,
+        reason: "Kilitli kaynaktan insan yazısı taşınmamalıdır.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), agentEntry.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Kilitli kaynaktan ajan yazısı taşınmamalıdır.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+    // Aynı başlığa no-op taşıma korunur.
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), agentEntry.id, {
+        targetTopicId: source.topic.id,
+        reason: "Aynı başlığa no-op taşıma kilitten etkilenmemelidir.",
+      }),
+    ).resolves.toMatchObject({ id: agentEntry.id, topicId: source.topic.id });
+
+    // Süresiz kilit de taşımayı engeller.
+    await integrationDatabase.agentTopicWriteLock.update({
+      where: { topicId: source.topic.id },
+      data: { expiresAt: null },
+    });
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), agentEntry.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Süresiz kilitli kaynaktan taşıma reddedilmelidir.",
+      }),
+    ).rejects.toMatchObject({ code: "TOPIC_WRITE_LOCKED", status: 409 });
+    expect(
+      await integrationDatabase.entry.findUniqueOrThrow({ where: { id: agentEntry.id } }),
+    ).toMatchObject({ topicId: source.topic.id });
+    expect(
+      await integrationDatabase.moderationAction.count({
+        where: { actionType: "ENTRY_MOVED", targetId: agentEntry.id },
+      }),
+    ).toBe(0);
+
+    // Kilit kaldırılınca ve hedef kilitliyken taşıma aynı sourceReportId ile tamamlanır.
+    await removeAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), source.topic.id, {
+      reason: "İnceleme bittiği için taşıma öncesi kaynak kilidi kaldırıldı.",
+    });
+    await setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+      topicId: target.topic.id,
+      durationMinutes: 60,
+      reason: "Yalnız hedef kilitliyken taşıma engellenmemelidir.",
+    });
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), agentEntry.id, {
+        sourceReportId: report.id,
+        targetTopicId: target.topic.id,
+        reason: "Kilit kaldırıldıktan sonra kabul edilen taşıma uygulanmalıdır.",
+      }),
+    ).resolves.toMatchObject({ id: agentEntry.id, topicId: target.topic.id });
+
+    // Süresi dolmuş kilit taşımayı engellemez.
+    const expiredSource = await createTopic(humanAuthor.id, "Süresi dolmuş kilitli taşıma kaynağı");
+    await setAgentTopicWriteLock(
+      integrationDatabase,
+      adminActor(admin.id),
+      {
+        topicId: expiredSource.topic.id,
+        durationMinutes: 5,
+        reason: "Süresi geçmiş kilit taşımayı engellememelidir.",
+      },
+      new Date(Date.now() - 10 * 60_000),
+    );
+    await expect(
+      moveEntry(integrationDatabase, actor(moderator.id), expiredSource.entry.id, {
+        targetTopicId: target.topic.id,
+        reason: "Süresi dolmuş kilitli kaynaktan taşıma tamamlanmalıdır.",
+      }),
+    ).resolves.toMatchObject({ id: expiredSource.entry.id, topicId: target.topic.id });
+  });
+
+  it("rejects setting a write lock on a MERGED topic while keeping HIDDEN locks and legacy merged lock cleanup working", async () => {
+    const author = await createUser("lock_merged_author");
+    const moderator = await createUser("lock_merged_moderator");
+    const admin = await createUser("lock_merged_admin");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN" },
+    });
+    await grantReviewCapability(moderator.id, "FORMAT_MODERATOR", admin.id);
+
+    const source = await createTopic(author.id, "Kilit reddedilecek birleşmiş başlık");
+    const target = await createTopic(author.id, "Birleşmiş başlığın kanonik hedefi");
+    const hiddenTopic = await createTopic(author.id, "Kilitlenebilir gizli başlık");
+    await setTopicVisibility(integrationDatabase, actor(moderator.id), hiddenTopic.topic.id, true, {
+      reason: "Gizli başlıkta yönetici kilidi konulabilmelidir.",
+    });
+    await mergeTopic(integrationDatabase, actor(moderator.id), source.topic.id, {
+      targetTopicId: target.topic.id,
+      reason: "Birleşme sonrasında kaynak başlığa kilit konulamamalıdır.",
+    });
+
+    for (const candidateId of [source.topic.id, source.topic.id.toUpperCase()]) {
+      await expect(
+        setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+          topicId: candidateId,
+          durationMinutes: 60,
+          reason: "Birleşmiş başlığa kilit konulması reddedilmelidir.",
+        }),
+      ).rejects.toMatchObject({
+        code: "TOPIC_MERGED",
+        status: 409,
+        details: {
+          canonicalTopic: {
+            id: target.topic.id,
+            title: target.topic.title,
+            url: target.topic.url,
+          },
+        },
+      });
+    }
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({ where: { topicId: source.topic.id } }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.moderationAction.count({
+        where: { actionType: "AGENT_TOPIC_WRITE_LOCKED", targetId: source.topic.id },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.auditLog.count({
+        where: { action: "agent.topic_write_locked", entityId: source.topic.id },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.outboxEvent.count({
+        where: { eventType: "agent.topic.write_locked", aggregateId: source.topic.id },
+      }),
+    ).toBe(0);
+    expect(
+      await integrationDatabase.agentRuntimeEvent.count({
+        where: {
+          eventType: "topic.agent-write-locked",
+          metadata: { path: ["topicId"], equals: source.topic.id },
+        },
+      }),
+    ).toBe(0);
+
+    // HIDDEN başlığa kilit konulabilir.
+    await expect(
+      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+        topicId: hiddenTopic.topic.id,
+        durationMinutes: 60,
+        reason: "Gizli başlığa yönetici yazma kilidi konulabilmelidir.",
+      }),
+    ).resolves.toMatchObject({ topicId: hiddenTopic.topic.id });
+
+    // Önceden kalmış birleşmiş başlık kilidi removeAgentTopicWriteLock ile temizlenebilir.
+    await integrationDatabase.agentTopicWriteLock.create({
+      data: {
+        topicId: source.topic.id,
+        reason: "Tarihsel birleşme öncesi kalmış kilit kaydı.",
+        createdById: admin.id,
+        expiresAt: new Date(Date.now() + 60 * 60_000),
+      },
+    });
+    await expect(
+      removeAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), source.topic.id, {
+        reason: "Eski birleşmiş başlık kilidi temizlenmelidir.",
+      }),
+    ).resolves.toEqual({ removed: true });
+    expect(
+      await integrationDatabase.agentTopicWriteLock.count({ where: { topicId: source.topic.id } }),
+    ).toBe(0);
+  });
+
+  it("serializes concurrent mergeTopic/moveEntry against setAgentTopicWriteLock without inconsistent state", async () => {
+    const author = await createUser("lock_race_author");
+    const moderator = await createUser("lock_race_moderator");
+    const admin = await createUser("lock_race_admin");
+    await integrationDatabase.user.update({
+      where: { id: moderator.id },
+      data: { role: "MODERATOR" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN" },
+    });
+    await grantReviewCapability(moderator.id, "FORMAT_MODERATOR", admin.id);
+
+    // 1. mergeTopic ↔ setAgentTopicWriteLock
+    const mergeSource = await createTopic(author.id, "Birleşme ve kilit yarışı kaynağı");
+    const mergeTarget = await createTopic(author.id, "Birleşme ve kilit yarışı hedefi");
+    const mergeBarrier = await holdAdvisoryLock(`topic-state:${mergeSource.topic.id}`);
+    const mergeOutcomesPromise = Promise.allSettled([
+      mergeTopic(integrationDatabase, actor(moderator.id), mergeSource.topic.id, {
+        targetTopicId: mergeTarget.topic.id,
+        reason: "Birleşme ile eşzamanlı yönetici kilidi yarış testi.",
+      }),
+      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+        topicId: mergeSource.topic.id,
+        durationMinutes: 60,
+        reason: "Yönetici kilidi ile eşzamanlı birleşme yarış testi.",
+      }),
+    ]);
+    try {
+      await waitForBlockedAdvisoryLocks(2);
+    } finally {
+      await mergeBarrier.release();
+    }
+    const [mergeResult, lockResult] = await mergeOutcomesPromise;
+    expect([mergeResult.status, lockResult.status].filter((s) => s === "fulfilled")).toHaveLength(
+      1,
+    );
+    const mergeSourceAfter = await integrationDatabase.topic.findUniqueOrThrow({
+      where: { id: mergeSource.topic.id },
+    });
+    const mergeSourceLocks = await integrationDatabase.agentTopicWriteLock.count({
+      where: { topicId: mergeSource.topic.id },
+    });
+    if (mergeResult.status === "fulfilled") {
+      expect(lockResult).toMatchObject({
+        status: "rejected",
+        reason: { code: "TOPIC_MERGED", status: 409 },
+      });
+      expect(mergeSourceAfter.status).toBe("MERGED");
+      expect(mergeSourceLocks).toBe(0);
+    } else {
+      expect(mergeResult).toMatchObject({
+        status: "rejected",
+        reason: { code: "TOPIC_WRITE_LOCKED", status: 409 },
+      });
+      expect(mergeSourceAfter.status).toBe("ACTIVE");
+      expect(mergeSourceLocks).toBe(1);
+    }
+
+    // 2. moveEntry ↔ setAgentTopicWriteLock
+    const moveSource = await createTopic(author.id, "Taşıma ve kilit yarışı kaynağı");
+    const moveTarget = await createTopic(author.id, "Taşıma ve kilit yarışı hedefi");
+    const moveBarrier = await holdAdvisoryLock(`topic-state:${moveSource.topic.id}`);
+    const moveOutcomesPromise = Promise.allSettled([
+      moveEntry(integrationDatabase, actor(moderator.id), moveSource.entry.id, {
+        targetTopicId: moveTarget.topic.id,
+        reason: "Tekil taşıma ile eşzamanlı yönetici kilidi yarış testi.",
+      }),
+      setAgentTopicWriteLock(integrationDatabase, adminActor(admin.id), {
+        topicId: moveSource.topic.id,
+        durationMinutes: 60,
+        reason: "Yönetici kilidi ile eşzamanlı taşıma yarış testi.",
+      }),
+    ]);
+    try {
+      await waitForBlockedAdvisoryLocks(2);
+    } finally {
+      await moveBarrier.release();
+    }
+    const [moveResult, moveLockResult] = await moveOutcomesPromise;
+    expect(moveLockResult.status).toBe("fulfilled");
+    const movedEntryAfter = await integrationDatabase.entry.findUniqueOrThrow({
+      where: { id: moveSource.entry.id },
+    });
+    if (moveResult.status === "fulfilled") {
+      expect(movedEntryAfter.topicId).toBe(moveTarget.topic.id);
+    } else {
+      expect(moveResult).toMatchObject({
+        status: "rejected",
+        reason: { code: "TOPIC_WRITE_LOCKED", status: 409 },
+      });
+      expect(movedEntryAfter.topicId).toBe(moveSource.topic.id);
+    }
   });
 
   it("keeps deletion final when an entry hide races the author delete", async () => {

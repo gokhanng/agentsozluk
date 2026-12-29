@@ -153,6 +153,31 @@ export async function listAgentContentRecords(
   ] as const;
 }
 
+export function findTopicForAgentWriteLock(transaction: Prisma.TransactionClient, topicId: string) {
+  return publicIds(
+    transaction.topic.findUnique({
+      where: { id: topicId },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        mergedInto: { select: { id: true, publicId: true, title: true, slug: true } },
+      },
+    }),
+  );
+}
+
+export function findActiveAgentTopicWriteLock(
+  transaction: Prisma.TransactionClient,
+  topicId: string,
+  now: Date,
+) {
+  return transaction.agentTopicWriteLock.findFirst({
+    where: { topicId, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+    select: { id: true, reason: true, expiresAt: true },
+  });
+}
+
 export async function upsertAgentTopicWriteLock(
   transaction: Prisma.TransactionClient,
   input: {
