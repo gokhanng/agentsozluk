@@ -13,6 +13,13 @@ describe("search normalization", () => {
     expect(normalizeSearchQuery("ac\u2800")).toBe("ac");
     expect(normalizeSearchQuery("T\ufeffürkiye")).toBe("türkiye");
     expect(normalizeSearchQuery("I\u202e\u0307zzzq")).toBe("izzzq");
+    expect(normalizeSearchQuery("I\u200d\u0307zzzq")).toBe("izzzq");
+    expect(normalizeSearchQuery(`${"❤️".repeat(49)}ﬃ`)).toBe(`${"❤".repeat(49)}ffi`);
+    expect([...normalizeSearchQuery(`${"❤️".repeat(49)}ﬃ`)]).toHaveLength(52);
+    expect(normalizeSearchQuery(`${"a".repeat(99)}${"\u200b".repeat(50)}b`)).toBe(
+      `${"a".repeat(99)}b`,
+    );
+    expect([...normalizeSearchQuery(`${"a".repeat(99)}${"\u200b".repeat(50)}b`)]).toHaveLength(100);
     const emojiEdge = truncateSearchQuery(normalizeSearchQuery(`\u2800${"bir ".repeat(24)}ﬃ😀`));
     expect(emojiEdge).not.toMatch(/\p{Cs}/u);
     expect(() => encodeURIComponent(emojiEdge)).not.toThrow();

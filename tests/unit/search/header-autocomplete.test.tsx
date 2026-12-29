@@ -302,4 +302,55 @@ describe("header search autocomplete", () => {
     const option = await screen.findByRole("option", { name: "«İzzzq» başlığını aç" });
     expect(option).toHaveAttribute("href", "/baslik/%C4%B0zzzq");
   });
+
+  it("clears stale suggestions and avoids URIError on lone surrogates", async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+    expect(suggestCalls()).toHaveLength(1);
+
+    fireEvent.change(input(), { target: { value: "ab\ud800" } });
+    await waitFor(() => expect(input()).toHaveAttribute("aria-expanded", "false"));
+    expect(suggestCalls()).toHaveLength(1);
+    expect(screen.queryByRole("option")).toBeNull();
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it("blocks keyboard selection of stale suggestions while a new query is pending", async () => {
+    let resolveSecond!: (response: Response) => void;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ topics: [], users: [] }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+
+    fireEvent.change(input(), { target: { value: "I\u202e\u0307zzzq" } });
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("option")).toBeNull();
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(suggestCalls()).toHaveLength(2));
+    resolveSecond(jsonResponse({ topics: [], users: [] }));
+
+    const nextOption = await screen.findByRole("option", { name: "«İzzzq» başlığını aç" });
+    expect(nextOption).toHaveAttribute("href", "/baslik/%C4%B0zzzq");
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).toHaveBeenCalledWith("/baslik/%C4%B0zzzq");
+  });
 });

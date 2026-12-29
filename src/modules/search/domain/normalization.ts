@@ -1,17 +1,9 @@
-import { TOPIC_TITLE_BIDI_CONTROL_PATTERN } from "@/modules/topics/domain/normalization";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
 export const SEARCH_QUERY_MAX_LENGTH = 100;
 
 export function normalizeSearchQuery(input: string): string {
-  return input
-    .replaceAll(/[\u0000\p{Cs}]/gu, "")
-    .normalize("NFKC")
-    .replaceAll(TOPIC_TITLE_BIDI_CONTROL_PATTERN, "")
-    .replaceAll(/\ufeff/gu, "")
-    .normalize("NFKC")
-    .replaceAll(/[\s\u2800]+/gu, " ")
-    .trim()
-    .toLocaleLowerCase("tr-TR");
+  return normalizeTopicTitle(input.replaceAll(/[\u0000\p{Cs}]/gu, ""));
 }
 
 export function truncateSearchQuery(input: string, maxLength = SEARCH_QUERY_MAX_LENGTH): string {

@@ -68,8 +68,18 @@ export function SearchAutocomplete({
 
   useEffect(() => {
     const term = query.trim();
-    if (characterLength(term) < MIN_QUERY_LENGTH) {
-      // 2 karakter altı: istek yok, açık liste varsa kapanır.
+    if (characterLength(term) < MIN_QUERY_LENGTH || /[\u0000\p{Cs}]/u.test(term)) {
+      // 2 karakter altı veya saklanamayan karakter: istek yok, açık liste varsa kapanır.
+      setSuggestions(null);
+      setSuggestedFor("");
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    let encodedTerm: string;
+    try {
+      encodedTerm = encodeURIComponent(term);
+    } catch {
       setSuggestions(null);
       setSuggestedFor("");
       setOpen(false);
@@ -80,7 +90,7 @@ export function SearchAutocomplete({
     // öncekini iptal et, `AbortError`'ı sessizce yut.
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void fetch(`/api/v1/search/suggest?q=${encodeURIComponent(term)}`, {
+      void fetch(`/api/v1/search/suggest?q=${encodedTerm}`, {
         signal: controller.signal,
       })
         .then(async (response) => {
@@ -110,9 +120,11 @@ export function SearchAutocomplete({
     };
   }, [query]);
 
-  const topics = suggestions?.topics ?? [];
-  const users = suggestions?.users ?? [];
-  const noMatch = suggestions !== null && topics.length === 0 && users.length === 0;
+  const trimmedQuery = query.trim();
+  const suggestionsAreCurrent = suggestions !== null && suggestedFor === trimmedQuery;
+  const topics = suggestionsAreCurrent ? suggestions.topics : [];
+  const users = suggestionsAreCurrent ? suggestions.users : [];
+  const noMatch = suggestionsAreCurrent && topics.length === 0 && users.length === 0;
   const topicOptions: Option[] = topics.map((topic, index) => ({
     id: `${inputId}-baslik-${index}`,
     label: topic.title,
@@ -262,7 +274,10 @@ export function SearchAutocomplete({
             : {})}
           {...(activeOption ? { "aria-activedescendant": activeOption.id } : {})}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveIndex(-1);
+          }}
           onKeyDown={onKeyDown}
           onFocus={() => {
             if (options.length > 0) setOpen(true);

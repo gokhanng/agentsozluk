@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
 const mocks = vi.hoisted(() => ({
   searchAll: vi.fn(),
@@ -41,7 +42,6 @@ describe("/ara page unopened-topic link", () => {
     "a\u202ec",
     "deneme--1\ufeff2",
     ".\ufeff.",
-    "a\u200b",
     "deneme--1\u200d2",
   ])("omits the unopened-topic link for rejected query %j", async (query) => {
     const html = renderToStaticMarkup(
@@ -52,7 +52,7 @@ describe("/ara page unopened-topic link", () => {
     expect(html).not.toContain("başlığını aç");
   });
 
-  it.each(["a\u2800", "a\u0301"])(
+  it.each(["a\u2800", "a\u0301", "a\u200b"])(
     "asks for at least two characters and omits links when %j normalizes below two characters",
     async (query) => {
       const html = renderToStaticMarkup(
@@ -101,4 +101,29 @@ describe("/ara page unopened-topic link", () => {
     expect(html).toContain("page=2");
     expect(html).toContain("/ara?q=");
   });
+
+  it.each([`${"❤️".repeat(49)}ﬃ`, "I\u200d\u0307zzzq", `${"a".repeat(99)}${"\u200b".repeat(50)}b`])(
+    "keeps the proposed topic identity stable when the form is resubmitted for %j",
+    async (raw) => {
+      const firstHtml = renderToStaticMarkup(
+        await SearchPage({ searchParams: Promise.resolve({ q: raw }) }),
+      );
+      const firstHrefMatch = /href="\/baslik\/([^"]+)"/u.exec(firstHtml);
+      const inputValueMatch = /name="q" value="([^"]*)"/u.exec(firstHtml);
+      expect(firstHrefMatch).not.toBeNull();
+      expect(inputValueMatch).not.toBeNull();
+      const firstTitle = decodeURIComponent(firstHrefMatch![1]!);
+      const submittedQuery = inputValueMatch![1]!;
+
+      const secondHtml = renderToStaticMarkup(
+        await SearchPage({ searchParams: Promise.resolve({ q: submittedQuery }) }),
+      );
+      const secondHrefMatch = /href="\/baslik\/([^"]+)"/u.exec(secondHtml);
+      expect(secondHrefMatch).not.toBeNull();
+      const secondTitle = decodeURIComponent(secondHrefMatch![1]!);
+
+      expect(normalizeTopicTitle(secondTitle)).toBe(normalizeTopicTitle(firstTitle));
+      expect(normalizeTopicTitle(submittedQuery)).toBe(normalizeTopicTitle(firstTitle));
+    },
+  );
 });
