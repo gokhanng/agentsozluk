@@ -22,7 +22,10 @@ export interface AuthorBlockSnapshot {
 interface AuthorBlockRecord {
   snapshot: AuthorBlockSnapshot;
   inFlight: boolean;
+  pendingServerSync: boolean | null;
+  pendingRefreshStates: boolean[];
   subscribers: Set<() => void>;
+  refreshers: Map<symbol, () => void>;
 }
 
 const authorBlockStore = new Map<string, AuthorBlockRecord>();
@@ -33,7 +36,10 @@ function getOrCreateRecord(authorId: string, initialBlocked: boolean): AuthorBlo
   const created: AuthorBlockRecord = {
     snapshot: { blocked: initialBlocked, pending: false, version: 0, updatedBy: null },
     inFlight: false,
+    pendingServerSync: null,
+    pendingRefreshStates: [],
     subscribers: new Set(),
+    refreshers: new Map(),
   };
   authorBlockStore.set(authorId, created);
   return created;
@@ -54,7 +60,20 @@ function cleanupIfIdle(authorId: string, record: AuthorBlockRecord): void {
 
 export function syncAuthorBlockFromServer(authorId: string, blocked: boolean): void {
   const record = authorBlockStore.get(authorId);
-  if (!record || record.inFlight || record.snapshot.blocked === blocked) return;
+  if (!record) return;
+  if (record.inFlight) {
+    record.pendingServerSync = blocked;
+    return;
+  }
+  if (record.pendingRefreshStates.length > 0) {
+    const latest = record.pendingRefreshStates[record.pendingRefreshStates.length - 1];
+    if (blocked === latest) {
+      record.pendingRefreshStates = [];
+    } else if (record.pendingRefreshStates.includes(blocked)) {
+      return;
+    }
+  }
+  if (record.snapshot.blocked === blocked) return;
   emit(record, {
     blocked,
     pending: false,
@@ -83,16 +102,35 @@ export async function toggleAuthorBlockShared({
       csrf: true,
     });
     record.inFlight = false;
+    record.pendingServerSync = null;
+    record.pendingRefreshStates = [
+      ...record.pendingRefreshStates.filter((value) => value !== result.blocked),
+      result.blocked,
+    ];
     emit(record, {
       blocked: result.blocked,
       pending: false,
       version: record.snapshot.version + 1,
       updatedBy: source,
     });
+    const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
+    refresh?.();
     return { status: "completed", blocked: result.blocked };
   } catch (error) {
     record.inFlight = false;
-    emit(record, { ...record.snapshot, pending: false });
+    const deferred = record.pendingServerSync;
+    record.pendingServerSync = null;
+    if (deferred !== null && deferred !== record.snapshot.blocked) {
+      record.pendingRefreshStates = [];
+      emit(record, {
+        blocked: deferred,
+        pending: false,
+        version: record.snapshot.version + 1,
+        updatedBy: source,
+      });
+    } else {
+      emit(record, { ...record.snapshot, pending: false });
+    }
     throw error;
   } finally {
     cleanupIfIdle(authorId, record);
@@ -102,23 +140,37 @@ export async function toggleAuthorBlockShared({
 export function useAuthorBlockState(
   authorId: string,
   initialBlocked: boolean,
-  onExternalChange?: () => void,
+  options?: { onExternalChange?: () => void; onRefresh?: () => void },
 ): { blocked: boolean; pending: boolean; source: symbol } {
   const [source] = useState(() => Symbol("author-block-source"));
-  const onExternalChangeRef = useRef(onExternalChange);
+  const initialBlockedRef = useRef(initialBlocked);
+  const onExternalChangeRef = useRef(options?.onExternalChange);
+  const onRefreshRef = useRef(options?.onRefresh);
   const lastSeenVersionRef = useRef<number | null>(null);
   const lastAuthorIdRef = useRef(authorId);
+  const prevAuthorIdRef = useRef(authorId);
+  const prevInitialBlockedRef = useRef(initialBlocked);
+
+  useIsomorphicLayoutEffect(() => {
+    initialBlockedRef.current = initialBlocked;
+    onExternalChangeRef.current = options?.onExternalChange;
+    onRefreshRef.current = options?.onRefresh;
+  });
 
   const subscribe = useCallback(
     (listener: () => void) => {
-      const record = getOrCreateRecord(authorId, initialBlocked);
+      const record = getOrCreateRecord(authorId, initialBlockedRef.current);
       record.subscribers.add(listener);
+      if (onRefreshRef.current) {
+        record.refreshers.set(source, () => onRefreshRef.current?.());
+      }
       return () => {
         record.subscribers.delete(listener);
+        record.refreshers.delete(source);
         cleanupIfIdle(authorId, record);
       };
     },
-    [authorId, initialBlocked],
+    [authorId, source],
   );
   const getSnapshot = useCallback(
     () => authorBlockStore.get(authorId)?.snapshot ?? null,
@@ -128,11 +180,15 @@ export function useAuthorBlockState(
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   useIsomorphicLayoutEffect(() => {
-    onExternalChangeRef.current = onExternalChange;
-  });
-
-  useIsomorphicLayoutEffect(() => {
-    syncAuthorBlockFromServer(authorId, initialBlocked);
+    if (prevAuthorIdRef.current !== authorId) {
+      prevAuthorIdRef.current = authorId;
+      prevInitialBlockedRef.current = initialBlocked;
+      return;
+    }
+    if (prevInitialBlockedRef.current !== initialBlocked) {
+      prevInitialBlockedRef.current = initialBlocked;
+      syncAuthorBlockFromServer(authorId, initialBlocked);
+    }
   }, [authorId, initialBlocked]);
 
   useIsomorphicLayoutEffect(() => {

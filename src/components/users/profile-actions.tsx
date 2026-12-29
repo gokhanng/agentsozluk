@@ -24,19 +24,24 @@ export function ProfileActions({
   const router = useAppRouter();
   const [followed, setFollowed] = useState(initialFollowed);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [followNotice, setFollowNotice] = useState<string>();
+  const [blockNotice, setBlockNotice] = useState<string>();
   const activeUserIdRef = useRef(userId);
   const requestEpochRef = useRef(0);
   const {
     blocked,
     pending: blockPending,
     source: blockSource,
-  } = useAuthorBlockState(userId, initialBlocked, () => setNotice(undefined));
+  } = useAuthorBlockState(userId, initialBlocked, {
+    onExternalChange: () => setBlockNotice(undefined),
+    onRefresh: () => router.refresh(),
+  });
   useIsomorphicLayoutEffect(() => {
     activeUserIdRef.current = userId;
     requestEpochRef.current += 1;
     setPending(false);
-    setNotice(undefined);
+    setFollowNotice(undefined);
+    setBlockNotice(undefined);
     return () => {
       requestEpochRef.current += 1;
     };
@@ -47,7 +52,7 @@ export function ProfileActions({
   const toggleBlock = async () => {
     const epoch = requestEpochRef.current;
     const targetUserId = userId;
-    setNotice(undefined);
+    setBlockNotice(undefined);
     try {
       const outcome = await toggleAuthorBlockShared({
         authorId: targetUserId,
@@ -56,18 +61,17 @@ export function ProfileActions({
       });
       if (outcome.status === "ignored") return;
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
-      setNotice(outcome.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
-      router.refresh();
+      setBlockNotice(outcome.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
     } catch (error) {
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
-      setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
+      setBlockNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
     }
   };
   const toggleFollow = async () => {
     const epoch = requestEpochRef.current;
     const targetUserId = userId;
     setPending(true);
-    setNotice(undefined);
+    setFollowNotice(undefined);
     try {
       const result = await apiRequest<{ followed: boolean }>(
         `/api/v1/users/${encodeURIComponent(username)}/follow`,
@@ -75,10 +79,10 @@ export function ProfileActions({
       );
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setFollowed(result.followed);
-      setNotice(result.followed ? "Yazar takip edildi." : "Yazar takibi bırakıldı.");
+      setFollowNotice(result.followed ? "Yazar takip edildi." : "Yazar takibi bırakıldı.");
     } catch (error) {
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
-      setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
+      setFollowNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
     } finally {
       if (requestEpochRef.current === epoch && activeUserIdRef.current === targetUserId) {
         setPending(false);
@@ -111,9 +115,14 @@ export function ProfileActions({
           Moderasyonda aç
         </Link>
       ) : null}
-      {notice ? (
+      {followNotice ? (
         <p role="status" className="w-full text-sm text-muted">
-          {notice}
+          {followNotice}
+        </p>
+      ) : null}
+      {blockNotice ? (
+        <p role="status" className="w-full text-sm text-muted">
+          {blockNotice}
         </p>
       ) : null}
     </div>

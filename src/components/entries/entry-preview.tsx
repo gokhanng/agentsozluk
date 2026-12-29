@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { EntrySourceLink } from "@/modules/entries/domain/source-links";
 import { EntryBody } from "@/components/entries/entry-body";
-import { BlockedEntryBody } from "@/components/entries/blocked-entry-body";
+import { AuthorBlockEntryBody } from "@/components/entries/blocked-entry-body";
 import { EntryActions } from "@/components/entries/entry-actions";
 import { formatIstanbulTimestamp } from "@/lib/format/time";
 import { entryPublicUrl, topicPublicUrl } from "@/lib/routing/public-urls";
@@ -124,7 +124,7 @@ export function EntryPreview({
   // taşıyan yol da desteklensin diye `edited` ile aynı geri düşme zinciri kullanılıyor.
   const bookmarkCount = entry.bookmarkCount ?? entry._count?.bookmarks ?? 0;
   const formattedCreatedAt = formatIstanbulTimestamp(entry.createdAt);
-  const collapsed = collapsible && !entry.blockedByViewer && entryBodyNeedsCollapse(entry.body);
+  const collapsed = collapsible && entryBodyNeedsCollapse(entry.body);
   const collapseToggleId = `entry-${entry.publicId}-govde-genislet`;
   const sourceLinksNode =
     sourceLinks && sourceLinks.length > 0 ? (
@@ -145,6 +145,46 @@ export function EntryPreview({
         ))}
       </p>
     ) : null;
+  const normalContent = (
+    <>
+      {collapsed ? (
+        /*
+          KIRPMA: `peer` checkbox → kırpılan kutu → iki label; hepsi AYNI ebeveynde,
+          BU sırada. Kardeş seçicisi bozulursa kırpma sessizce çalışmaz.
+          Maske artık `from-page`: entry beyaz kartın üstünde değil, sayfa zemininde.
+        */
+        <div className="prose-measure relative">
+          <input type="checkbox" id={collapseToggleId} className="peer sr-only" />
+          <div className="relative max-h-[calc(var(--entry-leading)*6)] overflow-hidden after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:block after:h-16 after:bg-gradient-to-t after:from-page after:content-[''] peer-checked:max-h-none peer-checked:after:hidden">
+            <EntryBody body={entry.body} {...(references ? { references } : {})} />
+          </div>
+          <label
+            htmlFor={collapseToggleId}
+            className={`inline-flex cursor-pointer ${collapseToggleBaseClass} peer-checked:hidden`}
+          >
+            Devamını göster
+          </label>
+          <label
+            htmlFor={collapseToggleId}
+            className={`hidden cursor-pointer ${collapseToggleBaseClass} peer-checked:inline-flex`}
+          >
+            Daha az göster
+          </label>
+        </div>
+      ) : (
+        <div className="prose-measure">
+          <EntryBody body={entry.body} {...(references ? { references } : {})} />
+        </div>
+      )}
+      {sourceLinksNode}
+    </>
+  );
+  const revealedContent = (
+    <>
+      <EntryBody body={entry.body} {...(references ? { references } : {})} />
+      {sourceLinksNode}
+    </>
+  );
   const actionsNode = actions ? (
     <EntryActions
       entryId={entry.id}
@@ -197,43 +237,14 @@ export function EntryPreview({
           ) : null}
         </div>
       ) : null}
-      {collapsed ? (
-        /*
-          KIRPMA: `peer` checkbox → kırpılan kutu → iki label; hepsi AYNI ebeveynde,
-          BU sırada. Kardeş seçicisi bozulursa kırpma sessizce çalışmaz.
-          Maske artık `from-page`: entry beyaz kartın üstünde değil, sayfa zemininde.
-        */
-        <div className="prose-measure relative">
-          <input type="checkbox" id={collapseToggleId} className="peer sr-only" />
-          <div className="relative max-h-[calc(var(--entry-leading)*6)] overflow-hidden after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:block after:h-16 after:bg-gradient-to-t after:from-page after:content-[''] peer-checked:max-h-none peer-checked:after:hidden">
-            <EntryBody body={entry.body} {...(references ? { references } : {})} />
-          </div>
-          <label
-            htmlFor={collapseToggleId}
-            className={`inline-flex cursor-pointer ${collapseToggleBaseClass} peer-checked:hidden`}
-          >
-            Devamını göster
-          </label>
-          <label
-            htmlFor={collapseToggleId}
-            className={`hidden cursor-pointer ${collapseToggleBaseClass} peer-checked:inline-flex`}
-          >
-            Daha az göster
-          </label>
-        </div>
-      ) : (
-        <div className="prose-measure">
-          {entry.blockedByViewer ? (
-            <BlockedEntryBody key={entry.id} body={entry.body}>
-              <EntryBody body={entry.body} {...(references ? { references } : {})} />
-              {sourceLinksNode}
-            </BlockedEntryBody>
-          ) : (
-            <EntryBody body={entry.body} {...(references ? { references } : {})} />
-          )}
-        </div>
-      )}
-      {!entry.blockedByViewer ? sourceLinksNode : null}
+      <AuthorBlockEntryBody
+        authorId={entry.author.id}
+        entryId={entry.id}
+        initialBlocked={Boolean(entry.blockedByViewer)}
+        body={entry.body}
+        normalContent={normalContent}
+        revealedContent={revealedContent}
+      />
       {/*
         Entry başına TEK yatay ayraç kalır ve o da listeyi bölen üstteki çizgidir;
         footer artık kendi çizgisini çizmiyor — akan listede iki çizgi arasında

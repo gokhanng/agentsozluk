@@ -371,13 +371,17 @@ function SignedInEntryActions({
   const [text, setText] = useState(body);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [blockNotice, setBlockNotice] = useState<string>();
   const activeAuthorIdRef = useRef(authorId);
   const blockEpochRef = useRef(0);
   const {
     blocked: authorBlocked,
     pending: authorBlockPending,
     source: blockSource,
-  } = useAuthorBlockState(authorId, initialAuthorBlocked, () => setNotice(undefined));
+  } = useAuthorBlockState(authorId, initialAuthorBlocked, {
+    onExternalChange: () => setBlockNotice(undefined),
+    onRefresh: () => router.refresh(),
+  });
   useIsomorphicLayoutEffect(() => {
     activeAuthorIdRef.current = authorId;
     blockEpochRef.current += 1;
@@ -447,7 +451,7 @@ function SignedInEntryActions({
   const toggleAuthorBlock = async () => {
     const epoch = blockEpochRef.current;
     const targetAuthorId = authorId;
-    setNotice(undefined);
+    setBlockNotice(undefined);
     try {
       const outcome = await toggleAuthorBlockShared({
         authorId: targetAuthorId,
@@ -456,11 +460,10 @@ function SignedInEntryActions({
       });
       if (outcome.status === "ignored") return;
       if (blockEpochRef.current !== epoch || activeAuthorIdRef.current !== targetAuthorId) return;
-      setNotice(outcome.blocked ? "Yazar engellendi." : "Yazarın engeli kaldırıldı.");
-      router.refresh();
+      setBlockNotice(outcome.blocked ? "Yazar engellendi." : "Yazarın engeli kaldırıldı.");
     } catch (error) {
       if (blockEpochRef.current !== epoch || activeAuthorIdRef.current !== targetAuthorId) return;
-      setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
+      setBlockNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
     }
   };
   const { trigger: shareTrigger, fallbackNode } = useEntryShare(entryPublicId);
@@ -651,6 +654,11 @@ function SignedInEntryActions({
       {notice ? (
         <p role="status" className="w-full text-sm text-muted">
           {notice}
+        </p>
+      ) : null}
+      {blockNotice ? (
+        <p role="status" className="w-full text-sm text-muted">
+          {blockNotice}
         </p>
       ) : null}
     </>

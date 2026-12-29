@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { EntryBody } from "@/components/entries/entry-body";
+import { useAuthorBlockState } from "@/lib/client/author-block-sync";
 
 export function BlockedEntryBody({ body, children }: { body: string; children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
@@ -16,6 +17,32 @@ export function BlockedEntryBody({ body, children }: { body: string; children?: 
       >
         Entry’yi bir kez göster
       </button>
+    </div>
+  );
+}
+
+export function AuthorBlockEntryBody({
+  authorId,
+  entryId,
+  initialBlocked,
+  body,
+  normalContent,
+  revealedContent,
+}: {
+  authorId: string;
+  entryId: string;
+  initialBlocked: boolean;
+  body: string;
+  normalContent: ReactNode;
+  revealedContent: ReactNode;
+}) {
+  const { blocked } = useAuthorBlockState(authorId, initialBlocked);
+  if (!blocked) return normalContent;
+  return (
+    <div className="prose-measure">
+      <BlockedEntryBody key={entryId} body={body}>
+        {revealedContent}
+      </BlockedEntryBody>
     </div>
   );
 }
