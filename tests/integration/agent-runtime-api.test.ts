@@ -15841,6 +15841,8 @@ describe("topic title validation and isolated savepoint recovery", () => {
       "\u2800\u2800",
       "deneme--12\u2800",
       "u\u034f\u0308",
+      "deneme--1\ufeff2",
+      "u\ufeff\u0308",
     ];
     const actions = [
       ...invalidTitles.map((title, index) => ({
@@ -16365,6 +16367,94 @@ describe("topic title validation and isolated savepoint recovery", () => {
     expect([firstResult, secondResult]).toEqual(["first-committed", "second-committed"]);
     expect(await integrationDatabase.topic.count()).toBe(2);
     expect(await integrationDatabase.entry.count()).toBe(2);
+  });
+
+  it("rejects unstorable NUL and lone-surrogate topic titles at /actions with 422 and zero partial rows while accepting valid emoji titles", async () => {
+    const { fixture, workerId, runId, leaseToken, contextHash } = await leasePreparedRun(
+      "title-unstorable-chars-worker",
+    );
+    const provenance = {
+      evidenceType: "MODEL_KNOWLEDGE" as const,
+      evidenceIds: [runId],
+      shortRationale: "Saklanamayan karakter denemesi run kimliğine bağlıdır.",
+    };
+
+    for (const [label, rawJsonTitle] of [
+      ["nul", '"ab\\u0000"'],
+      ["high-surrogate", '"ab\\ud800"'],
+      ["low-surrogate", '"ab\\udc00"'],
+    ] as const) {
+      const rawBody = JSON.stringify(
+        createBatchBody(workerId, leaseToken, runId, contextHash, [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Saklanamayan başlık SQL öncesinde reddedilmelidir.",
+            input: {
+              title: "__UNSTORABLE_TITLE__",
+              body: "Saklanamayan başlık karar paketini kısmen yazmamalıdır.",
+            },
+            provenance,
+          },
+          {
+            sequence: 2,
+            actionType: "NO_ACTION",
+            safeReason: "Aynı paketteki kardeş eylem de kısmi yazılmamalıdır.",
+            input: {},
+          },
+        ]),
+      ).replace('"__UNSTORABLE_TITLE__"', rawJsonTitle);
+      const response = await actionsRoute(
+        new NextRequest(`http://localhost/api/v1/internal/agent-runtime/runs/${runId}/actions`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${fixture.credential}`,
+            "content-type": "application/json",
+            "idempotency-key": `unstorable-${label}-${runId}`,
+          },
+          body: rawBody,
+        }),
+        { params: Promise.resolve({ runId }) },
+      );
+      expect(response.status).toBe(422);
+      expect(await integrationDatabase.agentAction.count({ where: { runId } })).toBe(0);
+    }
+
+    const emojiRecorded = await actionsRoute(
+      postBatchRequest(
+        runId,
+        fixture.credential,
+        `valid-emoji-rec-${runId}`,
+        createBatchBody(workerId, leaseToken, runId, contextHash, [
+          {
+            sequence: 1,
+            actionType: "CREATE_TOPIC_WITH_ENTRY",
+            safeReason: "Geçerli astral emoji çifti kabul edilmelidir.",
+            input: {
+              title: "🌊 dalga boyu",
+              body: "Geçerli Unicode vekil çifti içeren başlık sorunsuz kaydedilmelidir.",
+            },
+            provenance,
+          },
+        ]),
+      ),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(emojiRecorded.status).toBe(200);
+    const emojiExecuted = await executeActionsRoute(
+      postExecuteRequest(runId, fixture.credential, `valid-emoji-exec-${runId}`, {
+        workerId,
+        leaseToken,
+        sequences: [1],
+      }),
+      { params: Promise.resolve({ runId }) },
+    );
+    expect(emojiExecuted.status).toBe(200);
+    const emojiPayload = (await emojiExecuted.json()) as {
+      data: { actions: Array<{ sequence: number; actionStatus: string }> };
+    };
+    expect(emojiPayload.data.actions[0]).toMatchObject({ sequence: 1, actionStatus: "SUCCEEDED" });
+    expect(await integrationDatabase.topic.count()).toBe(1);
   });
 
   it("rejects invalid Unicode titles directly in createTopicWithFirstEntry with VALIDATION_ERROR", async () => {

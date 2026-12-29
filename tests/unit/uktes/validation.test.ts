@@ -15,12 +15,21 @@ describe("ukte request boundaries", () => {
       false,
     );
   });
-  it.each(["", "a", "\u200b\u200b", "bozuk\u0000başlık", "iki\nkonu", "tek\ud800"])(
-    "rejects unusable input %j",
-    (title) => {
-      expect(ukteCreateSchema.safeParse({ title }).success).toBe(false);
-    },
-  );
+  it.each([
+    "",
+    "a",
+    "\u200b\u200b",
+    "bozuk\u0000başlık",
+    "iki\nkonu",
+    "tek\ud800",
+    "deneme--1\ufeff2",
+    "u\ufeff\u0308",
+  ])("rejects unusable input %j", (title) => {
+    expect(ukteCreateSchema.safeParse({ title }).success).toBe(false);
+  });
+  it("strips BOM before whitespace folding so ukte titles match topic normalization", () => {
+    expect(ukteCreateSchema.parse({ title: "T\ufeffürkiye" })).toEqual({ title: "Türkiye" });
+  });
   it("cannot smuggle an entry, owner or status through the create body", () => {
     for (const patch of [
       { entryBody: "istenmeyen entry" },

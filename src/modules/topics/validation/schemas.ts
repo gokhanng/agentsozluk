@@ -16,9 +16,13 @@ import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 const bidiControlPattern = /[‎‏‪-‮⁦-⁩]/gu;
 
 export const topicTitleSchema = z.string().transform((input, context) => {
+  // JavaScript `\s`, BOM (`U+FEFF`) karakterini de eşler; boşluğa dönüşmemesi için
+  // sadeleştirmeden önce kaldırılır ve ardından yeniden NFKC bileştirmesi yapılır.
   const displayTitle = input
     .normalize("NFKC")
     .replaceAll(bidiControlPattern, "")
+    .replaceAll(/\ufeff/gu, "")
+    .normalize("NFKC")
     .replaceAll(/\r\n?|\n/gu, " ")
     .replaceAll(/[\s\u2800]+/gu, " ")
     .trim();

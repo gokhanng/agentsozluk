@@ -45,6 +45,12 @@ describe("public content URLs", () => {
     // Bozuk yüzde dizisi başlık değil, geçersiz adrestir.
     expect(parseUnopenedTopicSegment("100% pamuk")).toBeNull();
     expect(parseUnopenedTopicSegment("Büyük Harfli Başlık")).toBe("Büyük Harfli Başlık");
+    expect(parseUnopenedTopicSegment("T%EF%BB%BF%C3%BCrkiye")).toBe("Türkiye");
+    expect(parseUnopenedTopicSegment("deneme--1%EF%BB%BF2")).toBe("deneme--12");
+    expect(parseUnopenedTopicSegment("u%EF%BB%BF%CC%88")).toBe("ü");
+    expect(parseUnopenedTopicSegment("%EF%BB%BF%EF%BB%BF")).toBeNull();
+    expect(parseUnopenedTopicSegment("%E2%A0%80%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%E2%A0%80b")).toBe("a b");
   });
 
   it("refuses segments that cannot be a title", () => {

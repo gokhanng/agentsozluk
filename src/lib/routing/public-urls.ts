@@ -71,8 +71,13 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
   } catch {
     return null;
   }
-  if (/\p{Cc}/u.test(decoded)) return null;
-  const title = decoded.normalize("NFKC").trim().replaceAll(/\s+/gu, " ");
+  if (/[\p{Cc}\p{Cs}]/u.test(decoded)) return null;
+  const title = decoded
+    .normalize("NFKC")
+    .replaceAll(/\ufeff/gu, "")
+    .normalize("NFKC")
+    .replaceAll(/[\s\u2800]+/gu, " ")
+    .trim();
   return title.length === 0 ? null : title;
 }
 

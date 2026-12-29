@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import {
   parseProposedTopicTitle,
   topicCreateSchema,
@@ -15,6 +15,7 @@ describe("topic validation", () => {
       "deneme--1\u200d2",
       "deneme--1\u034f2",
       "deneme--12\ufe0f",
+      "deneme--1\ufeff2",
     ]) {
       expect(topicTitleSchema.safeParse(title).success).toBe(false);
       expect(parseProposedTopicTitle(title)).toBeNull();
@@ -128,10 +129,17 @@ describe("topic validation", () => {
       "deneme--12\u2800",
       "u\u034f\u0308",
       "u\ufe0f\u0308",
+      "u\ufeff\u0308",
+      "\ufeff\ufeff",
     ]) {
       expect(topicTitleSchema.safeParse(invalid).success).toBe(false);
       expect(parseProposedTopicTitle(invalid)).toBeNull();
     }
     expect(parseProposedTopicTitle("a\u2800b")).toBe("a b");
+    for (const bomTitle of ["T\ufeffürkiye", "Tu\ufeff\u0308rkiye"]) {
+      expect(parseProposedTopicTitle(bomTitle)).toBe("Türkiye");
+      expect(normalizeTopicTitle(bomTitle)).toBe("türkiye");
+      expect(createTopicSlug(bomTitle)).toBe("turkiye");
+    }
   });
 });
