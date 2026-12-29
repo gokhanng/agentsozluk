@@ -39,6 +39,7 @@ export function parseTopicRouteReference(segment: string): TopicRouteReference |
  * yüzden geçerli hiçbir başlığa değmeyecek kadar geniş tutuldu.
  */
 const UNOPENED_TOPIC_SEGMENT_MAX_LENGTH = 2048;
+const RESERVED_UNOPENED_TOPIC_SEGMENTS = new Set([".", "..", "ac"]);
 
 /**
  * Henüz açılmamış başlığın adresi. `slug--id` şeması ancak başlık yazıldıktan
@@ -78,12 +79,13 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
     .normalize("NFKC")
     .replaceAll(/[\s\u2800]+/gu, " ")
     .trim();
+  const encodedTitle = encodeURIComponent(title);
   if (
     title.length === 0 ||
-    title === "." ||
-    title === ".." ||
+    RESERVED_UNOPENED_TOPIC_SEGMENTS.has(title) ||
+    encodedTitle.length > UNOPENED_TOPIC_SEGMENT_MAX_LENGTH ||
     parseTopicRouteReference(title) !== null ||
-    parseTopicRouteReference(encodeURIComponent(title)) !== null ||
+    parseTopicRouteReference(encodedTitle) !== null ||
     /--[0-9]+$/u.test(title)
   ) {
     return null;

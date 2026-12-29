@@ -122,6 +122,9 @@ describe("safe entry renderer", () => {
     "deneme--12\u2800",
     ".\ufeff.",
     "..",
+    "a\ufeffc",
+    "ac\u2800",
+    "ac",
   ])("does not link a target rejected by the unopened route: %j", (target) => {
     for (const body of [`(bkz: ${target})`, `[[${target}]]`])
       expect(tokenizeEntryBody(body)).toEqual([{ type: "text", text: body }]);

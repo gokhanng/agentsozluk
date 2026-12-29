@@ -52,6 +52,12 @@ describe("public content URLs", () => {
     expect(parseUnopenedTopicSegment(".%EF%BB%BF.")).toBeNull();
     expect(parseUnopenedTopicSegment(".")).toBeNull();
     expect(parseUnopenedTopicSegment("..")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%EF%BB%BFc")).toBeNull();
+    expect(parseUnopenedTopicSegment("ac%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("ac")).toBeNull();
+    expect(
+      parseUnopenedTopicSegment(encodeURIComponent("\u200d".repeat(226) + "\ufdfa")),
+    ).toBeNull();
     expect(parseUnopenedTopicSegment("00000000%EF%BB%BF-0000-4000-8000-000000000101")).toBeNull();
     expect(parseTopicRouteReference("deneme--12")).toEqual({
       kind: "public",
