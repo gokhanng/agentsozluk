@@ -6,16 +6,13 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ userId: string }> },
-) {
-  const { userId } = await params;
+export function POST(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   return runModerationAction(
     request,
     moderationReasonSchema,
-    (client, actor, input) =>
-      setUserSuspension(client, actor, parseUuid(userId, "userId"), false, input),
-    () => ({ targetUserId: parseUuid(userId, "userId") }),
+    (client, actor, input, targetUserId) =>
+      setUserSuspension(client, actor, targetUserId, false, input),
+    (_input, targetUserId) => ({ targetUserId }),
+    { resolveParams: async () => parseUuid((await params).userId, "userId") },
   );
 }

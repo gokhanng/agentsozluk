@@ -60,9 +60,16 @@ describe("critical runtime route wiring", () => {
         _request: NextRequest,
         _schema: unknown,
         _scope: string,
-        handler: (client: unknown, principal: unknown, input: Record<string, unknown>) => unknown,
+        handler: (
+          client: unknown,
+          principal: unknown,
+          input: Record<string, unknown>,
+          params?: unknown,
+        ) => unknown,
+        options?: { resolveParams?: () => Promise<unknown> | unknown },
       ) => {
-        await handler("client", "principal", { runId, marker: "input" });
+        const resolvedParams = options?.resolveParams ? await options.resolveParams() : undefined;
+        await handler("client", "principal", { runId, marker: "input" }, resolvedParams);
         return new Response(null, { status: 204 });
       },
     );
@@ -133,6 +140,13 @@ describe("critical runtime route wiring", () => {
       "runtime:write",
       "runtime:write",
     ]);
+
+    await expect(
+      executeRoute(request, { params: Promise.resolve({ runId: "not-a-uuid" }) }),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      status: 422,
+    });
   });
 
   it("maps the admin pause and resume routes to the whole-society switch", async () => {

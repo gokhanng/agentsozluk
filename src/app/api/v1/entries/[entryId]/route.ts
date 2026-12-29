@@ -19,11 +19,11 @@ type Context = { params: Promise<{ entryId: string }> };
 
 export function GET(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await optionalRequestSession(request);
     const entry = await getEntry(
       getDatabase(),
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
       session
         ? { userId: session.userId, role: session.user.role, status: session.user.status }
         : null,
@@ -34,7 +34,7 @@ export function GET(request: NextRequest, { params }: Context) {
 
 export function PATCH(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await activeCsrfSession(request);
     const input = await parseJson(request, entryUpdateSchema);
     const database = getDatabase();
@@ -47,7 +47,7 @@ export function PATCH(request: NextRequest, { params }: Context) {
       database,
       actorFromSession(session, context.requestId, "API"),
       input,
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
     );
     return success(serializePublicEntry(entry), context);
   });
@@ -55,7 +55,7 @@ export function PATCH(request: NextRequest, { params }: Context) {
 
 export function DELETE(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await activeCsrfSession(request);
     const database = getDatabase();
     await enforceRateLimit(
@@ -66,7 +66,7 @@ export function DELETE(request: NextRequest, { params }: Context) {
     const entry = await deleteEntry(
       database,
       actorFromSession(session, context.requestId, "API"),
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
     );
     return success(serializePublicEntry(entry), context);
   });

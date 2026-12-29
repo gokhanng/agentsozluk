@@ -5,14 +5,23 @@ import { invalidateAgentMemory, invalidateAgentMemorySchema } from "@/modules/ag
 
 export const runtime = "nodejs";
 
-export async function POST(
+export function POST(
   request: NextRequest,
   { params }: { params: Promise<{ agentId: string; memoryId: string }> },
 ) {
-  const resolved = await params;
-  const agentId = parseUuid(resolved.agentId, "agentId");
-  const memoryId = parseUuid(resolved.memoryId, "memoryId");
-  return runAgentAdminAction(request, invalidateAgentMemorySchema, (client, actor, input) =>
-    invalidateAgentMemory(client, actor, agentId, memoryId, input),
+  return runAgentAdminAction(
+    request,
+    invalidateAgentMemorySchema,
+    (client, actor, input, resolved) =>
+      invalidateAgentMemory(client, actor, resolved.agentId, resolved.memoryId, input),
+    {
+      resolveParams: async () => {
+        const resolved = await params;
+        return {
+          agentId: parseUuid(resolved.agentId, "agentId"),
+          memoryId: parseUuid(resolved.memoryId, "memoryId"),
+        };
+      },
+    },
   );
 }

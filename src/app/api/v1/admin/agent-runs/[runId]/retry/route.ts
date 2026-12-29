@@ -5,12 +5,11 @@ import { agentRunCommandSchema, retryAgentRun } from "@/modules/agents";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
-  return runAgentAdminAction(request, agentRunCommandSchema, (client, actor, input) =>
-    retryAgentRun(client, actor, runId, input),
+export function POST(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
+  return runAgentAdminAction(
+    request,
+    agentRunCommandSchema,
+    (client, actor, input, runId) => retryAgentRun(client, actor, runId, input),
+    { resolveParams: async () => parseUuid((await params).runId, "runId") },
   );
 }

@@ -10,12 +10,9 @@ import { actorFromSession } from "@/modules/auth/domain/actor";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ agentId: string }> },
-) {
-  const agentId = parseUuid((await params).agentId, "agentId");
+export function GET(request: NextRequest, { params }: { params: Promise<{ agentId: string }> }) {
   return runApi(request, async (context) => {
+    const agentId = parseUuid((await params).agentId, "agentId");
     const session = await requestSession(request);
     const url = new URL(request.url);
     const input = agentLifeQuerySchema.parse({

@@ -6,16 +6,13 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ userId: string }> },
-) {
-  const { userId } = await params;
+export function POST(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   return runModerationAction(
     request,
     moderationReasonSchema,
-    (client, actor, input) =>
-      setModeratorRole(client, actor, parseUuid(userId, "userId"), true, input),
-    () => ({ adminOnly: true, targetUserId: parseUuid(userId, "userId") }),
+    (client, actor, input, targetUserId) =>
+      setModeratorRole(client, actor, targetUserId, true, input),
+    (_input, targetUserId) => ({ adminOnly: true, targetUserId }),
+    { resolveParams: async () => parseUuid((await params).userId, "userId") },
   );
 }

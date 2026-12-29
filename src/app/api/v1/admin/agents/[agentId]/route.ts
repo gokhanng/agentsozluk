@@ -9,12 +9,9 @@ import { actorFromSession } from "@/modules/auth/domain/actor";
 
 export const runtime = "nodejs";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ agentId: string }> },
-) {
-  const agentId = parseUuid((await params).agentId, "agentId");
+export function GET(request: NextRequest, { params }: { params: Promise<{ agentId: string }> }) {
   return runApi(request, async (context) => {
+    const agentId = parseUuid((await params).agentId, "agentId");
     const session = await requestSession(request);
     return success(
       await getAgentDetail(
@@ -27,12 +24,11 @@ export async function GET(
   });
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ agentId: string }> },
-) {
-  const agentId = parseUuid((await params).agentId, "agentId");
-  return runAgentAdminAction(request, updateAgentSchema, (client, actor, input) =>
-    updateAgent(client, actor, agentId, input),
+export function PATCH(request: NextRequest, { params }: { params: Promise<{ agentId: string }> }) {
+  return runAgentAdminAction(
+    request,
+    updateAgentSchema,
+    (client, actor, input, agentId) => updateAgent(client, actor, agentId, input),
+    { resolveParams: async () => parseUuid((await params).agentId, "agentId") },
   );
 }

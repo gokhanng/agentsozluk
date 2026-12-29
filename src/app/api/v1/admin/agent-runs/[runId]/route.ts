@@ -8,12 +8,9 @@ import { actorFromSession } from "@/modules/auth/domain/actor";
 
 export const runtime = "nodejs";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
+export function GET(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
   return runApi(request, async (context) => {
+    const runId = parseUuid((await params).runId, "runId");
     const session = await requestSession(request);
     return success(
       await getAgentRunDetail(

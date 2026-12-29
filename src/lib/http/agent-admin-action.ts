@@ -14,17 +14,24 @@ import {
   userRateLimitIdentifier,
 } from "@/modules/rate-limit/application/rate-limit";
 
-export function runAgentAdminAction<T>(
+export function runAgentAdminAction<T, P = undefined>(
   request: NextRequest,
   schema: ZodType<T>,
-  action: (client: DatabaseExecutor, actor: ActorContext, input: T) => Promise<unknown>,
+  action: (
+    client: DatabaseExecutor,
+    actor: ActorContext,
+    input: T,
+    params: NoInfer<P>,
+  ) => Promise<unknown>,
   options: {
     storedBodyTransform?: (body: JsonValue) => JsonValue;
     // Yalnız yeniden çalışması güvenli taze inceleme işlemleri için.
     refreshOnReplay?: boolean;
+    resolveParams?: () => Promise<P> | P;
   } = {},
 ) {
   return runApi(request, async (context) => {
+    const resolvedParams = (options.resolveParams ? await options.resolveParams() : undefined) as P;
     const session = await activeCsrfSession(request);
     const input = await parseJson(request, schema);
     const actor = actorFromSession(session, context.requestId, "API");
@@ -41,12 +48,15 @@ export function runAgentAdminAction<T>(
         requestBody: input,
         retryOnLockConflict: true,
       },
-      async (client) => success(await action(client, actor, input), context),
+      async (client) => success(await action(client, actor, input, resolvedParams), context),
       async (client) => authorizeAgentAdmin(client, actor),
       options.storedBodyTransform,
       options.refreshOnReplay
         ? async (_body, client) =>
-            (await success(await action(client, actor, input), context).json()) as JsonValue
+            (await success(
+              await action(client, actor, input, resolvedParams),
+              context,
+            ).json()) as JsonValue
         : undefined,
     );
   });

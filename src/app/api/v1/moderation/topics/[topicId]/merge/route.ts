@@ -6,17 +6,12 @@ import { topicMergeSchema } from "@/modules/moderation/validation/schemas";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ topicId: string }> },
-) {
-  const { topicId } = await params;
-  const id = parseUuid(topicId, "topicId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ topicId: string }> }) {
   return runModerationAction(
     request,
     topicMergeSchema,
-    (client, actor, input) => mergeTopic(client, actor, id, input),
-    (input) => ({
+    (client, actor, input, id) => mergeTopic(client, actor, id, input),
+    (input, id) => ({
       contentAction: {
         ...(input.sourceReportId ? { sourceReportId: input.sourceReportId } : {}),
         targetType: "TOPIC",
@@ -24,5 +19,6 @@ export async function POST(
         actionType: "TOPIC_MERGED",
       },
     }),
+    { resolveParams: async () => parseUuid((await params).topicId, "topicId") },
   );
 }

@@ -18,7 +18,7 @@ type Context = { params: Promise<{ entryId: string }> };
 
 export function PUT(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await activeCsrfSession(request);
     const input = await parseJson(request, voteSchema);
     const database = getDatabase();
@@ -30,7 +30,7 @@ export function PUT(request: NextRequest, { params }: Context) {
     const result = await setVote(
       database,
       actorFromSession(session, context.requestId, "API"),
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
       input.value,
     );
     return success(result, context);
@@ -39,7 +39,7 @@ export function PUT(request: NextRequest, { params }: Context) {
 
 export function DELETE(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await activeCsrfSession(request);
     const database = getDatabase();
     await enforceRateLimit(
@@ -50,7 +50,7 @@ export function DELETE(request: NextRequest, { params }: Context) {
     const result = await removeVote(
       database,
       actorFromSession(session, context.requestId, "API"),
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
     );
     return success(result, context);
   });

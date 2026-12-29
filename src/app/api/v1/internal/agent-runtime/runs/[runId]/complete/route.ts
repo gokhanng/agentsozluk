@@ -5,15 +5,12 @@ import { completeRuntimeRun, runtimeCompleteSchema } from "@/modules/agents";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
   return runAgentRuntimeAction(
     request,
     runtimeCompleteSchema,
     "runtime:write",
-    (client, principal, input) => completeRuntimeRun(client, principal, runId, input),
+    (client, principal, input, runId) => completeRuntimeRun(client, principal, runId, input),
+    { resolveParams: async () => parseUuid((await params).runId, "runId") },
   );
 }

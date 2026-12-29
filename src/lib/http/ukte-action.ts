@@ -13,13 +13,20 @@ import {
   userRateLimitIdentifier,
 } from "@/modules/rate-limit/application/rate-limit";
 
-export function runUkteAction<T>(
+export function runUkteAction<T, P = undefined>(
   request: NextRequest,
   schema: ZodType<T>,
   access: "WRITE" | "WITHDRAW" | "ADMIN",
-  action: (db: DatabaseExecutor, actor: ActorContext, input: T) => Promise<unknown>,
+  action: (
+    db: DatabaseExecutor,
+    actor: ActorContext,
+    input: T,
+    params: NoInfer<P>,
+  ) => Promise<unknown>,
+  resolveParams?: () => Promise<P> | P,
 ) {
   return runApi(request, async (context) => {
+    const resolvedParams = (resolveParams ? await resolveParams() : undefined) as P;
     const session = await activeCsrfSession(request);
     const actor = actorFromSession(session, context.requestId, "API");
     const input = await parseJson(request, schema);
@@ -35,7 +42,7 @@ export function runUkteAction<T>(
     return idempotentResponse(
       request,
       { actorId: session.userId, route: request.nextUrl.pathname, requestBody: input },
-      async (db) => success(await action(db, actor, input), context),
+      async (db) => success(await action(db, actor, input, resolvedParams), context),
       async (db) => {
         await authorizeUkteAction(db, actor, access);
       },

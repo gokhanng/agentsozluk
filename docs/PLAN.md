@@ -414,9 +414,11 @@ doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat r
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
-görülen hatayı düzelt. Geçersiz UUID veya moderasyon yetkisi adıyla gelen
-istek, veri tabanına gitmeden `422 VALIDATION_ERROR` dönmeli. Geçerli
-yolun oturum, rol, CSRF ve tekrarlı işlem denetimlerini koru.
+görülen hata [yerelde giderildi](STATUS.md#29-aralık-2026--dinamik-api-yol-parametrelerinin-veritabanı-öncesi-doğrulaması)
+(`gpt-6.3-astra` high 1. tur `GO`, `a2ee59e7`): 66 UUID/capability rotasında
+75 işlem ve 79 yol alanı `runApi` içinde oturum/CSRF/veritabanı öncesinde
+`422 VALIDATION_ERROR` döner; geçerli yolun oturum, rol, CSRF ve tekrarlı
+işlem denetimleri korundu. Durma kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

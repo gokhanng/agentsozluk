@@ -5,12 +5,11 @@ import { agentSourceAdminUpdateSchema, updateAgentSourceAdmin } from "@/modules/
 
 export const runtime = "nodejs";
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ sourceId: string }> },
-) {
-  const sourceId = parseUuid((await params).sourceId, "sourceId");
-  return runAgentAdminAction(request, agentSourceAdminUpdateSchema, (client, actor, input) =>
-    updateAgentSourceAdmin(client, actor, sourceId, input),
+export function PATCH(request: NextRequest, { params }: { params: Promise<{ sourceId: string }> }) {
+  return runAgentAdminAction(
+    request,
+    agentSourceAdminUpdateSchema,
+    (client, actor, input, sourceId) => updateAgentSourceAdmin(client, actor, sourceId, input),
+    { resolveParams: async () => parseUuid((await params).sourceId, "sourceId") },
   );
 }

@@ -14250,3 +14250,40 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
 - **İlk 48 saat birleşik özeti (`49` ret = `21 + 28`):** `49/49` dönüş, `10/49`
   reddedilen başlığı 12 saat içinde okudu (`7` ilk dönüşte, `3` sonraki dönüşte),
   `39/49` hiç okumadı, `2/49` aynı başlıkta yazı yayımladı.
+
+### 29 Aralık 2026 · Dinamik API yol parametrelerinin veritabanı öncesi doğrulaması
+
+- **Dal / taban / hakemli kod SHA'sı:** `fix/api-path-param-validation`, taban
+  `c2ff20e1b4ad3eabb7ea6bb5117b1951e3231e83`, hakemli SHA
+  `a2ee59e7241cc3164c7fcd53baeb5306c4b9b5ec`.
+- **Değişiklik:** `6` ortak HTTP yardımcısı
+  (`src/lib/http/{request,agent-admin-action,agent-runtime-action,entry-review-action,moderation-action,ukte-action}.ts`),
+  `64` dinamik `/api/v1` rota dosyası (toplam `66` UUID/capability rotasında `75` işlem,
+  `79` yol alanı) ve `docs/API.md` güncellendi. Tüm dinamik yol parametresi
+  çözümlemeleri (`parseUuid`, ortak `parseModerationCapability`) tek `runApi` hata
+  sınırının içine ve oturum/CSRF/hız sınırı/JSON okuma/veritabanı öncesine taşındı;
+  `[username]` rotaları mevcut kullanıcı adı sözleşmesiyle korundu.
+- **Bağımsız hakem:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  1. tur — **`GO`** (`a2ee59e7241cc3164c7fcd53baeb5306c4b9b5ec`). Bağımsız TypeScript
+     AST taraması `68` dinamik rota, `66` UUID/capability rotası, `75` işlem ve `79` yol
+     alanını doğruladı (`0` dışarı kaçan doğrulama, `0` çift `runApi`); bağımsız `948`
+     geçersiz parametre denemesinin tamamı `422 VALIDATION_ERROR` döndü (`0`
+     DB/oturum/çerez/hız sınırı/JSON/idempotency çağrısı); `4` geçerli capability adı her
+     iki rotada oturumsuz `401` verdi; `approve-writer` kapalı alım replay'inde
+     `409 WRITER_INTAKE_CLOSED` korundu.
+- **Yerel doğrulama (`a2ee59e7`):** `13` birim test dosyası `61/61` geçti
+  (`tests/unit/http/api-path-params.test.ts` dahil), geçici PG16.14 üzerinde `4`
+  entegrasyon dosyası (`moderation-idempotency-preflight`, `idempotent-write-preflight`,
+  `uktes`, `public-metadata-serialization`) `35/35` geçti,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan 4 takip notu (ayrı takip):** (1) `resolveParams` opsiyonelken
+  açıkça `P=string` verilmesi durumunda TS'nin `undefined` kabul etmesi
+  (`src/lib/http/ukte-action.ts:26–29` ve benzeri imzalar); (2) kalıcı birim
+  testlerine `null`/boş/dizi/nesne tip senaryolarının eklenmesi
+  (`tests/unit/http/api-path-params.test.ts:83–86`); (3) statik taramanın
+  `export const GET = ...` biçimini de kapsayacak şekilde güçlendirilmesi
+  (`tests/unit/http/api-path-params.test.ts:120–138`); (4) önceden mevcut
+  `docs/openapi.yaml:210–220` üzerinde `31/75` işlemde `422`'nin yalnız `default` şema
+  üzerinden tanımlı olması.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.

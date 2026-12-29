@@ -5,15 +5,13 @@ import { recordRuntimeLifeEventBatch, runtimeLifeEventBatchSchema } from "@/modu
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
   return runAgentRuntimeAction(
     request,
     runtimeLifeEventBatchSchema,
     "runtime:write",
-    (client, principal, input) => recordRuntimeLifeEventBatch(client, principal, runId, input),
+    (client, principal, input, runId) =>
+      recordRuntimeLifeEventBatch(client, principal, runId, input),
+    { resolveParams: async () => parseUuid((await params).runId, "runId") },
   );
 }
