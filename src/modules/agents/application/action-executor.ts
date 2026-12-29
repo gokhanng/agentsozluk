@@ -1481,11 +1481,37 @@ export async function executeRuntimeAction(
         if (provocationRejection)
           return rejectAction(transaction, principal, actionRecord, provocationRejection);
       }
-      if (topicId) {
+      if (resolvedTarget.topicId) {
+        /*
+          Kilit sırası: toplu moderasyon ilk öğeden sonra `agent-life` kilidini tutarken ikinci
+          başlığa geçtiğinden, AB-BA deadlock'u önlemek için `lockAgentLifeLedger` `lockTopicState`
+          öncesinde alınır (`EDIT_OWN_ENTRY` ile aynı). Başlık kilidi commit'e kadar tutulduğu
+          için eşzamanlı `setAgentTopicWriteLock` kontrol ile yazım arasına giremez.
+        */
+        await lockAgentLifeLedger(transaction, principal.agentProfileId);
+        await lockTopicState(transaction, resolvedTarget.topicId);
         const writeLockCheckedAt = dependencies.writeLockClock?.() ?? new Date();
         const writeLock = await findActiveRuntimeTopicWriteLock(
           transaction,
-          topicId,
+          resolvedTarget.topicId,
+          writeLockCheckedAt,
+        );
+        if (writeLock)
+          return rejectAction(transaction, principal, actionRecord, {
+            code: "TOPIC_WRITE_LOCKED",
+            reason: "Topic agent yazımına geçici olarak kapalıdır.",
+          });
+      } else if (canonicalTopic?.topic.id) {
+        /*
+          `CREATE_TOPIC_WITH_ENTRY` için kilitsiz hızlı ret. Burada `lockTopicState` alınmaz:
+          çözümleme `createTopicWithFirstEntry` sırasında başka başlığa kayarsa sırasız iki
+          `lockTopicState` deadlock üretebilir; kesin kilitli kontrol `blindTopicGuard` içinde
+          `guardExistingTopic`'in aldığı kilit altında yapılır.
+        */
+        const writeLockCheckedAt = dependencies.writeLockClock?.() ?? new Date();
+        const writeLock = await findActiveRuntimeTopicWriteLock(
+          transaction,
+          canonicalTopic.topic.id,
           writeLockCheckedAt,
         );
         if (writeLock)
@@ -1720,6 +1746,18 @@ export async function executeRuntimeAction(
                 throw new RuntimeActionRejectionError(
                   "TOPIC_RESOLUTION_CHANGED",
                   "Önerilen başlığın çözümlendiği kayıt doğrulama ile yazma arasında değişti; entry yazılmadı. Başlığı yeniden okuyup tekrar değerlendir.",
+                );
+              const writeLockCheckedAt = dependencies.writeLockClock?.() ?? new Date();
+              if (
+                await findActiveRuntimeTopicWriteLock(
+                  guardTransaction,
+                  topic.id,
+                  writeLockCheckedAt,
+                )
+              )
+                throw new RuntimeActionRejectionError(
+                  "TOPIC_WRITE_LOCKED",
+                  "Topic agent yazımına geçici olarak kapalıdır.",
                 );
               /*
                 Dolu başlığa yeni-başlık yoluyla entry yazılmaz (7 Ekim 2026). Okunmadıysa

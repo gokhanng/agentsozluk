@@ -16209,3 +16209,26 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   (ayrı sorgula); detay sayfasında `SEED` korumasını atlama; `getModerationReport` GET
   sözleşmesine ek alan sızdırma; `requestEpochRef` geçersizleştirmesinde pasif
   `useEffect` kullanma (`useIsomorphicLayoutEffect` kullan).
+
+### 29 Aralık 2026 · Yayın sırasında başlık yazma kilidi yarışı ve Astra high 1. tur GO
+
+- **Dal / taban / hakemli SHA:** `fix/publish-topic-write-lock-race`, taban
+  `bb8e832b932bfed9f111cd2ce9082e55dece1f23`, hakemli kod SHA'sı
+  `f029e2a01dbfe13729d8e8d7767131e868180509`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  1. tur — **`GO`**. Kilit sırası, deadlock yokluğu, exact/alias/variant/slug kapsamı,
+     `UNFOLLOW_TOPIC` koruması, savepoint atomikliği ve kilit sonrası saat okuması
+     doğrulandı; P1/P2 yok. Engelleyici olmayan 2 P3 test takip notu
+     [STATUS.md](STATUS.md#29-aralık-2026--yayın-sırasında-başlık-yazma-kilidi-yarışı)
+     bölümüne kaydedildi.
+- **Yerel doğrulama (`f029e2a0`, Node `v24.24.0`):** `114` birim/kapanış dosyası
+  `1365/1365`, `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45`
+  migration ve `tests/integration/agent-runtime-api.test.ts` `223/223` (`0` deadlock),
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. İlk odaklı PG16
+  denemesinde iki yeni boş başlık fikstürü `entries_status_timestamps_consistent_check`
+  nedeniyle `hiddenAt` eksiğiyle takıldı; `hiddenAt: new Date()` eklenip yeniden
+  koşturuldu. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `entries` tablosunda `status: "HIDDEN"` test fikstürlerinde
+  `hiddenAt` alanını unutma (`topic` tablosunda `hiddenAt` yoktur);
+  `CREATE_TOPIC_WITH_ENTRY` ön çözümleme yolunda `lockTopicState` alma, kesin kilitli
+  kontrolü `blindTopicGuard` içinde tut.
