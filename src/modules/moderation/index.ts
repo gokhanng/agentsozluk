@@ -28,6 +28,7 @@ export {
   createReport,
   decideReport,
   getModerationReport,
+  getModerationReportQueue,
   getModerationReports,
 } from "@/modules/moderation/application/reports";
 export {

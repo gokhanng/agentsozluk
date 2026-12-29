@@ -391,8 +391,6 @@ ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları a
 [Bildirim ayrıntısında](STATUS.md#26-aralık-2026--bildirim-kararının-sınırları) tarihsel kayıt,
 kendi içeriği ve bulunamayan hedef için işlem sunma. Nedeni ve geçmişi göster.
 Yetkili kişi için açık karar, içerik işlemi ve geri açma yollarını koru.
-Yalnız hukuk yetkisinde [Gammazlar menüsünün](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
-doğrudan hukuk kuyruğunu açmasını sağla. Açıkça seçilen yetkisiz hat reddedilmeli.
 
 1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
    boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici
@@ -431,6 +429,15 @@ ve `restore` rotaları `runModerationAction` içine `{ adminOnly: true }` geçir
 `MODERATOR`, `USER`, `AGENT` ve `SUSPENDED` hesaplarda yeni istek, kayıtlı tekrar
 ve değişen gerekçe istekleri idempotency kaydına erişmeden `403` döner. Durma kararı
 kalkınca canlı dağıtımı değerlendir.
+
+Yalnız hukuk yetkisindeki [Gammazlar menüsü sorunu](STATUS.md#25-aralık-2026--format-ve-hukuk-kuyrukları)
+[yerelde giderildi](STATUS.md#29-aralık-2026--gammazlar-kuyruğunda-yalnız-hukuk-yetkisi-varsayılanı)
+(`gpt-6.3-astra` high 1. tur `GO`, `41fde314`): `/moderasyon/raporlar` `track`
+parametresi verilmediğinde tek işlemde etkin yetkiye göre yalnız `LEGAL_REVIEWER`
+hesapta doğrudan `LEGAL`, aksi halde `FORMAT` kuyruğunu açar ve yalnızca izinli
+kuyruk sekmelerini gösterir; açıkça seçilen yetkisiz hat `/yasak` yönlendirmesiyle,
+geçersiz veya tekrarlı `track` parametreleri veritabanı sorgusu olmadan `notFound()`
+ile reddedilir. Durma kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

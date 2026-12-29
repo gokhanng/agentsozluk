@@ -16151,3 +16151,25 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
 - **Tekrarlama:** `runModerationAction` kullanan her `/api/v1/admin/` rotasında 4.
   argümanda `{ adminOnly: true }` belirtilmezse moderatör ön denetimi geçip eski
   idempotency anahtarıyla `200 replay` / `409 conflict` alabilir.
+
+### 29 Aralık 2026 · Gammazlar kuyruğu hukuk varsayılanı ve Astra high GO
+
+- **Dal / taban / hakemli SHA:** `fix/moderation-reports-legal-default-track`, taban
+  `10967e3c1d8d0a2567e0542e48a8282f61157fe4`, hakemli kod SHA'sı
+  `41fde314be0d5284ae58e1076e418a2713271d53`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  1. tur — **`GO`**. 15 yetki/hat birleşimi, 7 geçersiz/tekrarlı `track` parametresi,
+     yetkisiz sekme gizleme, eski API/tarihsel kayıtlar ve release bağımlılık kapanışı
+     (5 paket) doğrulandı. İki önceden mevcut P3 takip notu
+     [STATUS.md](STATUS.md#29-aralık-2026--gammazlar-kuyruğunda-yalnız-hukuk-yetkisi-varsayılanı)
+     bölümüne kaydedildi.
+- **Yerel doğrulama (`41fde314`, Node `v24.24.0`):** `20` birim/bileşen dosyası
+  `127/127`, `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45`
+  migration, `topics-entries-interactions.test.ts` `90/90`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. Üretimde
+  değişiklik yapılmadı.
+- **Tekrarlama:** `/moderasyon/raporlar` üzerinde `params.track` için tek string
+  eşleşmesi dışındaki değerleri sessizce varsayılan hatta düşürme
+  (`?track=FORMAT&track=LEGAL` veya `?track=format` gibi girdiler açık ret /
+  `notFound()` ister); yetki okuması ile kuyruk listelemesini tek
+  `findModerationActor` kilidi altında atomik tut.

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ModerationLayout } from "@/components/moderation/moderation-nav";
 import { PaginationLinks } from "@/components/ui/pagination-links";
 import { getDatabase } from "@/lib/db/client";
@@ -8,33 +9,47 @@ import { formatIstanbulDate } from "@/lib/format/time";
 import { requireModerationPage, withModerationCapability } from "@/lib/auth/server-session";
 import { pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
-import { getModerationReports } from "@/modules/moderation/application/reports";
+import { getModerationReportQueue } from "@/modules/moderation/application/reports";
 import {
   gammazDecisionLabel,
+  isModerationReviewTrack,
   reviewTrackForGammazReason,
   reviewTrackLabel,
+  type ModerationReviewTrack,
 } from "@/modules/moderation/domain/constitutional-moderation";
 import { gammazReasonLabel, isGammazReason } from "@/modules/moderation/domain/gammaz";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Gammazlar", robots: { index: false, follow: false } };
 
+function parseRequestedTrack(
+  rawTrack: string | string[] | undefined,
+): ModerationReviewTrack | undefined {
+  if (rawTrack === undefined) return undefined;
+  if (isModerationReviewTrack(rawTrack)) return rawTrack;
+  notFound();
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string; track?: string }>;
+  searchParams: Promise<{
+    page?: string | string[];
+    status?: string | string[];
+    track?: string | string[];
+  }>;
 }) {
   const session = await requireModerationPage();
   const params = await searchParams;
-  const page = pageFrom(params.page);
+  const requestedTrack = parseRequestedTrack(params.track);
+  const page = pageFrom(typeof params.page === "string" ? params.page : undefined);
   const status =
     params.status === "RESOLVED" || params.status === "REJECTED" ? params.status : "OPEN";
-  const track = params.track === "LEGAL" ? "LEGAL" : "FORMAT";
   const pageSize = 20;
-  const [reports, totalItems] = await withModerationCapability(() =>
-    getModerationReports(getDatabase(), actorFromSession(session, randomUUID(), "WEB"), {
+  const { track, availableTracks, reports, totalItems } = await withModerationCapability(() =>
+    getModerationReportQueue(getDatabase(), actorFromSession(session, randomUUID(), "WEB"), {
       status,
-      reviewTrack: track,
+      ...(requestedTrack ? { reviewTrack: requestedTrack } : {}),
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -46,7 +61,7 @@ export default async function ReportsPage({
       description="Anayasal gammazları ve tarihsel bildirim kayıtlarını inceleyin."
     >
       <nav aria-label="Moderasyon kuyruğu" className="mb-4 flex flex-wrap gap-2">
-        {(["FORMAT", "LEGAL"] as const).map((item) => (
+        {availableTracks.map((item) => (
           <Link
             key={item}
             href={`?track=${item}&status=${status}`}
