@@ -43,16 +43,28 @@ const headerNavItems = [
 ] as const;
 
 const TOPIC_INDEX_SCROLL_PREFIX = "ajan_topic_index_scroll";
+const DESKTOP_SIDEBAR_MEDIA_QUERY = "(min-width: 1152px)";
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+function isElementVisible(element: HTMLElement | null): boolean {
+  if (!element) return false;
+  let current: HTMLElement | null = element;
+  while (current) {
+    if (current.hidden || current.getAttribute("aria-hidden") === "true") return false;
+    const style = window.getComputedStyle(current);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    if (current === document.body) break;
+    current = current.parentElement;
+  }
+  return true;
+}
+
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
-  if (!container) return [];
+  if (!container || !isElementVisible(container)) return [];
   return [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
     (element) =>
-      !element.hidden &&
-      element.getAttribute("aria-hidden") !== "true" &&
-      !element.closest("[hidden], [aria-hidden='true']"),
+      !element.matches(":disabled") && element.tabIndex >= 0 && isElementVisible(element),
   );
 }
 
@@ -241,8 +253,17 @@ export function SiteShell({
   const drawer = useRef<HTMLElement>(null);
   const desktopSidebar = useRef<HTMLElement>(null);
   const loadMoreController = useRef<AbortController | null>(null);
+  const restoreDrawerFocusOnCloseRef = useRef(true);
   const pendingDrawerFocusRef = useRef<
-    { kind: "refresh" } | { kind: "loadMore"; previousTopicIds: Set<string> } | null
+    | { kind: "refresh"; feed: TopicIndexFeed; completed: boolean }
+    | {
+        kind: "loadMore";
+        feed: TopicIndexFeed;
+        controller: AbortController;
+        previousTopicIds: Set<string>;
+        completed: boolean;
+      }
+    | null
   >(null);
 
   useEffect(() => {
@@ -251,6 +272,10 @@ export function SiteShell({
 
   useEffect(() => {
     const controller = new AbortController();
+    const pending = pendingDrawerFocusRef.current;
+    if (pending && (pending.kind === "loadMore" || pending.feed !== indexFeed)) {
+      pendingDrawerFocusRef.current = null;
+    }
     loadMoreController.current?.abort();
     loadMoreController.current = null;
     setLoading(true);
@@ -280,7 +305,16 @@ export function SiteShell({
         setError(true);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (controller.signal.aborted) return;
+        const currentPending = pendingDrawerFocusRef.current;
+        if (
+          currentPending &&
+          currentPending.kind === "refresh" &&
+          currentPending.feed === indexFeed
+        ) {
+          currentPending.completed = true;
+        }
+        setLoading(false);
       });
     return () => controller.abort();
   }, [indexFeed, refreshVersion]);
@@ -306,8 +340,8 @@ export function SiteShell({
     setRefreshVersion((version) => version + 1);
   };
 
-  const loadMore = () => {
-    if (loading || loadingMore) return;
+  const loadMore = (): AbortController | null => {
+    if (loading || loadingMore) return null;
     const controller = new AbortController();
     loadMoreController.current?.abort();
     loadMoreController.current = controller;
@@ -340,8 +374,19 @@ export function SiteShell({
       .finally(() => {
         if (loadMoreController.current !== controller) return;
         loadMoreController.current = null;
+        if (!controller.signal.aborted) {
+          const currentPending = pendingDrawerFocusRef.current;
+          if (
+            currentPending &&
+            currentPending.kind === "loadMore" &&
+            currentPending.controller === controller
+          ) {
+            currentPending.completed = true;
+          }
+        }
         setLoadingMore(false);
       });
+    return controller;
   };
 
   useEffect(
@@ -385,12 +430,30 @@ export function SiteShell({
 
   useEffect(() => {
     if (!drawerOpen) return;
+    restoreDrawerFocusOnCloseRef.current = true;
+    const desktopQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(DESKTOP_SIDEBAR_MEDIA_QUERY)
+        : null;
+    const closeForDesktop = () => {
+      restoreDrawerFocusOnCloseRef.current = false;
+      pendingDrawerFocusRef.current = null;
+      setDrawerOpen(false);
+    };
+    if (desktopQuery?.matches) {
+      closeForDesktop();
+      return;
+    }
     const previousOverflow = document.body.style.overflow;
     const trigger = menuButton.current;
     document.body.style.overflow = "hidden";
     const panel = drawer.current;
     const initialFocusable = getFocusableElements(panel);
     (initialFocusable[0] ?? panel)?.focus();
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) closeForDesktop();
+    };
+    desktopQuery?.addEventListener("change", onMediaChange);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -398,16 +461,17 @@ export function SiteShell({
         return;
       }
       if (event.key !== "Tab") return;
+      if (!panel || !isElementVisible(panel)) return;
       const focusable = getFocusableElements(panel);
       if (focusable.length === 0) {
         event.preventDefault();
-        panel?.focus();
+        panel.focus();
         return;
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement as HTMLElement | null;
-      if (!active || !panel?.contains(active)) {
+      if (!active || !panel.contains(active)) {
         event.preventDefault();
         (event.shiftKey ? last : first)?.focus();
         return;
@@ -422,9 +486,11 @@ export function SiteShell({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      desktopQuery?.removeEventListener("change", onMediaChange);
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
-      trigger?.focus();
+      if (restoreDrawerFocusOnCloseRef.current) trigger?.focus();
+      restoreDrawerFocusOnCloseRef.current = true;
     };
   }, [drawerOpen]);
 
@@ -435,11 +501,16 @@ export function SiteShell({
     }
     const pending = pendingDrawerFocusRef.current;
     if (!pending) return;
+    if (pending.feed !== indexFeed) {
+      pendingDrawerFocusRef.current = null;
+      return;
+    }
+    if (!pending.completed) return;
     if (pending.kind === "refresh" && loading) return;
     if (pending.kind === "loadMore" && loadingMore) return;
     pendingDrawerFocusRef.current = null;
     const panel = drawer.current;
-    if (!panel) return;
+    if (!panel || !isElementVisible(panel)) return;
     const active = document.activeElement;
     if (active && panel.contains(active) && active !== panel) return;
     if (pending.kind === "loadMore") {
@@ -466,7 +537,7 @@ export function SiteShell({
     }
     const focusable = getFocusableElements(panel);
     (focusable[0] ?? panel).focus();
-  }, [drawerOpen, loading, loadingMore, topics, hasMore, loadMoreError]);
+  }, [drawerOpen, indexFeed, loading, loadingMore, topics, hasMore, loadMoreError]);
 
   return (
     <>
@@ -810,7 +881,11 @@ export function SiteShell({
                   <button
                     type="button"
                     onClick={() => {
-                      pendingDrawerFocusRef.current = { kind: "refresh" };
+                      pendingDrawerFocusRef.current = {
+                        kind: "refresh",
+                        feed: indexFeed,
+                        completed: false,
+                      };
                       refreshIndex();
                     }}
                     disabled={loading}
@@ -844,11 +919,16 @@ export function SiteShell({
               loadingMore={loadingMore}
               loadMoreError={loadMoreError}
               onLoadMore={() => {
+                const previousTopicIds = new Set(topics.map((topic) => topic.id));
+                const controller = loadMore();
+                if (!controller) return;
                 pendingDrawerFocusRef.current = {
                   kind: "loadMore",
-                  previousTopicIds: new Set(topics.map((topic) => topic.id)),
+                  feed: indexFeed,
+                  controller,
+                  previousTopicIds,
+                  completed: false,
                 };
-                loadMore();
               }}
               onNavigate={() => setDrawerOpen(false)}
             />

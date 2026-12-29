@@ -433,6 +433,32 @@ describe("header search autocomplete", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("resets an active selection when returning to the loaded query before debounce expires", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <div onSubmit={onSubmit}>
+        <SearchAutocomplete inputId="header-search" className="w-full" />
+      </div>,
+    );
+
+    await user.click(input());
+    await user.keyboard("ya");
+    await screen.findByRole("listbox");
+    await user.keyboard("{ArrowDown}");
+    expect(input()).toHaveAttribute("aria-activedescendant", "header-search-baslik-0");
+
+    fireEvent.change(input(), { target: { value: "yaz" } });
+    fireEvent.change(input(), { target: { value: "ya" } });
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(input()).not.toHaveAttribute("aria-activedescendant");
+    expect(suggestCalls()).toHaveLength(1);
+
+    await user.keyboard("{Enter}");
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves keyboard selection when returning to the already loaded query before debounce expires", async () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
     renderSearch();

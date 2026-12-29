@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SiteShell } from "@/components/layout/site-shell";
@@ -295,11 +295,13 @@ describe("site shell topic navigation", () => {
 
     await waitFor(() => expect(refreshButton).toBeEnabled());
     closeButton.focus();
-    fireEvent.keyDown(document, { key: "Tab" });
-    moreButton.focus();
-    fireEvent.keyDown(document, { key: "Tab" });
+    await user.tab();
+    expect(topicLink).toHaveFocus();
+    await user.tab();
+    expect(moreButton).toHaveFocus();
+    await user.tab();
     expect(refreshButton).toHaveFocus();
-    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    await user.tab({ shift: true });
     expect(moreButton).toHaveFocus();
     expect(topicLink).toHaveAttribute("href", "/baslik/geciken-baslik--201?window=24h");
   });
@@ -349,15 +351,23 @@ describe("site shell topic navigation", () => {
   });
 
   it("ignores stale aborted feed and load-more responses after refresh or route change", async () => {
-    let resolveFirstFeed!: (value: Response) => void;
-    let resolveStaleMore!: (value: Response) => void;
+    let firstFeedJsonStarted = false;
+    let resolveFirstFeedJson!: (value: unknown) => void;
+    let staleMoreJsonStarted = false;
+    let resolveStaleMoreJson!: (value: unknown) => void;
     let callIndex = 0;
     vi.mocked(fetch).mockImplementation(() => {
       callIndex += 1;
       if (callIndex === 1) {
-        return new Promise<Response>((resolve) => {
-          resolveFirstFeed = resolve;
-        });
+        return Promise.resolve({
+          ok: true,
+          json: () => {
+            firstFeedJsonStarted = true;
+            return new Promise((resolve) => {
+              resolveFirstFeedJson = resolve;
+            });
+          },
+        } as Response);
       }
       if (callIndex === 2) {
         return Promise.resolve(
@@ -380,9 +390,15 @@ describe("site shell topic navigation", () => {
         );
       }
       if (callIndex === 3) {
-        return new Promise<Response>((resolve) => {
-          resolveStaleMore = resolve;
-        });
+        return Promise.resolve({
+          ok: true,
+          json: () => {
+            staleMoreJsonStarted = true;
+            return new Promise((resolve) => {
+              resolveStaleMoreJson = resolve;
+            });
+          },
+        } as Response);
       }
       return Promise.resolve(
         new Response(
@@ -411,6 +427,7 @@ describe("site shell topic navigation", () => {
       </SiteShell>,
     );
 
+    await waitFor(() => expect(firstFeedJsonStarted).toBe(true));
     navigation.pathname = "/son";
     rerender(
       <SiteShell viewer={null}>
@@ -419,41 +436,250 @@ describe("site shell topic navigation", () => {
     );
 
     await screen.findByRole("link", { name: /Güncel Son başlığı/u });
-    resolveFirstFeed(
-      new Response(
-        JSON.stringify({
-          data: [
-            {
-              id: "00000000-0000-4000-8000-000000000300",
-              publicId: 300,
-              title: "Eski iptal edilen başlık",
-              slug: "eski-iptal-edilen-baslik",
-              entryCount: 1,
-              activeEntryCount: 1,
-            },
-          ],
-          meta: { hasNextPage: false, totalItems: 1 },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    resolveFirstFeedJson({
+      data: [
+        {
+          id: "00000000-0000-4000-8000-000000000300",
+          publicId: 300,
+          title: "Eski iptal edilen başlık",
+          slug: "eski-iptal-edilen-baslik",
+          entryCount: 1,
+          activeEntryCount: 1,
+        },
+      ],
+      meta: { hasNextPage: false, totalItems: 1 },
+    });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("link", { name: /Eski iptal edilen başlık/u })).toBeNull();
     expect(screen.getByRole("link", { name: /Güncel Son başlığı/u })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Daha fazla başlık yükle" }));
+    await waitFor(() => expect(staleMoreJsonStarted).toBe(true));
     await user.click(screen.getByRole("button", { name: "Son başlıklarını yenile" }));
     await screen.findByRole("link", { name: /Yenilenmiş başlık/u });
 
-    resolveStaleMore(
-      new Response(JSON.stringify({ error: { message: "fail" } }), {
-        status: 500,
+    resolveStaleMoreJson({
+      data: [
+        {
+          id: "00000000-0000-4000-8000-000000000303",
+          publicId: 303,
+          title: "Eski devam başlığı",
+          slug: "eski-devam-basligi",
+          entryCount: 2,
+          activeEntryCount: 2,
+        },
+      ],
+      meta: { hasNextPage: true, totalItems: 25 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("link", { name: /Eski devam başlığı/u })).toBeNull();
+    expect(screen.queryByText(/Devamı yüklenemedi/u)).toBeNull();
+    expect(screen.getByRole("link", { name: /Yenilenmiş başlık/u })).toBeInTheDocument();
+  });
+
+  it("closes the drawer and releases keyboard and scroll locks at the desktop breakpoint", async () => {
+    let matchesDesktop = false;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    const mediaQueryList = {
+      get matches() {
+        return matchesDesktop;
+      },
+      media: "(min-width: 1152px)",
+      addEventListener: vi.fn((event: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (event === "change") listeners.add(listener);
+      }),
+      removeEventListener: vi.fn(
+        (event: string, listener: (event: MediaQueryListEvent) => void) => {
+          if (event === "change") listeners.delete(listener);
+        },
+      ),
+    };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) =>
+        query === "(min-width: 1152px)"
+          ? mediaQueryList
+          : {
+              matches: false,
+              media: query,
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+            },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">
+          <button type="button">Ana düğme</button>
+        </main>
+      </SiteShell>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Başlık menüsünü aç" });
+    const mainButton = screen.getByRole("button", { name: "Ana düğme" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Başlık menüsü" });
+    const refreshButton = await within(dialog).findByRole("button", {
+      name: "Gündem başlıklarını yenile",
+    });
+    const moreButton = await within(dialog).findByRole("button", {
+      name: "Daha fazla başlık yükle",
+    });
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(listeners.size).toBe(1);
+
+    // Devre dışı fieldset, gizli ve tabindex="-1" öğeler döngü dışında kalır.
+    const extraControls = document.createElement("div");
+    extraControls.innerHTML =
+      '<fieldset disabled><button type="button">Kilitli</button></fieldset>' +
+      '<button type="button" style="visibility: hidden">Gizli</button>' +
+      '<a href="#negatif" tabindex="-1">Negatif</a>';
+    dialog.appendChild(extraControls);
+    moreButton.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(refreshButton).toHaveFocus();
+    extraControls.remove();
+
+    // CSS çekmeceyi gizlediğinde Tab ve Shift+Tab engellenmez.
+    dialog.style.display = "none";
+    mainButton.focus();
+    const hiddenTab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(hiddenTab);
+    expect(hiddenTab.defaultPrevented).toBe(false);
+    expect(mainButton).toHaveFocus();
+    const hiddenShiftTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(hiddenShiftTab);
+    expect(hiddenShiftTab.defaultPrevented).toBe(false);
+    expect(mainButton).toHaveFocus();
+    dialog.style.display = "";
+
+    act(() => {
+      matchesDesktop = true;
+      for (const listener of listeners) {
+        listener({ matches: true, media: "(min-width: 1152px)" } as MediaQueryListEvent);
+      }
+    });
+
+    expect(screen.queryByRole("dialog", { name: "Başlık menüsü" })).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(trigger).not.toHaveFocus();
+    expect(listeners.size).toBe(0);
+
+    const desktopTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(desktopTab);
+    expect(desktopTab.defaultPrevented).toBe(false);
+
+    await user.click(trigger);
+    expect(screen.queryByRole("dialog", { name: "Başlık menüsü" })).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("drops pending load-more focus intent when a route change cancels the request", async () => {
+    navigation.pathname = "/son";
+    let loadMoreSignal: AbortSignal | undefined;
+    let resolveLoadMore!: (response: Response) => void;
+    let resolveGundem!: (response: Response) => void;
+    let callIndex = 0;
+    vi.mocked(fetch).mockImplementation((_input, init) => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "00000000-0000-4000-8000-000000000401",
+                  publicId: 401,
+                  title: "Son başlığı",
+                  slug: "son-basligi",
+                  entryCount: 4,
+                  activeEntryCount: 4,
+                },
+              ],
+              meta: { hasNextPage: true, totalItems: 25 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+      if (callIndex === 2) {
+        loadMoreSignal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve) => {
+          resolveLoadMore = resolve;
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveGundem = resolve;
+      });
+    });
+
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Başlık menüsünü aç" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Başlık menüsü" });
+    const moreButton = await within(dialog).findByRole("button", {
+      name: "Daha fazla başlık yükle",
+    });
+    const closeButton = within(dialog).getByRole("button", { name: "Başlık menüsünü kapat" });
+    await user.click(moreButton);
+    await waitFor(() => expect(loadMoreSignal).toBeDefined());
+
+    // `disabled` düğmede jsdom `.blur()` odağı taşımadığı için etkin düğmeden bırakılır.
+    closeButton.focus();
+    closeButton.blur();
+    expect(document.body).toHaveFocus();
+
+    navigation.pathname = "/gundem";
+    rerender(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(loadMoreSignal?.aborted).toBe(true);
+    expect(closeButton).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+
+    resolveLoadMore(
+      new Response(JSON.stringify({ data: [], meta: { hasNextPage: false, totalItems: 1 } }), {
+        status: 200,
         headers: { "Content-Type": "application/json" },
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText(/Devamı yüklenemedi/u)).toBeNull();
-    expect(screen.getByRole("link", { name: /Yenilenmiş başlık/u })).toBeInTheDocument();
+    expect(closeButton).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+
+    resolveGundem(
+      new Response(JSON.stringify({ data: [], meta: { hasNextPage: false, totalItems: 0 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await within(dialog).findByText("Son 24 saatte bu indekste başlık bulunmuyor.");
   });
 });
 
