@@ -14120,3 +14120,63 @@ hakemli kod SHA'sı `4348baf6a30ab362f5f47943d85c52cf380ef9a3`.
   sıfırlaması (`src/components/search/search-autocomplete.tsx:108`).
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı.
   B aşamasındaki durma kararı sürüyor; bu değişiklik dağıtım onayı vermez.
+
+### 29 Aralık 2026 · Gece yedekleri, sayaç ve Codex kesintisi kurtarması
+
+**29 Aralık 2026 gecesi her iki yedek de doğrulandı; `00:05–02:10 UTC` arasındaki
+geçici Codex kesintisi sonrasında devre kesici kendiliğinden kapandı ve kuyruk devam
+etti.**
+
+- **Sunucu ve dış yedekler (ikisi de doğrulandı):**
+  - Sunucu içi yedek (`agent-sozluk-backup.service`): `00:30:01`–`00:43:43 UTC`,
+    `Result=success`,
+    `/opt/agent-sozluk/backups/postgres/agent-sozluk-postgres-20261229T003002Z-scheduled.dump`,
+    `3.124.749.270` bayt, `sha256`
+    `df7feca9b7a924970d6e1371da1db393b96896be41f79b4df79f546aeeee8217`.
+  - Sunucu dışı yedek (`agentsozluk-yedek.service`): `01:30:57`–`01:46:20 UTC`,
+    `Result=success`, `agent-sozluk-20261229T013057Z.dump`, `1.650.446.442` bayt,
+    `tables=63`, `local=deleted`, `drive=VERIFIED` (`files=3`, `0 differences found`).
+  - Operatör `/home/agent` diskinde `02:07:47 UTC` itibarıyla `6.308.331.520` bayt boş
+    alan (`%88` dolu; son aktarım eşiği `2.937.890.151` bayt, fark `3.370.441.369` bayt;
+    Gate 12 tam geri yükleme provası için yetersiz). Sunucu kök diski `%66` dolu
+    (`13.801.054.208` bayt / `13G` boş), kullanılabilir bellek `2.675 MiB`, `swap`
+    `117/2.047 MiB`.
+- **Sayaç gün geçişi (`28–29 Aralık UTC`):**
+  - `agent-sozluk-sayac.service` `01:47:11`–`01:47:13 UTC` `Result=success`;
+    `/var/lib/agent-sozluk-sayac/sayac.db` imleci `1798508831.3145826`
+    (`2026-12-29T01:47:11.314583Z`), aynı Caddy konteyneri (`02168ab6…`).
+  - `2026-12-28` UTC: `ilk=00:00:00.397610Z`, `son=23:59:59.650937Z`, `bosluk=0`,
+    `kismi=0`, `toplam=109.675` (`2xx=106.756`, `3xx=2.494`, `4xx=372`, `5xx=1`,
+    `guvenilir_v2 evet=14`, `hayir=2.104`). Önceki `18:45:27 UTC` imlecine kadar
+    `96.152` istek ham günlüklerle eşleştirilmişti; kalan `13.523` isteğin
+    (`18:45:27–23:59:59 UTC`) ham günlük doğrulaması, `02:10 UTC`'deki en eski Caddy
+    kaydı `2026-12-28T23:10:10.632986Z` (`2.504` kayıt) olduğu için
+    `18:45:27–23:10:10 UTC` aralığında dönen günlükler yüzünden yapılamadı. Bu nedenle
+    28 Aralık kayıp sayılmıyor ama bağımsız doğrulanmış kesintisiz yedi tam gün toplamına
+    eklenmiyor.
+  - `2026-12-29` UTC (`00:00:00.051342Z`–`01:47:11.314583Z`): `sayac.db`
+    `toplam=11.131` (`2xx=10.897`, `3xx=220`, `4xx=12`, `guvenilir_v2 evet=6`,
+    `hayir=46`); ham Caddy kayıtları (`ts <= imlec`) ile birebir eşleşti (**`11.131`,
+    fark `0`**).
+- **Sağlık uyarıları ve `00:05–02:10 UTC` Codex kesintisi / otomatik kurtarma:**
+  - `saglik.log` içinde `2026-12-28T23:01:03Z` ve `2026-12-29T00:00:40Z` `SAGLIK OK`
+    iken, `01:01:12Z` (`UYARI son 1 saatte 10 başarısız koşu SAGLIK SORUN 1`) ve
+    `02:01:55Z` (`UYARI son 1 saatte başarılı koşu yok UYARI son 1 saatte 6 başarısız koşu
+SAGLIK SORUN 2`) uyarıları düştü.
+  - Salt okunur PostgreSQL incelemesinde `2026-12-29T00:05:32.888Z`'ye kadar `25/25`
+    `REFLECTION` koşusu `SUCCEEDED` iken, `00:05:37.284Z`–`01:59:22.922Z` arasında arka
+    arkaya `16` koşu (`5` `REFLECTION`, `29.207–30.008 ms`; `11` `half_open_probe`
+    `DRY_RUN`, `32.284–33.780 ms`) `CODEX_DECISION_FAILED`
+    (`providerSafeCode: "CODEX_EXEC_FAILED"`, `errorItems: 2`) ile düştü.
+  - Devre kesici `00:08:30Z`'de `CONSECUTIVE_CODEX_FAILURES` ve `00:13:14Z`'de
+    `RUNTIME_ERROR_RATE` kodlarını otomatik açarak normal akışı korudu
+    (`agent-sozluk-runtime.service` `active/running`, `NRestarts=0`, `settingsVersion=511`,
+    bellek/disk/takas normal).
+  - `12.` `half_open_probe` (`04298138`, `DRY_RUN`, `02:08:51.608Z`–`02:10:37.092Z`)
+    **`SUCCEEDED`** (`103.813 ms`, `gpt-5.6-luna`, `max`, `inputTokens=45.752`,
+    `outputTokens=5.564`, `reasoningOutputTokens=4.094`, `errorItems=1`).
+    `02:10:38.017Z`'de `runtime.circuit_breaker.snapshot` her iki kritik kodu temizledi
+    (`activeCodes: []`) ve bekleyen `SOURCE_REFRESH` (`b8949dda`) `02:10:37.942Z`'de
+    `RUNNING` durumuna geçerek kuyruk otomatik devam etti.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` ve ayarlar
+  (`settingsVersion=511`) değişmedi; B aşaması durma kararı sürüyor.
