@@ -6,8 +6,10 @@ import {
   type ModerationCapabilityName,
 } from "@/modules/moderation/domain/gammaz";
 import {
+  MODERATION_REVIEW_TRACKS,
   capabilityForReviewTrack,
   isContentActionAllowed,
+  isModerationReviewTrack,
   reviewTrackForGammazReason,
   type ModerationReviewTrack,
 } from "@/modules/moderation/domain/constitutional-moderation";
@@ -45,6 +47,38 @@ export function visibleReportReasons(viewer: ModerationPrincipal, track?: Modera
     const required = reviewTrackForGammazReason(reason);
     return (!track || track === required) && permissions.has(capabilityForReviewTrack(required));
   });
+}
+
+export function permittedReviewTracks(viewer: ModerationPrincipal): ModerationReviewTrack[] {
+  const permissions = new Set(viewer.moderationCapabilities?.map((row) => row.capability));
+  return MODERATION_REVIEW_TRACKS.filter((track) =>
+    permissions.has(capabilityForReviewTrack(track)),
+  );
+}
+
+export function resolveModerationReviewTrack(
+  viewer: ModerationPrincipal,
+  actor: ActorContext,
+  requestedTrack?: ModerationReviewTrack,
+): { track: ModerationReviewTrack; availableTracks: ModerationReviewTrack[] } {
+  if (requestedTrack !== undefined) {
+    if (!isModerationReviewTrack(requestedTrack)) {
+      throw new AppError("VALIDATION_ERROR", 422, "Geçersiz moderasyon inceleme hattı.");
+    }
+    requireModerationCapability(viewer, actor, capabilityForReviewTrack(requestedTrack));
+    return { track: requestedTrack, availableTracks: permittedReviewTracks(viewer) };
+  }
+  requireGammazReviewer(viewer, actor);
+  const availableTracks = permittedReviewTracks(viewer);
+  const defaultTrack = availableTracks[0];
+  if (!defaultTrack) {
+    throw new AppError(
+      "MODERATION_CAPABILITY_REQUIRED",
+      403,
+      "Bu işlem için gereken moderasyon yetkiniz yok.",
+    );
+  }
+  return { track: defaultTrack, availableTracks };
 }
 
 export function requireModerationCapability(

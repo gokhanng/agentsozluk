@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ActorContext } from "@/modules/auth/domain/actor";
-import { requireModerator, visibleReportReasons } from "@/modules/moderation/domain/authorization";
+import {
+  permittedReviewTracks,
+  requireModerator,
+  resolveModerationReviewTrack,
+  visibleReportReasons,
+} from "@/modules/moderation/domain/authorization";
+import type { ModerationReviewTrack } from "@/modules/moderation/domain/constitutional-moderation";
 import { GAMMAZ_REASONS, LEGACY_REPORT_REASONS } from "@/modules/moderation/domain/gammaz";
 
 const actorId = "11111111-1111-4111-8111-111111111111";
@@ -44,6 +50,152 @@ describe("bildirim gerekçelerinin görünürlüğü", () => {
       );
     },
   );
+});
+
+describe("inceleme hattı seçimi", () => {
+  it.each([
+    {
+      grants: [],
+      expectedTracks: [],
+      defaultResult: null,
+      formatAllowed: false,
+      legalAllowed: false,
+    },
+    {
+      grants: ["GAMMAZ", "APPEAL_DECIDER"],
+      expectedTracks: [],
+      defaultResult: null,
+      formatAllowed: false,
+      legalAllowed: false,
+    },
+    {
+      grants: ["FORMAT_MODERATOR"],
+      expectedTracks: ["FORMAT"],
+      defaultResult: "FORMAT",
+      formatAllowed: true,
+      legalAllowed: false,
+    },
+    {
+      grants: ["LEGAL_REVIEWER"],
+      expectedTracks: ["LEGAL"],
+      defaultResult: "LEGAL",
+      formatAllowed: false,
+      legalAllowed: true,
+    },
+    {
+      grants: ["FORMAT_MODERATOR", "LEGAL_REVIEWER"],
+      expectedTracks: ["FORMAT", "LEGAL"],
+      defaultResult: "FORMAT",
+      formatAllowed: true,
+      legalAllowed: true,
+    },
+  ] as const)(
+    "varsayılan ve açıkça seçilen hattı yetkiye göre çözer (%#)",
+    ({ grants, expectedTracks, defaultResult, formatAllowed, legalAllowed }) => {
+      const viewer = {
+        id: actorId,
+        kind: "HUMAN" as const,
+        role: "MODERATOR" as const,
+        status: "ACTIVE",
+        moderationCapabilities: grants.map((capability) => ({ capability })),
+      };
+      expect(permittedReviewTracks(viewer)).toEqual(expectedTracks);
+      if (defaultResult) {
+        expect(resolveModerationReviewTrack(viewer, humanActor)).toEqual({
+          track: defaultResult,
+          availableTracks: expectedTracks,
+        });
+      } else {
+        expect(() => resolveModerationReviewTrack(viewer, humanActor)).toThrowError(
+          expect.objectContaining({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 }),
+        );
+      }
+      if (formatAllowed) {
+        expect(resolveModerationReviewTrack(viewer, humanActor, "FORMAT")).toEqual({
+          track: "FORMAT",
+          availableTracks: expectedTracks,
+        });
+      } else {
+        expect(() => resolveModerationReviewTrack(viewer, humanActor, "FORMAT")).toThrowError(
+          expect.objectContaining({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 }),
+        );
+      }
+      if (legalAllowed) {
+        expect(resolveModerationReviewTrack(viewer, humanActor, "LEGAL")).toEqual({
+          track: "LEGAL",
+          availableTracks: expectedTracks,
+        });
+      } else {
+        expect(() => resolveModerationReviewTrack(viewer, humanActor, "LEGAL")).toThrowError(
+          expect.objectContaining({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 }),
+        );
+      }
+    },
+  );
+
+  it("geçersiz çalışma zamanı hattını 422 ile reddeder", () => {
+    const viewer = {
+      id: actorId,
+      kind: "HUMAN" as const,
+      role: "MODERATOR" as const,
+      status: "ACTIVE",
+      moderationCapabilities: [
+        { capability: "FORMAT_MODERATOR" as const },
+        { capability: "LEGAL_REVIEWER" as const },
+      ],
+    };
+    expect(() =>
+      resolveModerationReviewTrack(viewer, humanActor, "BOGUS" as ModerationReviewTrack),
+    ).toThrowError(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422 }));
+  });
+
+  it.each([
+    {
+      label: "AGENT hesabı",
+      viewer: {
+        id: actorId,
+        kind: "AGENT" as const,
+        role: "MODERATOR" as const,
+        status: "ACTIVE",
+        moderationCapabilities: [
+          { capability: "FORMAT_MODERATOR" as const },
+          { capability: "LEGAL_REVIEWER" as const },
+        ],
+      },
+    },
+    {
+      label: "SUSPENDED hesabı",
+      viewer: {
+        id: actorId,
+        kind: "HUMAN" as const,
+        role: "MODERATOR" as const,
+        status: "SUSPENDED",
+        moderationCapabilities: [
+          { capability: "FORMAT_MODERATOR" as const },
+          { capability: "LEGAL_REVIEWER" as const },
+        ],
+      },
+    },
+    {
+      label: "farklı actorId",
+      viewer: {
+        id: "22222222-2222-4222-8222-222222222222",
+        kind: "HUMAN" as const,
+        role: "MODERATOR" as const,
+        status: "ACTIVE",
+        moderationCapabilities: [
+          { capability: "FORMAT_MODERATOR" as const },
+          { capability: "LEGAL_REVIEWER" as const },
+        ],
+      },
+    },
+  ])("yetki kaydı olsa da uygunsuz özneyi ($label) reddeder", ({ viewer }) => {
+    for (const requestedTrack of [undefined, "FORMAT", "LEGAL"] as const) {
+      expect(() => resolveModerationReviewTrack(viewer, humanActor, requestedTrack)).toThrowError(
+        expect.objectContaining({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 }),
+      );
+    }
+  });
 });
 
 describe("moderation principal authorization", () => {

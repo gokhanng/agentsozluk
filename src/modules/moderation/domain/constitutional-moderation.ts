@@ -40,6 +40,10 @@ export function constitutionalArticlesForGammazReason(reason: GammazReason): rea
   return CONSTITUTIONAL_ARTICLES[reason];
 }
 
+export function isModerationReviewTrack(value: unknown): value is ModerationReviewTrack {
+  return value === "FORMAT" || value === "LEGAL";
+}
+
 export function capabilityForReviewTrack(
   track: ModerationReviewTrack,
 ): Extract<ModerationCapabilityName, "FORMAT_MODERATOR" | "LEGAL_REVIEWER"> {

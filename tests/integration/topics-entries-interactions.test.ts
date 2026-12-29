@@ -111,6 +111,7 @@ import {
   createReport,
   decideReport,
   getModerationReport,
+  getModerationReportQueue,
   getModerationReports,
 } from "@/modules/moderation/application/reports";
 import {
@@ -4545,6 +4546,191 @@ describe("reports and moderation with PostgreSQL", () => {
         take: 20,
       }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("getModerationReportQueue varsayılan hattı yetkiye göre çözer ve açık yetkisiz hattı reddeder", async () => {
+    const formatReviewer = await createUser("queue_format");
+    const legalReviewer = await createUser("queue_legal");
+    const both = await createUser("queue_both");
+    const formatReporter = await createUser("queue_rep_fmt");
+    const legalReporter = await createUser("queue_rep_leg");
+    const legacyReporter = await createUser("queue_rep_old");
+    const owner = await createUser("queue_owner");
+    await integrationDatabase.user.updateMany({
+      where: { id: { in: [formatReviewer.id, legalReviewer.id, both.id] } },
+      data: { role: "MODERATOR" },
+    });
+    await grantGammazCapability(formatReporter.id, both.id);
+    await grantGammazCapability(legalReporter.id, both.id);
+    await grantReviewCapability(formatReviewer.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(legalReviewer.id, "LEGAL_REVIEWER");
+    await grantReviewCapability(both.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(both.id, "LEGAL_REVIEWER");
+    const { topic } = await createTopic(owner.id, "Kuyruk varsayılan hattı");
+    const formatReport = await createReport(integrationDatabase, actor(formatReporter.id), {
+      targetType: "TOPIC",
+      targetId: topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Format kuyruğu için kanonik ad önerisi.",
+      evidence: { suggestedTitle: "Kuyruk ana adı" },
+    });
+    const legalReport = await createReport(integrationDatabase, actor(legalReporter.id), {
+      targetType: "TOPIC",
+      targetId: topic.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Hukuk kuyruğunda incelenmesi gereken bildirim.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+    await integrationDatabase.report.create({
+      data: {
+        reporterId: legacyReporter.id,
+        targetId: topic.id,
+        targetType: "TOPIC",
+        reason: "OFF_TOPIC",
+        details: "Anayasa öncesi tarihsel bildirim kaydı.",
+      },
+    });
+
+    const legalDefault = await getModerationReportQueue(
+      integrationDatabase,
+      actor(legalReviewer.id),
+      { status: "OPEN", skip: 0, take: 20 },
+    );
+    expect(legalDefault.track).toBe("LEGAL");
+    expect(legalDefault.availableTracks).toEqual(["LEGAL"]);
+    expect(legalDefault.totalItems).toBe(1);
+    expect(legalDefault.reports.map((row) => row.id)).toEqual([legalReport.id]);
+
+    const legalExplicit = await getModerationReportQueue(
+      integrationDatabase,
+      actor(legalReviewer.id),
+      { status: "OPEN", reviewTrack: "LEGAL", skip: 0, take: 20 },
+    );
+    expect(legalExplicit.track).toBe("LEGAL");
+    expect(legalExplicit.availableTracks).toEqual(["LEGAL"]);
+    expect(legalExplicit.totalItems).toBe(1);
+    expect(legalExplicit.reports.map((row) => row.id)).toEqual([legalReport.id]);
+
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(legalReviewer.id), {
+        status: "OPEN",
+        reviewTrack: "FORMAT",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 });
+
+    const formatDefault = await getModerationReportQueue(
+      integrationDatabase,
+      actor(formatReviewer.id),
+      { status: "OPEN", skip: 0, take: 20 },
+    );
+    expect(formatDefault.track).toBe("FORMAT");
+    expect(formatDefault.availableTracks).toEqual(["FORMAT"]);
+    expect(formatDefault.totalItems).toBe(1);
+    expect(formatDefault.reports.map((row) => row.id)).toEqual([formatReport.id]);
+
+    const formatExplicit = await getModerationReportQueue(
+      integrationDatabase,
+      actor(formatReviewer.id),
+      { status: "OPEN", reviewTrack: "FORMAT", skip: 0, take: 20 },
+    );
+    expect(formatExplicit.track).toBe("FORMAT");
+    expect(formatExplicit.availableTracks).toEqual(["FORMAT"]);
+    expect(formatExplicit.totalItems).toBe(1);
+    expect(formatExplicit.reports.map((row) => row.id)).toEqual([formatReport.id]);
+
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(formatReviewer.id), {
+        status: "OPEN",
+        reviewTrack: "LEGAL",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 });
+
+    const bothDefault = await getModerationReportQueue(integrationDatabase, actor(both.id), {
+      status: "OPEN",
+      skip: 0,
+      take: 20,
+    });
+    expect(bothDefault.track).toBe("FORMAT");
+    expect(bothDefault.availableTracks).toEqual(["FORMAT", "LEGAL"]);
+    expect(bothDefault.totalItems).toBe(1);
+    expect(bothDefault.reports.map((row) => row.id)).toEqual([formatReport.id]);
+
+    const bothLegal = await getModerationReportQueue(integrationDatabase, actor(both.id), {
+      status: "OPEN",
+      reviewTrack: "LEGAL",
+      skip: 0,
+      take: 20,
+    });
+    expect(bothLegal.track).toBe("LEGAL");
+    expect(bothLegal.availableTracks).toEqual(["FORMAT", "LEGAL"]);
+    expect(bothLegal.totalItems).toBe(1);
+    expect(bothLegal.reports.map((row) => row.id)).toEqual([legalReport.id]);
+
+    await integrationDatabase.userModerationCapability.updateMany({
+      where: { userId: both.id, capability: "FORMAT_MODERATOR", revokedAt: null },
+      data: {
+        revokedById: both.id,
+        revokedAt: new Date(),
+        revocationReason: "Format yetkisi geri alındı.",
+      },
+    });
+    const afterFormatRevoked = await getModerationReportQueue(integrationDatabase, actor(both.id), {
+      status: "OPEN",
+      skip: 0,
+      take: 20,
+    });
+    expect(afterFormatRevoked.track).toBe("LEGAL");
+    expect(afterFormatRevoked.availableTracks).toEqual(["LEGAL"]);
+    expect(afterFormatRevoked.totalItems).toBe(1);
+    expect(afterFormatRevoked.reports.map((row) => row.id)).toEqual([legalReport.id]);
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(both.id), {
+        status: "OPEN",
+        reviewTrack: "FORMAT",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 });
+
+    await integrationDatabase.userModerationCapability.updateMany({
+      where: { userId: both.id, capability: "LEGAL_REVIEWER", revokedAt: null },
+      data: {
+        revokedById: both.id,
+        revokedAt: new Date(),
+        revocationReason: "Hukuk yetkisi de geri alındı.",
+      },
+    });
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(both.id), {
+        status: "OPEN",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "MODERATION_CAPABILITY_REQUIRED", status: 403 });
+
+    await integrationDatabase.user.update({
+      where: { id: legalReviewer.id },
+      data: { role: "USER" },
+    });
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(legalReviewer.id), {
+        status: "OPEN",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+    await expect(
+      getModerationReportQueue(integrationDatabase, actor(legalReviewer.id), {
+        status: "OPEN",
+        reviewTrack: "LEGAL",
+        skip: 0,
+        take: 20,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   });
 
   it("tarihsel bildirime salt okunur erişim korunur ve ek yetkisi olmayan moderatörün ilişkili listesi sınırlıdır", async () => {

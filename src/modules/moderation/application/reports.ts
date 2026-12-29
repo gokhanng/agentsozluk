@@ -9,6 +9,7 @@ import {
   requireModerationCapability,
   requireGammazReviewer,
   requireModerator,
+  resolveModerationReviewTrack,
   visibleReportReasons,
 } from "@/modules/moderation/domain/authorization";
 import {
@@ -183,6 +184,30 @@ export async function getModerationReports(
       requireModerationCapability(principal, actor, capabilityForReviewTrack(input.reviewTrack));
     else requireGammazReviewer(principal, actor);
     return listReports(transaction, input, visibleReportReasons(principal, input.reviewTrack));
+  });
+}
+
+export async function getModerationReportQueue(
+  client: DatabaseClient,
+  actor: ActorContext,
+  input: Parameters<typeof listReports>[1] & { reviewTrack?: ModerationReviewTrack },
+) {
+  return client.$transaction(async (transaction) => {
+    const principal = requireModerator(
+      await findModerationActor(transaction, actor.actorId),
+      actor,
+    );
+    const { track, availableTracks } = resolveModerationReviewTrack(
+      principal,
+      actor,
+      input.reviewTrack,
+    );
+    const [reports, totalItems] = await listReports(
+      transaction,
+      input,
+      visibleReportReasons(principal, track),
+    );
+    return { track, availableTracks, reports, totalItems };
   });
 }
 
