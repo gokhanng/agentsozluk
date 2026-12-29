@@ -14604,3 +14604,61 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez. Birleştirme ve
   taşıma sırasında kilit kapsamının korunması (E3 madde 1'in devamı) ayrı açık iştir.
+
+## 29 Aralık 2026 — etkin yazma kilidinin birleşme, taşıma ve birleşmiş başlık sınırları
+
+- **Kapsam:** [Üçüncü Carbon turundaki](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
+  E3 madde 1b: etkin yönetici yazma kilidinin birleşme (`mergeTopic`) ve tekil entry
+  taşıma (`moveEntry`) ile aşılmasının önlenmesi ve zaten `MERGED` durumundaki
+  başlığa etkisiz kilit konulmasının engellenmesi.
+- **Değişiklik özeti (`ccc92d4f` → `ecd8818c`, taban `1c99b5f2`):**
+  - `src/lib/http/errors.ts`: `"TOPIC_WRITE_LOCKED"` hata kodu eklendi.
+  - `src/modules/moderation/repository/agent-content.ts`: `findTopicForAgentWriteLock`
+    ve `findActiveAgentTopicWriteLock` (`expiresAt: null` veya `expiresAt > now`)
+    eklendi.
+  - `src/modules/moderation/application/agent-content.ts`: `setAgentTopicWriteLock`
+    içinde `lockTopicState` altında `topic.status === "MERGED"` reddi
+    (`409 TOPIC_MERGED` + `details.canonicalTopic`), kilit sonrası
+    `lockedAt = now ?? new Date()` değerlendirmesi, kanonik küçük harf `topic.id`
+    kullanımı ve `MAX_MERGE_CHAIN_DEPTH = 16` döngü korumalı, ek kilit almayan salt
+    okunur `resolveCanonicalTopicForMergedWriteLock` eklendi (`A → B → C` → nihai
+    `ACTIVE`/`HIDDEN` hedef; eksik hedef/döngü/>16 adımda `null`). `HIDDEN` başlığa
+    kilit ve eski `MERGED` kilidin `removeAgentTopicWriteLock` ile kaldırılması
+    korundu.
+  - `src/modules/moderation/application/actions.ts`: `mergeTopic` (büyük/küçük harf
+    duyarsız kendine birleşme kontrolü + sıralı
+    `lockTopicState([sourceTopicId, input.targetTopicId])` altında kaynak başlıkta
+    aktif kilit varsa `409 TOPIC_WRITE_LOCKED`) ve `moveEntry` (aynı başlık no-op
+    sonrası `lockTopicState` + `lockEntryState` altında kaynak başlıkta aktif kilit
+    varsa `409 TOPIC_WRITE_LOCKED`) korundu; süresi dolmuş kilitler ve yalnız hedef
+    başlık kilidi engellenmez.
+  - `docs/openapi.yaml` ve `docs/API.md`: `ErrorEnvelope.error.canonicalTopic`
+    nullable `oneOf` şeması, `topic-lock` ve `409 TOPIC_WRITE_LOCKED` /
+    `409 TOPIC_MERGED` sözleşmesi ile idempotency kuralı güncellendi.
+  - Testler: `tests/unit/moderation/agent-topic-write-lock.test.ts` (8 yeni birim
+    testi) ve `tests/integration/topics-entries-interactions.test.ts` (PG16 `MERGED`,
+    `A → B → C`, `mergedIntoId: null`, `mergeTopic`/`moveEntry` aktif/süresi
+    dolmuş/yalnız hedef kilitleri ve `pg_blocking_pids` deterministik 2a/2b taşıma
+    yarışı testleri).
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`ccc92d4f4d1069c01b4f25017bb98e62283a170c`) — **`NO-GO`**: P2 zincirleme
+       birleşmede (`A → B → C`) ara `MERGED` `B` dönüşü, P3 belirsiz taşıma yarış testi,
+       P3 OpenAPI/API.md sözleşme notları, P3 engelleyici olmayan önceden mevcut
+       `ReportDetailPage` iki adımlı UX notu.
+  - 2. tur (`ecd8818cd9970b61a085a67636c331a6408bb6e3`) — **`GO`**: 16 adımlı
+       `ACTIVE`/`HIDDEN` zinciri, 17 adımlı `null` (en fazla 16 okuma), eksik
+       hedef/döngü/büyük-küçük harf UUID döngüsü, ek kilit alınmaması ve 2a mutasyon
+       denetimi (kilit kontrolü kaldırılınca FAIL) doğrulandı; P1/P2 yok. 2. turda
+       bildirilen 2 engelleyici olmayan P3 belge ifadesi (`docs/openapi.yaml:3059`,
+       `docs/API.md:220`) bu makbuzda netleştirildi; önceden mevcut `ReportDetailPage`
+       iki adımlı UX gözlemi ayrı takip notu olarak kaldı.
+- **Yerel doğrulama (`ecd8818c`, Node `v24.24.0` ortam uyarısıyla):** `23`
+  birim/belge/kapanış dosyası `170/170`, `pnpm openapi:validate` (`156` operasyon),
+  geçici PG16.14 üzerinde `45` migration ve
+  `tests/integration/topics-entries-interactions.test.ts` `95/95` (`ccc92d4f` turunda
+  ayrıca `agent-runtime-api.test.ts -t "write lock|TOPIC_WRITE_LOCKED"` `6` geçti,
+  `217` atlandı), `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1'in kalan kısmı
+  (taşıma ve birleştirmede açık incelemenin hedefiyle tarihsel kayıt ayrımı) ayrı açık
+  iştir.

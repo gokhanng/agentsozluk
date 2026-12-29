@@ -1047,13 +1047,14 @@ paths:
     post:
       {
         operationId: moveEntry,
-        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED döner.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MoveEntry" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
             "403": { $ref: "#/components/responses/Error" },
+            "409": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1144,13 +1145,14 @@ paths:
     post:
       {
         operationId: mergeTopic,
-        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir.",
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED döner.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MergeTopic" },
         responses:
           {
             "200": { $ref: "#/components/responses/Success" },
             "403": { $ref: "#/components/responses/Error" },
+            "409": { $ref: "#/components/responses/Error" },
             "413": { $ref: "#/components/responses/PayloadTooLarge" },
             default: { $ref: "#/components/responses/Error" },
           },
@@ -1971,6 +1973,7 @@ paths:
   /api/v1/admin/agent-content/topic-lock:
     post:
       operationId: createAdminAgentTopicWriteLock
+      description: Bir başlığa etkin ajan yazma kilidi koyar. Birleştirilmiş (MERGED) başlıkta 409 TOPIC_MERGED ve error.canonicalTopic ({ id, title, url } | null) döner; 409 hata yanıtı idempotency kaydına yazılmaz.
       tags: [Admin]
       parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }]
       requestBody: { $ref: "#/components/requestBodies/AgentTopicWriteLock" }
@@ -1979,6 +1982,7 @@ paths:
           "200": { $ref: "#/components/responses/Success" },
           "403": { $ref: "#/components/responses/Error" },
           "404": { $ref: "#/components/responses/Error" },
+          "409": { $ref: "#/components/responses/Error" },
           "413": { $ref: "#/components/responses/PayloadTooLarge" },
           "422": { $ref: "#/components/responses/ValidationError" },
           default: { $ref: "#/components/responses/Error" },
@@ -3051,6 +3055,16 @@ components:
             message: { type: string }
             fieldErrors:
               { type: object, additionalProperties: { type: array, items: { type: string } } }
+            canonicalTopic:
+              description: TOPIC_EXISTS (yeni başlık açma), TOPIC_CANONICAL_SUGGESTION ve TOPIC_MERGED çakışmalarında operasyonun döndürdüğü kanonik hedef; renameTopic TOPIC_EXISTS yanıtı bu alanı göndermez, topic-lock zincirleme birleşmeyi nihai ACTIVE/HIDDEN hedefe çözer (çözülemiyorsa null), entries/topics doğrudan hedefi döndürür.
+              oneOf:
+                - { type: "null" }
+                - type: object
+                  required: [id, title, url]
+                  properties:
+                    id: { type: string, format: uuid }
+                    title: { type: string }
+                    url: { type: string }
             requestId: { type: string, format: uuid }
     RegistrationInput:
       type: object

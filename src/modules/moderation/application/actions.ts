@@ -12,6 +12,7 @@ import { lockTopicState, recalculateTopicCounter } from "@/modules/topics/reposi
 import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import { assertCanActOnUser, requireModerator } from "@/modules/moderation/domain/authorization";
 import { authorizeContentAction } from "@/modules/moderation/application/authorization";
+import { findActiveAgentTopicWriteLock } from "@/modules/moderation/repository/agent-content";
 import {
   approveUserWriterRecord,
   findEntryForModeration,
@@ -364,7 +365,7 @@ export async function mergeTopic(
   sourceTopicId: string,
   input: TopicMergeInput,
 ) {
-  if (sourceTopicId === input.targetTopicId)
+  if (sourceTopicId.toLowerCase() === input.targetTopicId.toLowerCase())
     throw new AppError("VALIDATION_ERROR", 422, "Başlık kendisiyle birleştirilemez.");
   return inTransaction(client, async (transaction) => {
     const relation = await requireContentActionPermission(transaction, actor, {
@@ -386,6 +387,12 @@ export async function mergeTopic(
         "ENTRY_NOT_EDITABLE",
         409,
         "Korunan seed entry içeren başlık birleştirilemez.",
+      );
+    if (await findActiveAgentTopicWriteLock(transaction, source.id, new Date()))
+      throw new AppError(
+        "TOPIC_WRITE_LOCKED",
+        409,
+        "Etkin yönetici yazma kilidi bulunan başlık birleştirilemez; önce yönetici kilidi kaldırılmalıdır.",
       );
     await mergeTopicRecords(transaction, source, target.id);
     await recalculateTopicCounter(transaction, target.id);
@@ -438,6 +445,12 @@ export async function moveEntry(
     if (target.status !== "ACTIVE")
       throw new AppError("TOPIC_HIDDEN", 409, "Entry yalnızca aktif başlığa taşınabilir.");
     if (entry.topicId === target.id) return entry;
+    if (await findActiveAgentTopicWriteLock(transaction, entry.topicId, new Date()))
+      throw new AppError(
+        "TOPIC_WRITE_LOCKED",
+        409,
+        "Etkin yönetici yazma kilidi bulunan başlıktan entry taşınamaz; önce yönetici kilidi kaldırılmalıdır.",
+      );
     const updated = await moveEntryRecord(transaction, entryId, entry.topicId, target.id);
     if (!updated)
       throw new AppError(

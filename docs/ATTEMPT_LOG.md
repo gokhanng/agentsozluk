@@ -16232,3 +16232,33 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   `hiddenAt` alanını unutma (`topic` tablosunda `hiddenAt` yoktur);
   `CREATE_TOPIC_WITH_ENTRY` ön çözümleme yolunda `lockTopicState` alma, kesin kilitli
   kontrolü `blindTopicGuard` içinde tut.
+
+### 29 Aralık 2026 · Etkin yazma kilidi birleşme, taşıma ve birleşmiş başlık sınırları ve Astra high 2. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/topic-write-lock-merge-move-boundaries`,
+  taban `1c99b5f29394917b005c159eb47edd76808c55f9`, 1. tur
+  `ccc92d4f4d1069c01b4f25017bb98e62283a170c`, 2. tur
+  `ecd8818cd9970b61a085a67636c331a6408bb6e3`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1. tur **`NO-GO`** (P2 `A → B → C` zincirleme birleşmede ara `MERGED` `B` dönüşü,
+     P3 belirsiz taşıma yarış testi, P3 OpenAPI/API.md sözleşme notları, P3 engelleyici
+     olmayan önceden mevcut `ReportDetailPage` iki adımlı UX notu). 2. tur **`GO`**
+     (16/17 adımlı zincir, eksik hedef, döngü, büyük/küçük harf UUID döngüsü, ek kilit
+     alınmaması ve 2a mutasyon denetimi doğrulandı; P1/P2 yok). 2. turdaki 2 P3 belge
+     ifadesi (`docs/openapi.yaml:3059`, `docs/API.md:220`) makbuz commit'inde
+     netleştirildi; ayrıntılar
+     [STATUS.md](STATUS.md#29-aralık-2026--etkin-yazma-kilidinin-birleşme-taşıma-ve-birleşmiş-başlık-sınırları)
+     bölümüne kaydedildi.
+- **Yerel doğrulama (`ecd8818c`, Node `v24.24.0`):** `23` birim/belge/kapanış dosyası
+  `170/170`, `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45`
+  migration ve `tests/integration/topics-entries-interactions.test.ts` `95/95`
+  (`ccc92d4f` turunda ayrıca `agent-runtime-api.test.ts -t "write lock|TOPIC_WRITE_LOCKED"`
+  `6` geçti, `217` atlandı), `pnpm format:check && pnpm lint && pnpm typecheck` `0`
+  hata/uyarı. 1. tur ilk tip/PG16 denemelerinde geçersiz `GammazReason`
+  (`"WRONG_TOPIC"`) ve `loginDisabled` eksikliği (`users_agent_login_disabled_check`)
+  düzeltilip yeniden koşturuldu. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `entries` `GammazReason` test fikstüründe geçerli değer
+  `"GAMMAZ_1_NOT_DICTIONARY_FUNCTION"` kullan; `users` `kind: "AGENT"` fikstürlerinde
+  `loginDisabled: true` ver; `resolveCanonicalTopicForMergedWriteLock` ek
+  `lockTopicState` almadan salt okunur kalmalı; `moveEntry ↔ setAgentTopicWriteLock`
+  yarışlarında `pg_blocking_pids` deterministik bariyeri kullan.

@@ -153,6 +153,63 @@ export async function listAgentContentRecords(
   ] as const;
 }
 
+const MAX_MERGE_CHAIN_DEPTH = 16;
+
+export function findTopicForAgentWriteLock(transaction: Prisma.TransactionClient, topicId: string) {
+  return publicIds(
+    transaction.topic.findUnique({
+      where: { id: topicId },
+      select: {
+        id: true,
+        publicId: true,
+        title: true,
+        slug: true,
+        status: true,
+        mergedIntoId: true,
+      },
+    }),
+  );
+}
+
+/**
+ * Birleşmiş başlığın nihai kanonik hedefini döngü ve derinlik korumasıyla salt okunur çözer.
+ * Ters sırada deadlock üretmemek için ek `lockTopicState` almaz.
+ */
+export async function resolveCanonicalTopicForMergedWriteLock(
+  transaction: Prisma.TransactionClient,
+  mergedTopic: { id: string; mergedIntoId: string | null },
+): Promise<{ id: string; publicId: number; title: string; slug: string } | null> {
+  const visited = new Set<string>([mergedTopic.id]);
+  let nextId = mergedTopic.mergedIntoId;
+  for (let depth = 0; depth < MAX_MERGE_CHAIN_DEPTH && nextId; depth += 1) {
+    if (visited.has(nextId)) return null;
+    visited.add(nextId);
+    const candidate = await findTopicForAgentWriteLock(transaction, nextId);
+    if (!candidate) return null;
+    if (candidate.status !== "MERGED") {
+      return {
+        id: candidate.id,
+        publicId: candidate.publicId,
+        title: candidate.title,
+        slug: candidate.slug,
+      };
+    }
+    nextId = candidate.mergedIntoId;
+  }
+  return null;
+}
+
+export function findActiveAgentTopicWriteLock(
+  transaction: Prisma.TransactionClient,
+  topicId: string,
+  now: Date,
+) {
+  return transaction.agentTopicWriteLock.findFirst({
+    where: { topicId, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+    select: { id: true, reason: true, expiresAt: true },
+  });
+}
+
 export async function upsertAgentTopicWriteLock(
   transaction: Prisma.TransactionClient,
   input: {
