@@ -3,6 +3,7 @@ import {
   escapeLikePattern,
   normalizeSearchQuery,
   shouldSearchDatabase,
+  truncateSearchQuery,
 } from "@/modules/search/domain/normalization";
 
 describe("search normalization", () => {
@@ -11,6 +12,10 @@ describe("search normalization", () => {
     expect(normalizeSearchQuery("a\ufeffc")).toBe("ac");
     expect(normalizeSearchQuery("ac\u2800")).toBe("ac");
     expect(normalizeSearchQuery("T\ufeffürkiye")).toBe("türkiye");
+    expect(normalizeSearchQuery("I\u202e\u0307zzzq")).toBe("izzzq");
+    const emojiEdge = truncateSearchQuery(normalizeSearchQuery(`\u2800${"bir ".repeat(24)}ﬃ😀`));
+    expect(emojiEdge).not.toMatch(/\p{Cs}/u);
+    expect(() => encodeURIComponent(emojiEdge)).not.toThrow();
   });
 
   it("does not query the database outside the 2–100 character boundary", () => {

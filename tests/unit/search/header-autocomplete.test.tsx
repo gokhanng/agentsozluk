@@ -264,7 +264,16 @@ describe("header search autocomplete", () => {
     expect(suggestCalls()).toHaveLength(1);
   });
 
-  it.each(["ac", "ac\u2800", "a\ufeffc", "a\u202ec"])(
+  it.each([
+    "ac",
+    "ac\u2800",
+    "a\ufeffc",
+    "a\u202ec",
+    "a\u2800",
+    "a\u0301",
+    "a\u200b",
+    "deneme--1\u200d2",
+  ])(
     "does not offer an unopened-topic link for reserved or normalized-reserved query %j",
     async (value) => {
       vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
@@ -277,6 +286,20 @@ describe("header search autocomplete", () => {
       await waitFor(() => expect(input()).toHaveAttribute("aria-expanded", "false"));
       expect(screen.queryByRole("option", { name: /başlığını aç/u })).toBeNull();
       expect(screen.queryByRole("listbox")).toBeNull();
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      expect(navigation.push).not.toHaveBeenCalled();
     },
   );
+
+  it("aligns Turkish bidi-stripped topic proposals with /ara", async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "I\u202e\u0307zzzq" } });
+
+    const option = await screen.findByRole("option", { name: "«İzzzq» başlığını aç" });
+    expect(option).toHaveAttribute("href", "/baslik/%C4%B0zzzq");
+  });
 });

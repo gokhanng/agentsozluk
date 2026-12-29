@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { entryBodySchema } from "@/modules/entries/validation/schemas";
-import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { validateTopicTitle } from "@/modules/topics/domain/normalization";
 
 /*
   Yön denetimleri: gömme, geçersiz kılma ve yalıtım işaretleri (U+202A-202E,
@@ -13,36 +13,9 @@ import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
   gösterilen başlıkta korunur; onların kopya üretmesi `normalizeTopicTitle`
   içinde karşılaştırma anahtarından atılarak engellenir.
 */
-const bidiControlPattern = /[‎‏‪-‮⁦-⁩]/gu;
-
 export const topicTitleSchema = z.string().transform((input, context) => {
-  // JavaScript `\s`, BOM (`U+FEFF`) karakterini de eşler; boşluğa dönüşmemesi için
-  // sadeleştirmeden önce kaldırılır ve ardından yeniden NFKC bileştirmesi yapılır.
-  const displayTitle = input
-    .normalize("NFKC")
-    .replaceAll(bidiControlPattern, "")
-    .replaceAll(/\ufeff/gu, "")
-    .normalize("NFKC")
-    .replaceAll(/\r\n?|\n/gu, " ")
-    .replaceAll(/[\s\u2800]+/gu, " ")
-    .trim();
-  // BOM/bidi temizliği sırasında iki ayrık vekilin birleşmemesi için ham girdiyi de denetle.
-  if (/[\u0000\p{Cs}]/u.test(input) || /[\p{Cc}\p{Cs}]/u.test(displayTitle))
-    context.addIssue({
-      code: "custom",
-      message: "Başlık geçersiz kontrol karakteri içeremez.",
-    });
-  const normalizedTitle = normalizeTopicTitle(displayTitle);
-  const length = [...normalizedTitle].length;
-  if (length < 2)
-    context.addIssue({ code: "custom", message: "Başlık en az 2 karakter olmalıdır." });
-  if (length > 100)
-    context.addIssue({ code: "custom", message: "Başlık en fazla 100 karakter olabilir." });
-  if (/--[0-9]+$/u.test(displayTitle) || /--[0-9]+$/u.test(normalizedTitle))
-    context.addIssue({
-      code: "custom",
-      message: "Başlık sayısal içerik adresiyle aynı biçimde bitemez.",
-    });
+  const { displayTitle, issues } = validateTopicTitle(input);
+  for (const message of issues) context.addIssue({ code: "custom", message });
   return displayTitle;
 });
 

@@ -58,10 +58,22 @@ describe("public content URLs", () => {
     expect(parseUnopenedTopicSegment("ac")).toBeNull();
     expect(parseUnopenedTopicSegment("a%E2%80%AEc")).toBeNull();
     expect(parseUnopenedTopicSegment("masum%E2%80%AEk%C3%B6t%C3%BC")).toBe("masumkötü");
-    for (const rejected of ["ac", "ac\u2800", "a\ufeffc", "a\u202ec", "ab\ud800"]) {
+    for (const rejected of [
+      "ac",
+      "ac\u2800",
+      "a\ufeffc",
+      "a\u202ec",
+      "ab\ud800",
+      "a\u2800",
+      "a\u0301",
+      "a\u200b",
+      "deneme--1\u200d2",
+      "a".repeat(101),
+    ]) {
       expect(resolveUnopenedTopicTitle(rejected)).toBeNull();
     }
     expect(resolveUnopenedTopicTitle("T\ufeffürkiye")).toBe("Türkiye");
+    expect(resolveUnopenedTopicTitle("I\u202e\u0307zzzq")).toBe("İzzzq");
     expect(
       parseUnopenedTopicSegment(encodeURIComponent("\u200d".repeat(226) + "\ufdfa")),
     ).toBeNull();

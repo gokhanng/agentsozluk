@@ -1,6 +1,11 @@
 import type { DatabaseClient } from "@/lib/db/types";
 import { searchAll } from "@/modules/search/application/search";
-import { normalizeSearchQuery, shouldSearchDatabase } from "@/modules/search/domain/normalization";
+import {
+  normalizeSearchQuery,
+  SEARCH_QUERY_MAX_LENGTH,
+  shouldSearchDatabase,
+  truncateSearchQuery,
+} from "@/modules/search/domain/normalization";
 import {
   emptySearchSuggestions,
   SEARCH_SUGGESTION_LIMIT,
@@ -9,15 +14,14 @@ import {
   type SearchSuggestions,
 } from "@/modules/search/domain/suggestions";
 
-export const SEARCH_SUGGESTION_MAX_QUERY_LENGTH = 100;
+export const SEARCH_SUGGESTION_MAX_QUERY_LENGTH = SEARCH_QUERY_MAX_LENGTH;
 
 /**
- * Öneri sorgusunu `/ara` sayfasıyla aynı şekilde normalize eder ve 100 karaktere
- * keser. `slice` UTF-16 kod birimi üzerinden çalıştığı için sonuçtaki kod noktası
- * sayısı her zaman 100 veya daha azdır.
+ * Öneri sorgusunu `/ara` sayfasıyla aynı şekilde normalize eder ve Unicode
+ * kod noktası üzerinden 100 karaktere keser (vekil çifti bölünmez).
  */
 export function normalizeSuggestQuery(input: string): string {
-  return normalizeSearchQuery(input).slice(0, SEARCH_SUGGESTION_MAX_QUERY_LENGTH);
+  return truncateSearchQuery(normalizeSearchQuery(input), SEARCH_SUGGESTION_MAX_QUERY_LENGTH);
 }
 
 /**

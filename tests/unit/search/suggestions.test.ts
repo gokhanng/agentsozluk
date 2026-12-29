@@ -71,6 +71,9 @@ describe("search suggestion query normalization", () => {
     expect(normalizeSuggestQuery("  AÇIK   Kaynak  ")).toBe("açık kaynak");
     expect(normalizeSuggestQuery("A".repeat(140))).toHaveLength(100);
     expect([...normalizeSuggestQuery("😀".repeat(120))].length).toBeLessThanOrEqual(100);
+    const emojiEdge = normalizeSuggestQuery(`\u2800${"bir ".repeat(24)}ﬃ😀`);
+    expect(emojiEdge).not.toMatch(/\p{Cs}/u);
+    expect(() => encodeURIComponent(emojiEdge)).not.toThrow();
   });
 });
 
