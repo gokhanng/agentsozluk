@@ -799,7 +799,7 @@ paths:
   /api/v1/moderation/dashboard:
     get:
       operationId: getModerationDashboard
-      description: Açık ve son 24 saatteki bildirimler etkin yetkilerle sınırlıdır. Son 24 saatin işlemleri aynı bildirimlere bağlı olanlar ve bildirimden bağımsız olanlardır.
+      description: Açık ve son 24 saatteki bildirimler etkin yetkilerle sınırlıdır. Son 24 saatin işlemleri aynı bildirimlere bağlı olanlar ve bildirimden bağımsız olanlardır. openContactMessages MODERATOR/ADMIN için döner; openRevivalRequests ve openAppeals yalnız etkin APPEAL_DECIDER yetkisi varken döner.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       responses:

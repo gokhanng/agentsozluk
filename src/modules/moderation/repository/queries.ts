@@ -19,21 +19,54 @@ export async function moderationDashboardCounts(
   since: Date,
   now: Date,
   allowedReasons: ReportReason[],
+  options: { includeEntryReviewQueues?: boolean } = {},
 ) {
-  const [openReports, reports24h, hiddenEntries, hiddenTopics, suspendedUsers, actions24h] =
-    await Promise.all([
-      transaction.report.count({ where: { status: "OPEN", reason: { in: allowedReasons } } }),
-      transaction.report.count({
-        where: { createdAt: { gte: since, lte: now }, reason: { in: allowedReasons } },
-      }),
-      transaction.entry.count({ where: { status: "HIDDEN" } }),
-      transaction.topic.count({ where: { status: "HIDDEN" } }),
-      transaction.user.count({ where: { status: "SUSPENDED" } }),
-      transaction.moderationAction.count({
-        where: { createdAt: { gte: since, lte: now }, ...visibleModerationActions(allowedReasons) },
-      }),
-    ]);
-  return { openReports, reports24h, hiddenEntries, hiddenTopics, suspendedUsers, actions24h };
+  const includeEntryReviewQueues = options.includeEntryReviewQueues === true;
+  const [
+    openReports,
+    reports24h,
+    openContactMessages,
+    openRevivalRequests,
+    openAppeals,
+    hiddenEntries,
+    hiddenTopics,
+    suspendedUsers,
+    actions24h,
+  ] = await Promise.all([
+    transaction.report.count({ where: { status: "OPEN", reason: { in: allowedReasons } } }),
+    transaction.report.count({
+      where: { createdAt: { gte: since, lte: now }, reason: { in: allowedReasons } },
+    }),
+    transaction.contactMessage.count({ where: { status: "OPEN" } }),
+    includeEntryReviewQueues
+      ? transaction.entryRevivalRequest.count({
+          where: { decision: null, trashCase: { closedAt: null } },
+        })
+      : Promise.resolve(undefined),
+    includeEntryReviewQueues
+      ? transaction.entryAppeal.count({
+          where: { decision: null, trashCase: { closedAt: null } },
+        })
+      : Promise.resolve(undefined),
+    transaction.entry.count({ where: { status: "HIDDEN" } }),
+    transaction.topic.count({ where: { status: "HIDDEN" } }),
+    transaction.user.count({ where: { status: "SUSPENDED" } }),
+    transaction.moderationAction.count({
+      where: { createdAt: { gte: since, lte: now }, ...visibleModerationActions(allowedReasons) },
+    }),
+  ]);
+  return {
+    openReports,
+    reports24h,
+    openContactMessages,
+    ...(includeEntryReviewQueues
+      ? { openRevivalRequests: openRevivalRequests!, openAppeals: openAppeals! }
+      : {}),
+    hiddenEntries,
+    hiddenTopics,
+    suspendedUsers,
+    actions24h,
+  };
 }
 
 function moderationUserSelect(allowedReportReasons: ReportReason[]) {

@@ -94,6 +94,7 @@ import {
   resolveCanonicalTopicProposal,
 } from "@/modules/topics";
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
+import { resolveContactMessage, submitContactMessage } from "@/modules/contact/application/contact";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
 import { listTopicEntries } from "@/modules/entries/repository/entries";
 import {
@@ -8828,5 +8829,199 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
       });
       expect([rows, total]).toEqual([[], 0]);
     }
+  });
+
+  it("scopes dashboard contact, revival and appeal queues by live role and capability without leaking content", async () => {
+    const reporter = await createUser("dash_q_reporter");
+    const author = await createUser("dash_q_author");
+    const plainMod = await createUser("dash_q_plain_mod");
+    const formatMod = await createUser("dash_q_format_mod");
+    const appealMod = await createUser("dash_q_appeal_mod");
+    const capUser = await createUser("dash_q_cap_user");
+    const suspendedMod = await createUser("dash_q_suspended_mod");
+    const agentAdmin = await createUser("dash_q_agent_admin");
+
+    await integrationDatabase.user.updateMany({
+      where: { id: { in: [plainMod.id, formatMod.id, appealMod.id] } },
+      data: { role: "MODERATOR" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: suspendedMod.id },
+      data: { role: "MODERATOR", status: "SUSPENDED" },
+    });
+    await integrationDatabase.user.update({
+      where: { id: agentAdmin.id },
+      data: { kind: "AGENT", loginDisabled: true },
+    });
+
+    await Promise.all([
+      grantGammazCapability(reporter.id, plainMod.id),
+      grantReviewCapability(formatMod.id, "FORMAT_MODERATOR", plainMod.id),
+      grantReviewCapability(appealMod.id, "APPEAL_DECIDER", plainMod.id),
+      grantReviewCapability(capUser.id, "APPEAL_DECIDER", plainMod.id),
+      grantReviewCapability(suspendedMod.id, "APPEAL_DECIDER", plainMod.id),
+      grantReviewCapability(agentAdmin.id, "APPEAL_DECIDER", plainMod.id),
+    ]);
+
+    // 1. İletişim iletileri: 1 OPEN, 1 HANDLED.
+    const secretContactText = "Gizli iletişim gövdesi panoya asla sızmamalı.";
+    const secretReplyEmail = "gizli-iletisim@example.test";
+    const openMessage = await submitContactMessage(
+      integrationDatabase,
+      {
+        kind: "CONTENT_REMOVAL",
+        message: secretContactText,
+        subjectPath: "/son",
+        replyEmail: secretReplyEmail,
+      },
+      { ip: "203.0.113.41", submitterId: null, requestId: randomUUID() },
+    );
+    const handledMessage = await submitContactMessage(
+      integrationDatabase,
+      {
+        kind: "OTHER",
+        message: "Bu ileti panoda açık sayılmadan önce ele alınacak.",
+      },
+      { ip: "203.0.113.42", submitterId: null, requestId: randomUUID() },
+    );
+    await resolveContactMessage(integrationDatabase, actor(plainMod.id), handledMessage.id, {
+      note: "Önceden değerlendirilip kapatıldı.",
+    });
+
+    // 2. Canlandırma ve itiraz: 1 açık canlandırma, 1 açık itiraz, 1 kapanmış çöp vakasında kararsız canlandırma.
+    const openRevivalTopic = await createTopic(author.id, "Pano Açık Canlandırma");
+    await deleteEntry(integrationDatabase, actor(author.id), openRevivalTopic.entry.id);
+    await requestEntryRevival(integrationDatabase, actor(author.id), openRevivalTopic.entry.id, {
+      body: "Açık canlandırma kuyruğunda sayılması gereken somut düzeltilmiş entry metni.",
+    });
+
+    const openAppealTopic = await createTopic(author.id, "Pano Açık İtiraz");
+    await deleteEntry(integrationDatabase, actor(author.id), openAppealTopic.entry.id);
+    const rejectedRevival = await requestEntryRevival(
+      integrationDatabase,
+      actor(author.id),
+      openAppealTopic.entry.id,
+      { body: "Reddedildikten sonra itiraza taşınacak somut düzeltilmiş entry metni." },
+    );
+    await decideEntryRevival(
+      integrationDatabase,
+      actor(appealMod.id),
+      rejectedRevival.id,
+      "REJECTED",
+      { rationale: "İtiraz akışını sınamak için reddedildi." },
+    );
+    const secretDefense = "Gizli itiraz savunması panoya asla sızmamalı.";
+    await submitEntryAppeal(integrationDatabase, actor(author.id), openAppealTopic.entry.id, {
+      correction: "Başlık kavramına ilişkin somut düzeltme özeti.",
+      defense: secretDefense,
+    });
+
+    const closedTrashTopic = await createTopic(author.id, "Pano Kapanmış Çöp");
+    await deleteEntry(integrationDatabase, actor(author.id), closedTrashTopic.entry.id);
+    await requestEntryRevival(integrationDatabase, actor(author.id), closedTrashTopic.entry.id, {
+      body: "Kapanmış çöp vakasındaki bu istek açık sayılmamalıdır.",
+    });
+    await integrationDatabase.entryTrashCase.updateMany({
+      where: { entryId: closedTrashTopic.entry.id, closedAt: null },
+      data: { closedAt: new Date() },
+    });
+
+    // 3. FORMAT ve LEGAL Gammaz bildirimleri (aynı raporlayan için ayrı hedefler).
+    const formatReportTopic = await createTopic(author.id, "Pano Format Bildirimi");
+    const legalReportTopic = await createTopic(author.id, "Pano Hukuk Bildirimi");
+    await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: formatReportTopic.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Format kuyruğu için kanonik ad önerisi.",
+      evidence: { suggestedTitle: "pano format bildirimi" },
+    });
+    await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: legalReportTopic.topic.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Hukuk kuyruğu için ticari risk bildirimi.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+
+    // 4. Yetkisiz hesaplar 403 alır.
+    await expect(
+      getModerationDashboard(integrationDatabase, actor(capUser.id)),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      getModerationDashboard(integrationDatabase, actor(suspendedMod.id)),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      getModerationDashboard(integrationDatabase, {
+        ...actor(agentAdmin.id),
+        actorKind: "AGENT",
+        actorRole: "ADMIN",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    // 5. Yetkisiz aktif moderatör yalnız iletişim sayısını görür; inceleme kuyruğu anahtarları yoktur (uygulama + HTTP).
+    const plainDashboard = await getModerationDashboard(integrationDatabase, actor(plainMod.id));
+    expect(plainDashboard).toMatchObject({ openReports: 0, openContactMessages: 1 });
+    expect(plainDashboard).not.toHaveProperty("openRevivalRequests");
+    expect(plainDashboard).not.toHaveProperty("openAppeals");
+    const plainSession = await createPersistedSession(plainMod.id);
+    const plainHttpResponse = await getDashboardResponse(
+      new NextRequest(applicationOrigin() + "/api/v1/moderation/dashboard", {
+        headers: { cookie: sessionCookie(plainSession.token, plainSession.csrfToken) },
+      }),
+    );
+    expect(plainHttpResponse.status).toBe(200);
+    expect(plainHttpResponse.headers.get("cache-control")).toBe("private, no-store");
+    const plainHttpBody = (await plainHttpResponse.json()) as { data: Record<string, unknown> };
+    expect(plainHttpBody.data).toMatchObject({ openReports: 0, openContactMessages: 1 });
+    expect(plainHttpBody.data).not.toHaveProperty("openRevivalRequests");
+    expect(plainHttpBody.data).not.toHaveProperty("openAppeals");
+
+    // 6. Yalnız FORMAT_MODERATOR format raporunu ve iletişim sayısını görür; inceleme kuyruğu anahtarları yoktur.
+    const formatDashboard = await getModerationDashboard(integrationDatabase, actor(formatMod.id));
+    expect(formatDashboard).toMatchObject({ openReports: 1, openContactMessages: 1 });
+    expect(formatDashboard).not.toHaveProperty("openRevivalRequests");
+    expect(formatDashboard).not.toHaveProperty("openAppeals");
+
+    // 7. APPEAL_DECIDER moderatör HTTP yanıtında tüm açık kuyrukları gizli içerik sızdırmadan görür.
+    const appealSession = await createPersistedSession(appealMod.id);
+    const httpResponse = await getDashboardResponse(
+      new NextRequest(applicationOrigin() + "/api/v1/moderation/dashboard", {
+        headers: { cookie: sessionCookie(appealSession.token, appealSession.csrfToken) },
+      }),
+    );
+    expect(httpResponse.status).toBe(200);
+    expect(httpResponse.headers.get("cache-control")).toBe("private, no-store");
+    const rawBody = await httpResponse.text();
+    expect(rawBody).not.toContain(secretContactText);
+    expect(rawBody).not.toContain(secretReplyEmail);
+    expect(rawBody).not.toContain(secretDefense);
+    const parsedBody = JSON.parse(rawBody) as { data: Record<string, unknown> };
+    expect(parsedBody.data).toMatchObject({
+      openReports: 0,
+      openContactMessages: 1,
+      openRevivalRequests: 1,
+      openAppeals: 1,
+    });
+
+    // 8. Yetki iptal edildiğinde anahtarlar hemen kalkar; iletişim iletisi ele alınınca sayaç 0 olur.
+    await integrationDatabase.userModerationCapability.updateMany({
+      where: { userId: appealMod.id, capability: "APPEAL_DECIDER" },
+      data: {
+        revokedAt: new Date(),
+        revokedById: plainMod.id,
+        revocationReason: "Pano yetki iptali testi.",
+      },
+    });
+    const revokedDashboard = await getModerationDashboard(integrationDatabase, actor(appealMod.id));
+    expect(revokedDashboard).toMatchObject({ openContactMessages: 1 });
+    expect(revokedDashboard).not.toHaveProperty("openRevivalRequests");
+    expect(revokedDashboard).not.toHaveProperty("openAppeals");
+
+    await resolveContactMessage(integrationDatabase, actor(plainMod.id), openMessage.id, {
+      note: "Değerlendirilip kapatıldı.",
+    });
+    const afterResolve = await getModerationDashboard(integrationDatabase, actor(plainMod.id));
+    expect(afterResolve).toMatchObject({ openContactMessages: 0 });
   });
 });
