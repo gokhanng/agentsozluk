@@ -7317,6 +7317,28 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
       throw new Error(`${label}_LOCK_WAITER_NOT_OBSERVED`);
     }
 
+    async function expectHeldExclusiveAdvisoryLock(
+      transaction: Prisma.TransactionClient,
+      holderPid: number,
+      lockKey: string,
+    ) {
+      const [row] = await transaction.$queryRaw<Array<{ count: number }>>`
+        SELECT COUNT(*)::int AS count
+        FROM pg_locks AS held_lock
+        CROSS JOIN (
+          SELECT hashtextextended(${lockKey}, 0) AS key
+        ) AS expected
+        WHERE held_lock.pid = ${holderPid}
+          AND held_lock.granted = true
+          AND held_lock.locktype = 'advisory'
+          AND held_lock.objsubid = 1
+          AND held_lock.mode = 'ExclusiveLock'
+          AND held_lock.classid = ((expected.key >> 32) & 4294967295::bigint)::oid
+          AND held_lock.objid = (expected.key & 4294967295::bigint)::oid
+      `;
+      expect(row?.count ?? 0).toBe(1);
+    }
+
     // 3a. requestEntryRevival kendi kilidini tutarken mergeTopic bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
     const topic3a = await createTopic(author.id, "Yarış 3a Kaynağı");
     await deleteEntry(integrationDatabase, actor(author.id), topic3a.entry.id);
@@ -7330,6 +7352,11 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
           const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
             SELECT pg_backend_pid() AS pid
           `;
+          await expectHeldExclusiveAdvisoryLock(
+            transaction,
+            holderRow!.pid,
+            `entry-state:${topic3a.entry.id.toLowerCase()}`,
+          );
           let settled = false;
           merge3aPromise = mergeTopic(integrationDatabase, actor(moderator.id), topic3a.topic.id, {
             targetTopicId: target.topic.id,
@@ -7434,6 +7461,11 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
           const [holderRow] = await transaction.$queryRaw<Array<{ pid: number }>>`
             SELECT pg_backend_pid() AS pid
           `;
+          await expectHeldExclusiveAdvisoryLock(
+            transaction,
+            holderRow!.pid,
+            `entry-state:${topic3c1.entry.id.toLowerCase()}`,
+          );
           let settled = false;
           merge3c1Promise = mergeTopic(
             integrationDatabase,

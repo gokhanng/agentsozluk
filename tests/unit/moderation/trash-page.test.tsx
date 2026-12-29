@@ -183,10 +183,9 @@ describe("TrashPage historical vs current topic display", () => {
       within(openDivergedCard).queryByRole("link", { name: /Güncel Hedef Başlık/ }),
     ).toBeNull();
     expect(within(openDivergedCard).getAllByText("Güncel Hedef Başlık (gizli)")).toHaveLength(2);
-    expect(within(openDivergedCard).getByRole("link", { name: "#602" })).toHaveAttribute(
-      "href",
-      "/entry/602",
-    );
+    expect(
+      Array.from(openDivergedCard.querySelectorAll("a")).map((link) => link.getAttribute("href")),
+    ).toEqual(["/entry/602"]);
 
     const closedDivergedCard = screen.getByRole("link", { name: "#603" }).closest("article")!;
     expect(within(closedDivergedCard).getByText("KAPANDI")).toBeVisible();
@@ -195,10 +194,9 @@ describe("TrashPage historical vs current topic display", () => {
       within(closedDivergedCard).queryByRole("link", { name: /Güncel Hedef Başlık/ }),
     ).toBeNull();
     expect(within(closedDivergedCard).getAllByText("Güncel Hedef Başlık (gizli)")).toHaveLength(2);
-    expect(within(closedDivergedCard).getByRole("link", { name: "#603" })).toHaveAttribute(
-      "href",
-      "/entry/603",
-    );
+    expect(
+      Array.from(closedDivergedCard.querySelectorAll("a")).map((link) => link.getAttribute("href")),
+    ).toEqual(["/entry/603"]);
     expect(
       within(closedDivergedCard).queryByText(
         "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.",
@@ -208,9 +206,8 @@ describe("TrashPage historical vs current topic display", () => {
     const mergedCard = screen.getByRole("link", { name: "#604" }).closest("article")!;
     expect(within(mergedCard).queryByRole("link", { name: /Taşınma Öncesi Başlık/ })).toBeNull();
     expect(within(mergedCard).getByText("Taşınma Öncesi Başlık (birleşmiş)")).toBeVisible();
-    expect(within(mergedCard).getByRole("link", { name: "#604" })).toHaveAttribute(
-      "href",
-      "/entry/604",
-    );
+    expect(
+      Array.from(mergedCard.querySelectorAll("a")).map((link) => link.getAttribute("href")),
+    ).toEqual(["/entry/604"]);
   });
 });

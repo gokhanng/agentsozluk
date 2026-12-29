@@ -172,9 +172,11 @@ describe("EntryReviewPage historical vs destination topic display", () => {
     ).toHaveAttribute("href", "/baslik/guncel-donus-basligi--22");
     expect(
       within(revivalArticle).getByText(
-        "Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı ilk başlık kaydını korur.",
+        "Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz kayıtları değiştirilmez ve ilk başlık kaydını korur.",
       ),
     ).toBeVisible();
+    expect(revivalArticle).not.toHaveTextContent("güncel dönüş başlığında yayımlar");
+    expect(revivalArticle).not.toHaveTextContent("public akışa döner");
 
     await user.click(within(revivalArticle).getByRole("button", { name: "Canlandır" }));
     const revivalDialog = screen.getByRole("alertdialog");
@@ -196,6 +198,13 @@ describe("EntryReviewPage historical vs destination topic display", () => {
     await user.click(within(activeAppealDialog).getByRole("button", { name: "Vazgeç" }));
 
     const hiddenAppealArticle = screen.getByRole("link", { name: "#504" }).closest("article")!;
+    expect(
+      within(hiddenAppealArticle).getByText(
+        "Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz kayıtları değiştirilmez ve ilk başlık kaydını korur.",
+      ),
+    ).toBeVisible();
+    expect(hiddenAppealArticle).not.toHaveTextContent("güncel dönüş başlığında yayımlar");
+    expect(hiddenAppealArticle).not.toHaveTextContent("public akışa döner");
     await user.click(within(hiddenAppealArticle).getByRole("button", { name: "İtirazı kabul et" }));
     const hiddenAppealDialog = screen.getByRole("alertdialog");
     expect(hiddenAppealDialog).toHaveTextContent(
@@ -204,7 +213,14 @@ describe("EntryReviewPage historical vs destination topic display", () => {
     expect(hiddenAppealDialog).not.toHaveTextContent("public akışa döner");
   });
 
-  it("hides accept actions and links while keeping reject actions when destination topic is MERGED", async () => {
+  it("hides accept actions and links while keeping reject actions when a diverged destination topic is MERGED", async () => {
+    const mergedOriginTopic = {
+      id: "12121212-1212-4121-8121-121212121212",
+      publicId: 12,
+      title: "Önceki Taşınma Başlığı",
+      slug: "onceki-tasinma-basligi",
+      status: "MERGED",
+    };
     listRevivalQueue.mockResolvedValue({
       totalItems: 1,
       items: [
@@ -217,8 +233,8 @@ describe("EntryReviewPage historical vs destination topic display", () => {
             source: "AUTHOR_DELETE",
             sourceReason: "Yazar tarafından silindi.",
             openedAt: new Date("2026-12-28T08:00:00.000Z"),
-            topicId: TOPIC_A.id,
-            topic: TOPIC_A,
+            topicId: mergedOriginTopic.id,
+            topic: mergedOriginTopic,
           },
           entry: {
             id: "55555555-5555-4555-8555-555555555599",
@@ -243,12 +259,12 @@ describe("EntryReviewPage historical vs destination topic display", () => {
           id: "77777777-7777-4777-8777-777777777799",
           createdAt: new Date("2026-12-29T09:00:00.000Z"),
           moderationReason: "Yazar tarafından silindi.",
-          topicTitleSnapshot: "İlk Vaka Başlığı",
+          topicTitleSnapshot: "Önceki Taşınma Başlığı Snapshot",
           bodySnapshot: "Birleşmiş başlık itiraz metni.",
           correction: "Düzeltme özeti.",
           defense: "Somut savunma özeti.",
           appellant: { username: "yazar_merged_2" },
-          topic: TOPIC_A,
+          topic: mergedOriginTopic,
           entry: {
             id: "88888888-8888-4888-8888-888888888899",
             publicId: 506,
@@ -260,8 +276,8 @@ describe("EntryReviewPage historical vs destination topic display", () => {
             source: "AUTHOR_DELETE",
             sourceReason: "Yazar tarafından silindi.",
             openedAt: new Date("2026-12-28T09:00:00.000Z"),
-            topicId: TOPIC_A.id,
-            topic: TOPIC_A,
+            topicId: mergedOriginTopic.id,
+            topic: mergedOriginTopic,
           },
         },
       ],
@@ -273,7 +289,16 @@ describe("EntryReviewPage historical vs destination topic display", () => {
     const revivalArticle = screen.getByRole("link", { name: "#505" }).closest("article")!;
     expect(within(revivalArticle).queryByRole("button", { name: "Canlandır" })).toBeNull();
     expect(within(revivalArticle).getByRole("button", { name: "Reddet" })).toBeVisible();
-    expect(within(revivalArticle).queryByRole("link", { name: /İlk Vaka Başlığı/ })).toBeNull();
+    expect(
+      Array.from(revivalArticle.querySelectorAll("a")).map((link) => link.getAttribute("href")),
+    ).toEqual(["/entry/505"]);
+    expect(
+      within(revivalArticle).getByText(
+        "Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz kayıtları değiştirilmez ve ilk başlık kaydını korur.",
+      ),
+    ).toBeVisible();
+    expect(revivalArticle).not.toHaveTextContent("güncel dönüş başlığında yayımlar");
+    expect(revivalArticle).not.toHaveTextContent("public akışa döner");
     expect(
       within(revivalArticle).getByText(
         "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.",
@@ -283,7 +308,16 @@ describe("EntryReviewPage historical vs destination topic display", () => {
     const appealArticle = screen.getByRole("link", { name: "#506" }).closest("article")!;
     expect(within(appealArticle).queryByRole("button", { name: "İtirazı kabul et" })).toBeNull();
     expect(within(appealArticle).getByRole("button", { name: "İtirazı reddet" })).toBeVisible();
-    expect(within(appealArticle).queryByRole("link", { name: /İlk Vaka Başlığı/ })).toBeNull();
+    expect(
+      Array.from(appealArticle.querySelectorAll("a")).map((link) => link.getAttribute("href")),
+    ).toEqual(["/entry/506"]);
+    expect(
+      within(appealArticle).getByText(
+        "Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz kayıtları değiştirilmez ve ilk başlık kaydını korur.",
+      ),
+    ).toBeVisible();
+    expect(appealArticle).not.toHaveTextContent("güncel dönüş başlığında yayımlar");
+    expect(appealArticle).not.toHaveTextContent("public akışa döner");
     expect(
       within(appealArticle).getByText(
         "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.",

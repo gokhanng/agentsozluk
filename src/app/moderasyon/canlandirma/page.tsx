@@ -117,8 +117,8 @@ export default async function EntryReviewPage({
                       {topicContext.historicalTopic.status === "MERGED" ? " (birleşmiş)" : ""}
                     </p>
                     <p className="mt-2 text-muted">
-                      Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı
-                      ilk başlık kaydını korur.
+                      Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz
+                      kayıtları değiştirilmez ve ilk başlık kaydını korur.
                     </p>
                   </div>
                 ) : null}
@@ -253,8 +253,8 @@ export default async function EntryReviewPage({
                       {topicContext.historicalTopic.status === "MERGED" ? " (birleşmiş)" : ""}
                     </p>
                     <p className="mt-2 text-muted">
-                      Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı
-                      ilk başlık kaydını korur.
+                      Entry’nin güncel başlığı ilk vaka başlığından farklıdır; çöp ve itiraz
+                      kayıtları değiştirilmez ve ilk başlık kaydını korur.
                     </p>
                   </div>
                 ) : null}

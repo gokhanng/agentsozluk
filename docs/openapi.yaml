@@ -1050,7 +1050,7 @@ paths:
     post:
       {
         operationId: moveEntry,
-        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED, entry için açık canlandırma veya itiraz incelemesi sürüyorsa 409 TRASH_CASE_CONFLICT döner.",
+        description: "Etkin insan moderatör veya yönetici rolü ve ilgili inceleme yetkisi gerekir. Kayıtlı yanıt, karar sonucu ve hedef eşleşmesinden önce bu koşullar denetlenir. Hedef mevcut aktif başlıkla aynıysa entry değişiklik yapılmadan döner; farklı bir aktif başlığa taşımada kaynak başlıkta etkin yönetici yazma kilidi varsa 409 TOPIC_WRITE_LOCKED, entry için açık canlandırma veya itiraz incelemesi sürüyorsa 409 TRASH_CASE_CONFLICT döner.",
         tags: [Moderation],
         requestBody: { $ref: "#/components/requestBodies/MoveEntry" },
         responses:
