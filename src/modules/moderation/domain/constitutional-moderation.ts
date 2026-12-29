@@ -1,4 +1,8 @@
-import type { GammazReason, ModerationCapabilityName } from "@/modules/moderation/domain/gammaz";
+import {
+  isGammazReason,
+  type GammazReason,
+  type ModerationCapabilityName,
+} from "@/modules/moderation/domain/gammaz";
 
 export const MODERATION_REVIEW_TRACKS = ["FORMAT", "LEGAL"] as const;
 export type ModerationReviewTrack = (typeof MODERATION_REVIEW_TRACKS)[number];
@@ -80,4 +84,107 @@ export function reviewTrackLabel(track: ModerationReviewTrack): string {
 
 export function gammazDecisionLabel(outcome: GammazDecisionOutcome): string {
   return outcome === "ACCEPTED" ? "Gerekçe kabul edildi" : "Gerekçe reddedildi";
+}
+
+export type ReportDetailActionBlockReason =
+  "LEGACY_REPORT" | "TARGET_NOT_FOUND" | "UNSUPPORTED_TARGET" | "OWN_CONTENT";
+
+export interface ReportDetailActionState {
+  blockReason: ReportDetailActionBlockReason | null;
+  canDecide: boolean;
+  canLookupCanonicalMerge: boolean;
+  canApplyContentAction: boolean;
+  canRestoreHiddenEntry: boolean;
+}
+
+export function reportTargetOwnerId(targetType: string, target: unknown): string | null {
+  if (!target || typeof target !== "object") return null;
+  if (targetType === "ENTRY" && "authorId" in target && typeof target.authorId === "string") {
+    return target.authorId;
+  }
+  if (targetType === "TOPIC" && "createdById" in target && typeof target.createdById === "string") {
+    return target.createdById;
+  }
+  if (targetType === "USER" && "id" in target && typeof target.id === "string") {
+    return target.id;
+  }
+  return null;
+}
+
+export function reportDetailActionBlockNotice(reason: ReportDetailActionBlockReason): string {
+  switch (reason) {
+    case "LEGACY_REPORT":
+      return "Tarihsel bildirim yalnızca okunabilir; anayasal Gammaz kararı, içerik işlemi veya geri açma uygulanamaz.";
+    case "TARGET_NOT_FOUND":
+      return "Hedef içerik bulunamadığı için bu bildirim üzerinde karar, içerik işlemi veya geri açma uygulanamaz.";
+    case "UNSUPPORTED_TARGET":
+      return "Bu hedef türü üzerinde anayasal Gammaz kararı veya içerik işlemi uygulanamaz.";
+    case "OWN_CONTENT":
+      return "Kendi içeriğiniz üzerinde moderasyon kararı, içerik işlemi veya geri açma uygulayamazsınız.";
+  }
+}
+
+export function evaluateReportDetailActions(input: {
+  report: {
+    reason: string;
+    status: string;
+    targetType: string;
+    decision: { outcome: string } | null;
+  };
+  target: unknown;
+  viewerId: string;
+  viewerCanFormat: boolean;
+  appliedContentActionType: string | null;
+}): ReportDetailActionState {
+  const { report, target, viewerId, viewerCanFormat, appliedContentActionType } = input;
+  let blockReason: ReportDetailActionBlockReason | null = null;
+  if (!isGammazReason(report.reason)) {
+    blockReason = "LEGACY_REPORT";
+  } else if (!target) {
+    blockReason = "TARGET_NOT_FOUND";
+  } else if (report.targetType !== "ENTRY" && report.targetType !== "TOPIC") {
+    blockReason = "UNSUPPORTED_TARGET";
+  } else {
+    const ownerId = reportTargetOwnerId(report.targetType, target);
+    if (!ownerId || !assertNoModerationConflict({ actorId: viewerId, targetOwnerId: ownerId })) {
+      blockReason = ownerId ? "OWN_CONTENT" : "TARGET_NOT_FOUND";
+    }
+  }
+
+  if (blockReason !== null) {
+    return {
+      blockReason,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+    };
+  }
+
+  const targetStatus =
+    target && typeof target === "object" && "status" in target && typeof target.status === "string"
+      ? target.status
+      : null;
+  const canDecide = report.status === "OPEN";
+  const isAccepted = report.decision?.outcome === "ACCEPTED";
+  const canApplyContentAction = isAccepted && appliedContentActionType === null;
+  const canLookupCanonicalMerge =
+    report.reason === "TOPIC_CANONICALIZATION_REQUEST" &&
+    report.targetType === "TOPIC" &&
+    targetStatus === "ACTIVE" &&
+    (canDecide || canApplyContentAction);
+  const canRestoreHiddenEntry =
+    isAccepted &&
+    appliedContentActionType === "ENTRY_HIDDEN" &&
+    viewerCanFormat &&
+    report.targetType === "ENTRY" &&
+    targetStatus === "HIDDEN";
+
+  return {
+    blockReason: null,
+    canDecide,
+    canLookupCanonicalMerge,
+    canApplyContentAction,
+    canRestoreHiddenEntry,
+  };
 }

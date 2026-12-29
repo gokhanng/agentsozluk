@@ -15,8 +15,10 @@ import { topicPublicUrl } from "@/lib/routing/public-urls";
 import { resolveSuggestedCanonicalTopic } from "@/modules/moderation/application/duplicate-topics";
 import { getModerationReport } from "@/modules/moderation/application/reports";
 import {
+  evaluateReportDetailActions,
   gammazDecisionLabel,
   allowedContentActions,
+  reportDetailActionBlockNotice,
   reviewTrackForGammazReason,
   reviewTrackLabel,
 } from "@/modules/moderation/domain/constitutional-moderation";
@@ -57,12 +59,12 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
     ? reviewTrackForGammazReason(report.reason)
     : null;
   const appliedContentAction = report.decision
-    ? data.moderationActions.find(
+    ? (data.moderationActions.find(
         (action) =>
           action.decisionId === report.decision?.id &&
           action.actionType !== "GAMMAZ_REASON_ACCEPTED" &&
           action.actionType !== "GAMMAZ_REASON_REJECTED",
-      )
+      ) ?? null)
     : null;
   /*
     Kopya başlık raporu (TOPIC_CANONICALIZATION_REQUEST): önerilen başlık sunucuda var olan
@@ -77,13 +79,6 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
     typeof report.evidence.suggestedTitle === "string"
       ? report.evidence.suggestedTitle
       : null;
-  const targetStatus =
-    data.target &&
-    typeof data.target === "object" &&
-    "status" in data.target &&
-    typeof data.target.status === "string"
-      ? data.target.status
-      : null;
   const sourceTitle =
     data.target &&
     typeof data.target === "object" &&
@@ -91,11 +86,15 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
     typeof data.target.title === "string"
       ? data.target.title
       : null;
-  const mergeOpen =
-    report.status === "OPEN" ||
-    (report.decision?.outcome === "ACCEPTED" && appliedContentAction === undefined);
+  const actionBoundary = evaluateReportDetailActions({
+    report,
+    target: data.target,
+    viewerId: session.userId,
+    viewerCanFormat: data.viewerCanFormat,
+    appliedContentActionType: appliedContentAction?.actionType ?? null,
+  });
   const canonicalTopic =
-    suggestedTitle && sourceTitle && mergeOpen
+    actionBoundary.canLookupCanonicalMerge && suggestedTitle && sourceTitle
       ? await resolveSuggestedCanonicalTopic(getDatabase(), suggestedTitle)
       : null;
   const canonical =
@@ -180,11 +179,23 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
         ) : null}
         <section className="surface-card p-6">
           <h2 className="title-section">Hedef önizleme</h2>
-          <pre className="mt-4 overflow-x-auto whitespace-pre-wrap rounded-lg bg-page p-4 text-sm">
-            {JSON.stringify(data.target, null, 2)}
-          </pre>
+          {data.target ? (
+            <pre className="mt-4 overflow-x-auto whitespace-pre-wrap rounded-lg bg-page p-4 text-sm">
+              {JSON.stringify(data.target, null, 2)}
+            </pre>
+          ) : (
+            <p className="mt-3 text-muted">Hedef kayıt bulunamadı.</p>
+          )}
         </section>
-        {canonical && sourceTitle ? (
+        {actionBoundary.blockReason ? (
+          <section className="surface-card p-6">
+            <h2 className="title-section">İşlem sınırı</h2>
+            <p className="mt-2 text-muted">
+              {reportDetailActionBlockNotice(actionBoundary.blockReason)}
+            </p>
+          </section>
+        ) : null}
+        {actionBoundary.canLookupCanonicalMerge && canonical && sourceTitle ? (
           <section className="surface-card p-6">
             <h2 className="title-section">Kopya başlık</h2>
             <p className="mt-2 text-muted">
@@ -201,7 +212,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
                 sourceTitle={sourceTitle}
                 canonical={canonical}
               />
-              {report.status === "OPEN" ? (
+              {actionBoundary.canDecide ? (
                 <ConfirmAction
                   endpoint={`/api/v1/moderation/reports/${report.id}/reject`}
                   label="Aynı değil, reddet"
@@ -216,7 +227,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
             </div>
           </section>
         ) : null}
-        {report.status === "OPEN" && !canonical ? (
+        {actionBoundary.canDecide && !canonical ? (
           <section className="surface-card p-6">
             <h2 className="title-section">Gammaz gerekçesi kararı</h2>
             <div className="mt-4 flex flex-wrap gap-3">
@@ -242,7 +253,8 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
             </div>
           </section>
         ) : null}
-        {report.decision?.outcome === "ACCEPTED" ? (
+        {report.decision?.outcome === "ACCEPTED" &&
+        (appliedContentAction !== null || actionBoundary.canApplyContentAction) ? (
           <section className="surface-card p-6">
             <h2 className="title-section">İçerik işlemi</h2>
             <p className="mt-2 text-muted">
@@ -256,10 +268,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
                   Gizlenen entry'yi geri açma (tek tık, 12 Ekim). Rota vardı ama hiçbir ekrandan
                   çağrılmıyordu; insan entry'si gizlenince geri açılamıyordu.
                 */}
-                {appliedContentAction.actionType === "ENTRY_HIDDEN" &&
-                data.viewerCanFormat &&
-                report.targetType === "ENTRY" &&
-                targetStatus === "HIDDEN" ? (
+                {actionBoundary.canRestoreHiddenEntry ? (
                   <ConfirmAction
                     endpoint={`/api/v1/moderation/entries/${report.targetId}/restore`}
                     label="Geri aç"
@@ -269,7 +278,8 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
                   />
                 ) : null}
               </div>
-            ) : isGammazReason(report.reason) &&
+            ) : actionBoundary.canApplyContentAction &&
+              isGammazReason(report.reason) &&
               (report.targetType === "ENTRY" || report.targetType === "TOPIC") ? (
               <ConstitutionalContentAction
                 reportId={report.id}

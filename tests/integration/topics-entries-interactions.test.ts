@@ -123,6 +123,7 @@ import {
   setCanonicalSeedEntrySuppression,
 } from "@/modules/moderation/application/seed-visibility";
 import { getAuditLogs, getModerationDashboard } from "@/modules/moderation/application/queries";
+import { evaluateReportDetailActions } from "@/modules/moderation/domain/constitutional-moderation";
 import { enforceRateLimit } from "@/modules/rate-limit/application/rate-limit";
 import {
   closeIntegrationDatabase,
@@ -4731,6 +4732,223 @@ describe("reports and moderation with PostgreSQL", () => {
         take: 20,
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+  });
+
+  it("getModerationReport çıktısı evaluateReportDetailActions ile tarihsel ve kendi içeriği sınırlarını uygular", async () => {
+    const ownerMod = await createUser("detail_owner_mod");
+    const otherMod = await createUser("detail_other_mod");
+    const otherAuthor = await createUser("detail_other_author");
+    const reporter = await createUser("detail_reporter");
+    await integrationDatabase.user.updateMany({
+      where: { id: { in: [ownerMod.id, otherMod.id] } },
+      data: { role: "MODERATOR" },
+    });
+    await grantGammazCapability(reporter.id, ownerMod.id);
+    await grantReviewCapability(ownerMod.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(otherMod.id, "FORMAT_MODERATOR");
+
+    const ownTopic = await createTopic(ownerMod.id, "Kendi başlık detayı");
+    const otherTopic = await createTopic(otherAuthor.id, "Başka başlık detayı");
+
+    const ownTopicReport = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: ownTopic.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Kendi başlık için kanonik ad önerisi.",
+      evidence: { suggestedTitle: "Başka başlık detayı" },
+    });
+    const ownEntryReport = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "ENTRY",
+      targetId: ownTopic.entry.id,
+      reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+      details: "Kendi entry hakkında format bildirimi.",
+      evidence: {},
+    });
+    const otherEntryReport = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "ENTRY",
+      targetId: otherTopic.entry.id,
+      reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+      details: "Başka yazarın entry bildirimi.",
+      evidence: {},
+    });
+    const legacyReport = await integrationDatabase.report.create({
+      data: {
+        reporterId: reporter.id,
+        targetType: "TOPIC",
+        targetId: otherTopic.topic.id,
+        reason: "OFF_TOPIC",
+        details: "Tarihsel salt okunur bildirim.",
+      },
+    });
+
+    await decideReport(integrationDatabase, actor(otherMod.id), ownEntryReport.id, "ACCEPTED", {
+      resolutionNote: "Format gerekçesi kabul edildi.",
+    });
+    await setEntryVisibility(integrationDatabase, actor(otherMod.id), ownTopic.entry.id, true, {
+      reason: "Format kararına bağlı gizleme işlemi.",
+      sourceReportId: ownEntryReport.id,
+    });
+
+    const appliedActionType = (
+      report: Awaited<ReturnType<typeof getModerationReport>>["report"],
+      actions: Awaited<ReturnType<typeof getModerationReport>>["moderationActions"],
+    ) =>
+      report.decision
+        ? (actions.find(
+            (action) =>
+              action.decisionId === report.decision?.id &&
+              action.actionType !== "GAMMAZ_REASON_ACCEPTED" &&
+              action.actionType !== "GAMMAZ_REASON_REJECTED",
+          )?.actionType ?? null)
+        : null;
+
+    const ownerTopicDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      ownTopicReport.id,
+    );
+    expect(
+      evaluateReportDetailActions({
+        report: ownerTopicDetail.report,
+        target: ownerTopicDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: ownerTopicDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          ownerTopicDetail.report,
+          ownerTopicDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: "OWN_CONTENT",
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+    });
+
+    const ownerHiddenDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      ownEntryReport.id,
+    );
+    expect(ownerHiddenDetail.viewerCanFormat).toBe(true);
+    expect(
+      evaluateReportDetailActions({
+        report: ownerHiddenDetail.report,
+        target: ownerHiddenDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: ownerHiddenDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          ownerHiddenDetail.report,
+          ownerHiddenDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: "OWN_CONTENT",
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+    });
+
+    const otherHiddenDetail = await getModerationReport(
+      integrationDatabase,
+      actor(otherMod.id),
+      ownEntryReport.id,
+    );
+    expect(
+      evaluateReportDetailActions({
+        report: otherHiddenDetail.report,
+        target: otherHiddenDetail.target,
+        viewerId: otherMod.id,
+        viewerCanFormat: otherHiddenDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          otherHiddenDetail.report,
+          otherHiddenDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: true,
+    });
+
+    const otherOpenDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      otherEntryReport.id,
+    );
+    expect(
+      evaluateReportDetailActions({
+        report: otherOpenDetail.report,
+        target: otherOpenDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: otherOpenDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          otherOpenDetail.report,
+          otherOpenDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: true,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+    });
+
+    await decideReport(integrationDatabase, actor(ownerMod.id), otherEntryReport.id, "ACCEPTED", {
+      resolutionNote: "İçerik işlemi adımı için kabul edildi.",
+    });
+    const otherAcceptedDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      otherEntryReport.id,
+    );
+    expect(
+      evaluateReportDetailActions({
+        report: otherAcceptedDetail.report,
+        target: otherAcceptedDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: otherAcceptedDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          otherAcceptedDetail.report,
+          otherAcceptedDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: true,
+      canRestoreHiddenEntry: false,
+    });
+
+    const legacyDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      legacyReport.id,
+    );
+    expect(
+      evaluateReportDetailActions({
+        report: legacyDetail.report,
+        target: legacyDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: legacyDetail.viewerCanFormat,
+        appliedContentActionType: appliedActionType(
+          legacyDetail.report,
+          legacyDetail.moderationActions,
+        ),
+      }),
+    ).toEqual({
+      blockReason: "LEGACY_REPORT",
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+    });
   });
 
   it("tarihsel bildirime salt okunur erişim korunur ve ek yetkisi olmayan moderatörün ilişkili listesi sınırlıdır", async () => {
