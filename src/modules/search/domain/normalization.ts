@@ -34,7 +34,7 @@ export function compactModerationTopicFilterQuery(input: string): string {
   const chars = [...topicQuery];
   if (chars.length === 0) return "\u200b";
   if (chars.length > SEARCH_QUERY_MAX_LENGTH) {
-    return chars.slice(0, SEARCH_QUERY_MAX_LENGTH + 1).join("");
+    return "a".repeat(SEARCH_QUERY_MAX_LENGTH + 1);
   }
   return topicQuery;
 }
@@ -45,24 +45,24 @@ export function compactModerationUserFilterQuery(input: string): string {
   const collapsed = cleaned.replaceAll(/\s+/gu, " ").trim();
   const chars = [...collapsed];
   if (chars.length > SEARCH_QUERY_MAX_LENGTH) {
-    return chars.slice(0, SEARCH_QUERY_MAX_LENGTH + 1).join("");
+    return "a".repeat(SEARCH_QUERY_MAX_LENGTH + 1);
   }
   return collapsed;
 }
 
-export function compactSeedFilterQuery(input: string): string {
+export function compactSeedFilterQuery(input: string): { query: string; topicOnly: boolean } {
   const cleaned = prepareFilterQuery(input);
-  if (!cleaned) return "";
+  if (!cleaned) return { query: "", topicOnly: false };
   const normalizedLineBreaks = cleaned.replaceAll(/\r\n?|\r/gu, "\n");
   if ([...normalizeEntrySearchText(normalizedLineBreaks)].length <= SEED_BODY_QUERY_MAX_LENGTH) {
-    return normalizedLineBreaks;
+    return { query: normalizedLineBreaks, topicOnly: false };
   }
   const topicQuery = normalizeTopicTitle(cleaned);
   const topicLength = [...topicQuery].length;
   if (topicLength > 0 && topicLength <= SEARCH_QUERY_MAX_LENGTH) {
-    return `${"\u200b".repeat(SEED_BODY_QUERY_MAX_LENGTH + 1 - topicLength)}${topicQuery}`;
+    return { query: topicQuery, topicOnly: true };
   }
-  return "a".repeat(SEED_BODY_QUERY_MAX_LENGTH + 1);
+  return { query: "a".repeat(SEED_BODY_QUERY_MAX_LENGTH + 1), topicOnly: false };
 }
 
 export function escapeLikePattern(input: string): string {

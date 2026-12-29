@@ -19,13 +19,13 @@ import { prepareFilterQuery } from "@/modules/search/domain/normalization";
 export function getCanonicalSeedEntries(
   client: DatabaseExecutor,
   actor: ActorContext,
-  input: { query?: string; skip: number; take: number },
+  input: { query?: string; topicOnly?: boolean; skip: number; take: number },
 ) {
   const query = input.query ? prepareFilterQuery(input.query) : "";
   return inTransaction(client, async (transaction) => {
     await requireAgentAdminInTransaction(transaction, actor);
     return listCanonicalSeedEntries(transaction, {
-      ...(query ? { query } : {}),
+      ...(query ? { query, ...(input.topicOnly ? { topicOnly: true } : {}) } : {}),
       skip: input.skip,
       take: input.take,
     });

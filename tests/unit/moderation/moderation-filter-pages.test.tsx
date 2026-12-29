@@ -80,10 +80,36 @@ describe("moderation filter pages", () => {
     const longSpaced = `a${" ".repeat(10_000)}b`;
     render(await SeedVisibilityPage({ searchParams: Promise.resolve({ q: longSpaced }) }));
     const nextHref = screen.getByRole("link", { name: "Sonraki sayfa" }).getAttribute("href");
-    expect(nextHref).not.toBeNull();
+    expect(nextHref).toBe("?q=a+b&scope=topic&page=2");
+    expect(nextHref).not.toContain("\u200b");
     expect(Buffer.byteLength(nextHref!, "utf8")).toBeLessThan(2048);
-    expect(new URL(nextHref!, "http://localhost").searchParams.get("q")).toBe(
-      `${"\u200b".repeat(118)}a b`,
+
+    cleanup();
+    mocks.getCanonicalSeedEntries.mockResolvedValue([[], 60]);
+    const page2View = await SeedVisibilityPage({
+      searchParams: Promise.resolve({ q: "a b", scope: "topic", page: "2" }),
+    });
+    const { container } = render(page2View);
+    expect(mocks.getCanonicalSeedEntries).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { query: "a b", topicOnly: true, skip: 20, take: 20 },
+    );
+    const page2Input = screen.getByLabelText("Başlık, entry veya yazar ara") as HTMLInputElement;
+    expect(page2Input.value).toBe("a b");
+    expect(page2Input.value).not.toContain("\u200b");
+    expect(container.querySelector('form [name="scope"]')).toBeNull();
+    expect(screen.getByRole("link", { name: "Sonraki sayfa" })).toHaveAttribute(
+      "href",
+      "?q=a+b&scope=topic&page=3",
+    );
+
+    cleanup();
+    render(await SeedVisibilityPage({ searchParams: Promise.resolve({ q: "a bc" }) }));
+    expect(mocks.getCanonicalSeedEntries).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { query: "a bc", skip: 0, take: 20 },
     );
   });
 

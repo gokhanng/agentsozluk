@@ -104,7 +104,7 @@ type CanonicalSeedEntryRow = PublicIds<Prisma.EntryGetPayload<{ select: typeof s
 
 export async function listCanonicalSeedEntries(
   transaction: Prisma.TransactionClient,
-  input: { query?: string; skip: number; take: number },
+  input: { query?: string; topicOnly?: boolean; skip: number; take: number },
 ): Promise<[CanonicalSeedEntryRow[], number]> {
   const cleaned = input.query ? prepareFilterQuery(input.query) : "";
   if (cleaned.length === 0) {
@@ -122,26 +122,34 @@ export async function listCanonicalSeedEntries(
       transaction.entry.count({ where }),
     ]);
   }
-  const bodyQuery = normalizeEntrySearchText(cleaned);
-  const bodyQueryLength = [...bodyQuery].length;
   const topicQuery = normalizeTopicTitle(cleaned);
   const topicQueryLength = [...topicQuery].length;
-  const usernameQuery = normalizeUsernameFilterQuery(cleaned);
   const predicates: Prisma.Sql[] = [];
-  if (bodyQueryLength > 0 && bodyQueryLength <= SEED_BODY_QUERY_MAX_LENGTH) {
-    predicates.push(
-      Prisma.sql`e."normalizedBody" LIKE ${`%${escapeLikePattern(bodyQuery)}%`} ESCAPE E'\\\\'`,
-    );
-  }
-  if (topicQueryLength > 0 && topicQueryLength <= SEARCH_QUERY_MAX_LENGTH) {
-    predicates.push(
-      Prisma.sql`t."normalizedTitle" LIKE ${`%${escapeLikePattern(topicQuery)}%`} ESCAPE E'\\\\'`,
-    );
-  }
-  if (usernameQuery.length > 0 && [...usernameQuery].length <= 30) {
-    predicates.push(
-      Prisma.sql`u."usernameNormalized" LIKE ${`%${escapeLikePattern(usernameQuery)}%`} ESCAPE E'\\\\'`,
-    );
+  if (input.topicOnly) {
+    if (topicQueryLength > 0 && topicQueryLength <= SEARCH_QUERY_MAX_LENGTH) {
+      predicates.push(
+        Prisma.sql`t."normalizedTitle" LIKE ${`%${escapeLikePattern(topicQuery)}%`} ESCAPE E'\\\\'`,
+      );
+    }
+  } else {
+    const bodyQuery = normalizeEntrySearchText(cleaned);
+    const bodyQueryLength = [...bodyQuery].length;
+    const usernameQuery = normalizeUsernameFilterQuery(cleaned);
+    if (bodyQueryLength > 0 && bodyQueryLength <= SEED_BODY_QUERY_MAX_LENGTH) {
+      predicates.push(
+        Prisma.sql`e."normalizedBody" LIKE ${`%${escapeLikePattern(bodyQuery)}%`} ESCAPE E'\\\\'`,
+      );
+    }
+    if (topicQueryLength > 0 && topicQueryLength <= SEARCH_QUERY_MAX_LENGTH) {
+      predicates.push(
+        Prisma.sql`t."normalizedTitle" LIKE ${`%${escapeLikePattern(topicQuery)}%`} ESCAPE E'\\\\'`,
+      );
+    }
+    if (usernameQuery.length > 0 && [...usernameQuery].length <= 30) {
+      predicates.push(
+        Prisma.sql`u."usernameNormalized" LIKE ${`%${escapeLikePattern(usernameQuery)}%`} ESCAPE E'\\\\'`,
+      );
+    }
   }
   if (predicates.length === 0) return [[], 0];
   const rows = await transaction.$queryRaw<Array<{ id: string | null; totalItems: number }>>`

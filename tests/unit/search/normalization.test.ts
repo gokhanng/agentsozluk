@@ -88,22 +88,34 @@ describe("search normalization", () => {
     expect(compactModerationTopicFilterQuery(longSpaced)).toBe("a b");
     expect(compactModerationUserFilterQuery(longSpaced)).toBe("a b");
     const compactSeed = compactSeedFilterQuery(longSpaced);
-    expect([...compactSeed]).toHaveLength(SEED_BODY_QUERY_MAX_LENGTH + 1);
-    expect(normalizeTopicTitle(compactSeed)).toBe("a b");
-    expect(Buffer.byteLength(encodeURIComponent(compactSeed), "utf8")).toBeLessThan(2048);
+    expect(compactSeed).toEqual({ query: "a b", topicOnly: true });
+    expect(compactSeed.query).not.toContain("\u200b");
+    expect(normalizeTopicTitle(compactSeed.query)).toBe("a b");
+    expect(Buffer.byteLength(encodeURIComponent(compactSeed.query), "utf8")).toBeLessThan(2048);
 
     expect(compactModerationTopicFilterQuery("\u200b")).toBe("\u200b");
     expect(compactModerationUserFilterQuery("\u200b")).toBe("\u200b");
-    expect(compactSeedFilterQuery("\u200b")).toBe("\u200b");
+    expect(compactSeedFilterQuery("\u200b")).toEqual({ query: "\u200b", topicOnly: false });
 
-    expect([...compactModerationTopicFilterQuery("a".repeat(10_000))]).toHaveLength(101);
-    expect([...compactModerationUserFilterQuery("a".repeat(10_000))]).toHaveLength(101);
-    expect([...compactSeedFilterQuery("a".repeat(10_000))]).toHaveLength(
-      SEED_BODY_QUERY_MAX_LENGTH + 1,
-    );
+    const spacedOverflow = `${"a".repeat(100)} b`;
+    expect(compactModerationTopicFilterQuery(spacedOverflow)).toBe("a".repeat(101));
+    expect([
+      ...normalizeTopicTitle(compactModerationTopicFilterQuery(spacedOverflow)),
+    ]).toHaveLength(101);
+    expect(compactModerationUserFilterQuery(spacedOverflow)).toBe("a".repeat(101));
+    expect([
+      ...compactModerationUserFilterQuery(spacedOverflow).replaceAll(/\s+/gu, " ").trim(),
+    ]).toHaveLength(101);
+
+    expect(compactModerationTopicFilterQuery("a".repeat(10_000))).toBe("a".repeat(101));
+    expect(compactModerationUserFilterQuery("a".repeat(10_000))).toBe("a".repeat(101));
+    expect(compactSeedFilterQuery("a".repeat(10_000))).toEqual({
+      query: "a".repeat(SEED_BODY_QUERY_MAX_LENGTH + 1),
+      topicOnly: false,
+    });
 
     expect(compactModerationTopicFilterQuery("IŞIK")).toBe("ışık");
     expect(compactModerationUserFilterQuery("IŞIK")).toBe("IŞIK");
-    expect(compactSeedFilterQuery("IŞIK")).toBe("IŞIK");
+    expect(compactSeedFilterQuery("IŞIK")).toEqual({ query: "IŞIK", topicOnly: false });
   });
 });

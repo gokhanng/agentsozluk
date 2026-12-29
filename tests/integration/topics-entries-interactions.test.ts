@@ -82,7 +82,11 @@ import {
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
 import { listTopicEntries } from "@/modules/entries/repository/entries";
-import { compactSeedFilterQuery } from "@/modules/search/domain/normalization";
+import {
+  compactModerationTopicFilterQuery,
+  compactModerationUserFilterQuery,
+  compactSeedFilterQuery,
+} from "@/modules/search/domain/normalization";
 import { lockTopicState } from "@/modules/topics/repository/topics";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
@@ -8434,15 +8438,77 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
       ffiBTopic.topic.id,
       { body: "Başka seed metni." },
     );
+    const ffiBcSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      unrelatedFfiTopic.topic.id,
+      { body: "ffi bc içeren gövde." },
+    );
     const expandedFfiQuery = `ﬃ${" ".repeat(117)}b`;
-    for (const q of [expandedFfiQuery, compactSeedFilterQuery(expandedFfiQuery)]) {
+    const compactExpandedFfi = compactSeedFilterQuery(expandedFfiQuery);
+    expect(compactExpandedFfi).toEqual({ query: "ffi b", topicOnly: true });
+    for (const input of [{ query: expandedFfiQuery }, compactExpandedFfi]) {
       const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
-        query: q,
+        ...input,
         skip: 0,
         take: 20,
       });
       expect(total).toBe(1);
       expect(rows.map((entry) => entry.id)).toEqual([ffiBSeed.id]);
+    }
+    const [ffiBcRows, ffiBcTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: "ffi bc",
+      skip: 0,
+      take: 20,
+    });
+    expect(ffiBcTotal).toBe(1);
+    expect(ffiBcRows.map((entry) => entry.id)).toEqual([ffiBcSeed.id]);
+
+    // P3 (tur 4) — 101. karakter boşluksa sıkıştırılmış sorgu 100 karakterlik kaydı eşlemez.
+    const hundredATitle = "a".repeat(100);
+    const hundredATopic = await createTopicWithFirstEntry(db, actor(author.id), {
+      title: hundredATitle,
+      entryBody: "Yüz karakterlik başlık ilk entry.",
+      canonicalOverride: true,
+    });
+    const [matchedHundredTopics, matchedHundredTopicsTotal] = await getModerationTopics(
+      db,
+      adminActor,
+      { query: hundredATitle, skip: 0, take: 20 },
+    );
+    expect(matchedHundredTopicsTotal).toBe(1);
+    expect(matchedHundredTopics.map((topic) => topic.id)).toEqual([hundredATopic.topic.id]);
+    const spacedOverflow = `${hundredATitle} b`;
+    for (const q of [spacedOverflow, compactModerationTopicFilterQuery(spacedOverflow)]) {
+      const [rows, total] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect([rows, total]).toEqual([[], 0]);
+    }
+    const nfkcHundredDisplayName = `${"ﬃ".repeat(33)}a`;
+    const nfkcHundredQuery = `${"ffi".repeat(33)}a`;
+    const hundredAUser = await createUser("hundred_a_user");
+    await db.user.update({
+      where: { id: hundredAUser.id },
+      data: { displayName: nfkcHundredDisplayName },
+    });
+    const [matchedHundredUsers, matchedHundredUsersTotal] = await getModerationUsers(
+      db,
+      adminActor,
+      { query: nfkcHundredQuery, skip: 0, take: 20 },
+    );
+    expect(matchedHundredUsersTotal).toBe(1);
+    expect(matchedHundredUsers.map((user) => user.id)).toEqual([hundredAUser.id]);
+    const spacedOverflowUser = `${nfkcHundredQuery} b`;
+    for (const q of [spacedOverflowUser, compactModerationUserFilterQuery(spacedOverflowUser)]) {
+      const [rows, total] = await getModerationUsers(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect([rows, total]).toEqual([[], 0]);
     }
   });
 });
