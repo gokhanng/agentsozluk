@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import SwaggerParser from "@apidevtools/swagger-parser";
 
-const methods = ["get", "post", "put", "patch", "delete"] as const;
+const methods = ["get", "head", "post", "put", "patch", "delete"] as const;
 type Method = (typeof methods)[number];
 
 interface OpenApiReference {
@@ -192,6 +192,7 @@ const expectedQueryParameters: Record<string, string[]> = {
     "status",
   ],
   "GET /api/v1/admin/agent-runtime/events": ["afterId", "limit", "poll"],
+  "HEAD /api/v1/admin/agent-runtime/events": ["afterId", "limit", "poll"],
   "GET /api/v1/admin/agents/{agentId}/memories": ["page", "pageSize"],
   "GET /api/v1/admin/agents/{agentId}/life": [
     "cursor",
@@ -1166,7 +1167,7 @@ async function runtimeOperations(): Promise<Set<string>> {
       .split(path.sep)
       .map((part) => part.replace(/^\[([^\]]+)\]$/u, "{$1}"))
       .join("/")}`;
-    const matcher = /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(/gu;
+    const matcher = /export\s+(?:async\s+)?function\s+(GET|HEAD|POST|PUT|PATCH|DELETE)\s*\(/gu;
     for (const match of source.matchAll(matcher))
       operations.add(operationKey(match[1]!, routePath));
   }
@@ -1228,7 +1229,7 @@ async function main(): Promise<void> {
         ? ["runtimeBearer"]
         : publicOperations.has(key)
           ? []
-          : method === "get"
+          : method === "get" || method === "head"
             ? ["sessionCookie"]
             : ["sessionCookie", "csrfHeader"];
       if (!hasExactSecurity(effectiveSecurity, expectedSecurity))

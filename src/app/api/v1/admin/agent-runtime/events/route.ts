@@ -5,11 +5,7 @@ import { getDatabase } from "@/lib/db/client";
 import { runApi, success } from "@/lib/http/api";
 import { AppError } from "@/lib/http/errors";
 import { createAdminRuntimeEventsStream } from "@/lib/http/runtime-events-stream";
-import {
-  authorizeAgentAdmin,
-  listRuntimeEvents,
-  listRuntimeEventsForActiveSession,
-} from "@/modules/agents";
+import { authorizeAgentAdmin, listRuntimeEventsForActiveSession } from "@/modules/agents";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 
 export const runtime = "nodejs";
@@ -61,7 +57,11 @@ async function handleEventsRequest(request: NextRequest, headOnly: boolean) {
     }
     if (isPoll) {
       return success(
-        await listRuntimeEvents(getDatabase(), actor, {
+        await listRuntimeEventsForActiveSession(getDatabase(), {
+          rawSessionToken,
+          expectedSessionId: session.id,
+          expectedUserId: session.userId,
+          requestId: context.requestId,
           ...(afterId !== undefined ? { afterId } : {}),
           take,
           includeTechnical,

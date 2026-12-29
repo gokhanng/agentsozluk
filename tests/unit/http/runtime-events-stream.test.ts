@@ -1,4 +1,6 @@
 import { getEventListeners } from "node:events";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE_NAME } from "@/config/app";
@@ -13,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   requestSession: vi.fn(),
   sessionToken: vi.fn(),
   authorizeAgentAdmin: vi.fn(),
-  listRuntimeEvents: vi.fn(),
   listRuntimeEventsForActiveSession: vi.fn(),
   getDatabase: vi.fn(),
 }));
@@ -25,7 +26,6 @@ vi.mock("@/lib/auth/request-session", () => ({
 
 vi.mock("@/modules/agents", () => ({
   authorizeAgentAdmin: mocks.authorizeAgentAdmin,
-  listRuntimeEvents: mocks.listRuntimeEvents,
   listRuntimeEventsForActiveSession: mocks.listRuntimeEventsForActiveSession,
 }));
 
@@ -384,7 +384,6 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     mocks.requestSession.mockReset();
     mocks.sessionToken.mockReset();
     mocks.authorizeAgentAdmin.mockReset();
-    mocks.listRuntimeEvents.mockReset();
     mocks.listRuntimeEventsForActiveSession.mockReset();
     const db = {};
     const session = makeSession();
@@ -392,7 +391,6 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     mocks.requestSession.mockResolvedValue(session);
     mocks.sessionToken.mockReturnValue("raw-token-1");
     mocks.authorizeAgentAdmin.mockResolvedValue(undefined);
-    mocks.listRuntimeEvents.mockResolvedValue([{ id: "10", eventType: "TEST" }]);
     mocks.listRuntimeEventsForActiveSession.mockResolvedValue([{ id: "10", eventType: "TEST" }]);
   });
 
@@ -409,7 +407,6 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     expect(response.headers.get("Cache-Control")).toBe(SSE_CACHE_CONTROL);
 
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
     expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
 
@@ -436,7 +433,6 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     }
 
     expect(mocks.authorizeAgentAdmin).toHaveBeenCalledTimes(4);
-    expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
     expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -464,7 +460,6 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     );
     expect(invalidHead.status).toBe(422);
     expect(invalidHead.body).toBeNull();
-    expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
     expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
   });
 
@@ -494,14 +489,23 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("validates afterId and Last-Event-ID strictly", async () => {
+  it("validates afterId and Last-Event-ID strictly via listRuntimeEventsForActiveSession and matches OpenAPI RuntimeEventCursor", async () => {
+    const openapi = readFileSync(path.resolve(process.cwd(), "docs/openapi.yaml"), "utf8");
+    const match = openapi.match(/RuntimeEventCursor:\s[\s\S]*?pattern:\s*"([^"]+)"/u);
+    expect(match).not.toBeNull();
+    const cursorRegex = new RegExp(match![1]!);
+
     const precedenceRes = await GET(
       makeRequest("/api/v1/admin/agent-runtime/events?poll=1&afterId=42", {
         headers: { "last-event-id": "10" },
       }),
     );
     expect(precedenceRes.status).toBe(200);
-    expect(mocks.listRuntimeEvents).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), {
+    expect(mocks.listRuntimeEventsForActiveSession).toHaveBeenLastCalledWith(expect.anything(), {
+      rawSessionToken: "raw-token-1",
+      expectedSessionId: "session-1",
+      expectedUserId: "user-admin-1",
+      requestId: expect.any(String),
       afterId: 42n,
       take: 50,
       includeTechnical: false,
@@ -513,7 +517,11 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
       }),
     );
     expect(fallbackRes.status).toBe(200);
-    expect(mocks.listRuntimeEvents).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), {
+    expect(mocks.listRuntimeEventsForActiveSession).toHaveBeenLastCalledWith(expect.anything(), {
+      rawSessionToken: "raw-token-1",
+      expectedSessionId: "session-1",
+      expectedUserId: "user-admin-1",
+      requestId: expect.any(String),
       afterId: 42n,
       take: 50,
       includeTechnical: false,
@@ -523,20 +531,69 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
       makeRequest(`/api/v1/admin/agent-runtime/events?poll=1&afterId=${MAX_PG_BIGINT}`),
     );
     expect(maxRes.status).toBe(200);
-    expect(mocks.listRuntimeEvents).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), {
+    expect(mocks.listRuntimeEventsForActiveSession).toHaveBeenLastCalledWith(expect.anything(), {
+      rawSessionToken: "raw-token-1",
+      expectedSessionId: "session-1",
+      expectedUserId: "user-admin-1",
+      requestId: expect.any(String),
       afterId: BigInt(MAX_PG_BIGINT),
       take: 50,
       includeTechnical: false,
     });
 
-    const invalidIds = ["0", "00", "01", "-1", "abc", " 42", OVER_MAX_PG_BIGINT];
-    for (const invalidId of invalidIds) {
-      const url = `/api/v1/admin/agent-runtime/events?poll=1&afterId=${encodeURIComponent(invalidId)}`;
-      const res = await GET(makeRequest(url));
-      expect(res.status).toBe(422);
-      const body = (await res.json()) as { error: { code: string } };
-      expect(body.error.code).toBe("VALIDATION_ERROR");
+    const candidates = [
+      "",
+      "1",
+      "42",
+      "999999999999999999",
+      "1000000000000000000",
+      "9223372036854775806",
+      MAX_PG_BIGINT,
+      "0",
+      "00",
+      "01",
+      "-1",
+      "abc",
+      " 42",
+      "4 2",
+      OVER_MAX_PG_BIGINT,
+      "9223372036854775810",
+      "9223372100000000000",
+      "9999999999999999999",
+    ];
+    for (const candidate of candidates) {
+      const expectedQueryStatus = cursorRegex.test(candidate) ? 200 : 422;
+      const queryRes = await GET(
+        makeRequest(
+          `/api/v1/admin/agent-runtime/events?poll=1&afterId=${encodeURIComponent(candidate)}`,
+        ),
+      );
+      expect(queryRes.status, `afterId=${JSON.stringify(candidate)}`).toBe(expectedQueryStatus);
+      if (expectedQueryStatus === 422) {
+        const body = (await queryRes.json()) as { error: { code: string } };
+        expect(body.error.code).toBe("VALIDATION_ERROR");
+      }
+
+      // Per Fetch / RFC 9110, Headers trims leading/trailing HTTP OWS on header field values.
+      const expectedHeaderStatus = cursorRegex.test(candidate.trim()) ? 200 : 422;
+      const headerRes = await GET(
+        makeRequest("/api/v1/admin/agent-runtime/events?poll=1", {
+          headers: { "last-event-id": candidate },
+        }),
+      );
+      expect(headerRes.status, `Last-Event-ID=${JSON.stringify(candidate)}`).toBe(
+        expectedHeaderStatus,
+      );
     }
+
+    const headFallbackRes = await HEAD(
+      makeRequest("/api/v1/admin/agent-runtime/events?afterId=", {
+        method: "HEAD",
+        headers: { "last-event-id": "42" },
+      }),
+    );
+    expect(headFallbackRes.status).toBe(200);
+    expect(headFallbackRes.body).toBeNull();
   });
 
   it("wires atomic session check, passes isAborted bound to cancel, and closes on auth errors", async () => {

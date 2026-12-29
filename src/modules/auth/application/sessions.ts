@@ -61,54 +61,35 @@ export async function issueSession(
   };
 }
 
-export async function authenticateSessionInTransaction(
-  transaction: TransactionClient,
-  rawToken: string | undefined,
-  options: { extendExpiration?: boolean } = {},
-): Promise<AuthenticatedSession | null> {
-  if (!rawToken) return null;
-  const session = await findSessionByTokenHash(transaction, sha256(rawToken));
-  const now = new Date();
-  if (
-    !session ||
-    session.revokedAt ||
-    session.expiresAt <= now ||
-    session.user.status === "DEACTIVATED"
-  )
-    return null;
-  const proposedUpdate = sessionUpdate(
-    session.lastUsedAt,
-    session.expiresAt,
-    now,
-    getEnvironment().SESSION_TTL_DAYS,
-  );
-  const update =
-    options.extendExpiration === false || session.userAgent === operatorSessionUserAgent
-      ? { ...(proposedUpdate.lastUsedAt ? { lastUsedAt: proposedUpdate.lastUsedAt } : {}) }
-      : proposedUpdate;
-  if (Object.keys(update).length > 0) await touchSession(transaction, session.id, update);
-  return { ...session, ...update, expiryExtended: Boolean(update.expiresAt) };
-}
-
 export async function authenticateSession(
   client: DatabaseClient,
   rawToken: string | undefined,
   options: { extendExpiration?: boolean } = {},
 ): Promise<AuthenticatedSession | null> {
   if (!rawToken) return null;
-  return client.$transaction((transaction) =>
-    authenticateSessionInTransaction(transaction, rawToken, options),
-  );
-}
-
-export async function requireSessionInTransaction(
-  transaction: TransactionClient,
-  rawToken: string | undefined,
-  options: { extendExpiration?: boolean } = {},
-): Promise<AuthenticatedSession> {
-  const session = await authenticateSessionInTransaction(transaction, rawToken, options);
-  if (!session) throw new AppError("AUTH_REQUIRED", 401, "Bu işlem için giriş yapmalısınız.");
-  return session;
+  return client.$transaction(async (transaction) => {
+    const session = await findSessionByTokenHash(transaction, sha256(rawToken));
+    const now = new Date();
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt <= now ||
+      session.user.status === "DEACTIVATED"
+    )
+      return null;
+    const proposedUpdate = sessionUpdate(
+      session.lastUsedAt,
+      session.expiresAt,
+      now,
+      getEnvironment().SESSION_TTL_DAYS,
+    );
+    const update =
+      options.extendExpiration === false || session.userAgent === operatorSessionUserAgent
+        ? { ...(proposedUpdate.lastUsedAt ? { lastUsedAt: proposedUpdate.lastUsedAt } : {}) }
+        : proposedUpdate;
+    if (Object.keys(update).length > 0) await touchSession(transaction, session.id, update);
+    return { ...session, ...update, expiryExtended: Boolean(update.expiresAt) };
+  });
 }
 
 export async function assertSessionStillActiveInTransaction(
