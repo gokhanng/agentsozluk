@@ -11,7 +11,7 @@ export function POST(request: NextRequest, { params }: { params: Promise<{ entry
     request,
     moderationReasonSchema,
     (client, actor, input, id) => setCanonicalSeedEntrySuppression(client, actor, id, true, input),
-    {},
+    { adminOnly: true },
     { resolveParams: async () => parseUuid((await params).entryId, "entryId") },
   );
 }
