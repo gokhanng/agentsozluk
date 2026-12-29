@@ -409,4 +409,100 @@ describe("header search autocomplete", () => {
     fireEvent.keyDown(input(), { key: "Enter" });
     expect(navigation.push).toHaveBeenCalledWith("/baslik/world");
   });
+
+  it("clears an active selection immediately when the query changes so Enter submits the form during debounce", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <div onSubmit={onSubmit}>
+        <SearchAutocomplete inputId="header-search" className="w-full" />
+      </div>,
+    );
+
+    await user.click(input());
+    await user.keyboard("ya");
+    await screen.findByRole("listbox");
+    await user.keyboard("{ArrowDown}");
+    expect(input()).toHaveAttribute("aria-activedescendant", "header-search-baslik-0");
+
+    fireEvent.change(input(), { target: { value: "yaz" } });
+    expect(input()).not.toHaveAttribute("aria-activedescendant");
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{Enter}");
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves keyboard selection when returning to the already loaded query before debounce expires", async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+    expect(suggestCalls()).toHaveLength(1);
+
+    fireEvent.change(input(), { target: { value: "zzzqx" } });
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(suggestCalls()).toHaveLength(1);
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).toHaveBeenCalledWith("/baslik/zzzq");
+  });
+
+  it("keeps the loaded query selection when an in-flight alternate query is aborted and resolves late", async () => {
+    let resolveSecond!: (response: Response) => void;
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ topics: [], users: [] }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+
+    fireEvent.change(input(), { target: { value: "zzzqx" } });
+    await waitFor(() => expect(suggestCalls()).toHaveLength(2));
+    const secondSignal = (suggestCalls()[1]?.[1] as RequestInit | undefined)?.signal;
+
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    expect(secondSignal?.aborted).toBe(true);
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    resolveSecond(
+      jsonResponse({
+        topics: [{ title: "geç gelen öneri", url: "/baslik/gec-gelen-oneri--9" }],
+        users: [],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(suggestCalls()).toHaveLength(2);
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(navigation.push).toHaveBeenCalledWith("/baslik/zzzq");
+  });
+
+  it("refetches when the query drops below two characters and returns to the same term", async () => {
+    vi.mocked(fetch).mockImplementation(() =>
+      Promise.resolve(jsonResponse({ topics: [], users: [] })),
+    );
+    renderSearch();
+
+    input().focus();
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+    expect(suggestCalls()).toHaveLength(1);
+
+    fireEvent.change(input(), { target: { value: "z" } });
+    await waitFor(() => expect(input()).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.change(input(), { target: { value: "zzzq" } });
+    await waitFor(() => expect(suggestCalls()).toHaveLength(2));
+    await screen.findByRole("option", { name: "«zzzq» başlığını aç" });
+  });
 });

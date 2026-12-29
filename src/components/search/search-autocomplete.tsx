@@ -59,6 +59,7 @@ export function SearchAutocomplete({
   const [activeIndex, setActiveIndex] = useState(-1);
   const inputElement = useRef<HTMLInputElement | null>(null);
   const listElement = useRef<HTMLDivElement | null>(null);
+  const loadedSuggestionQueryRef = useRef("");
 
   const listboxId = `${inputId}-oneriler`;
 
@@ -71,16 +72,19 @@ export function SearchAutocomplete({
   useEffect(() => {
     if (characterLength(trimmedQuery) < MIN_QUERY_LENGTH || /[\u0000\p{Cs}]/u.test(trimmedQuery)) {
       // 2 karakter altı veya saklanamayan karakter: istek yok, açık liste varsa kapanır.
+      loadedSuggestionQueryRef.current = "";
       setSuggestions(null);
       setSuggestedFor("");
       setOpen(false);
       setActiveIndex(-1);
       return;
     }
+    if (loadedSuggestionQueryRef.current === trimmedQuery) return;
     let encodedTerm: string;
     try {
       encodedTerm = encodeURIComponent(trimmedQuery);
     } catch {
+      loadedSuggestionQueryRef.current = "";
       setSuggestions(null);
       setSuggestedFor("");
       setOpen(false);
@@ -103,6 +107,7 @@ export function SearchAutocomplete({
         })
         .then((response) => {
           if (controller.signal.aborted || response === null) return;
+          loadedSuggestionQueryRef.current = trimmedQuery;
           setSuggestions({ topics: response.topics ?? [], users: response.users ?? [] });
           setSuggestedFor(trimmedQuery);
           setActiveIndex(-1);
@@ -112,6 +117,7 @@ export function SearchAutocomplete({
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
           if (error instanceof DOMException && error.name === "AbortError") return;
+          loadedSuggestionQueryRef.current = "";
           setSuggestions(null);
           setSuggestedFor("");
           setOpen(false);
@@ -279,8 +285,14 @@ export function SearchAutocomplete({
           value={query}
           onChange={(event) => {
             const nextValue = event.target.value;
+            const nextTrimmed = nextValue.trim();
             setQuery(nextValue);
-            if (nextValue.trim() !== trimmedQuery) setActiveIndex(-1);
+            if (nextTrimmed !== trimmedQuery) {
+              setActiveIndex(-1);
+              if (nextTrimmed === suggestedFor && suggestions !== null) {
+                setOpen(inputElement.current === document.activeElement);
+              }
+            }
           }}
           onKeyDown={onKeyDown}
           onFocus={() => {

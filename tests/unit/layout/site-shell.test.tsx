@@ -242,6 +242,219 @@ describe("site shell topic navigation", () => {
     expect(screen.queryByRole("dialog", { name: "Başlık menüsü" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Gündem başlığı/u })).toBeInTheDocument();
   });
+
+  it("updates the mobile drawer focus trap after delayed initial results arrive", async () => {
+    let resolveInitial!: (value: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveInitial = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Başlık menüsünü aç" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Başlık menüsü" });
+    const closeButton = within(dialog).getByRole("button", { name: "Başlık menüsünü kapat" });
+    expect(closeButton).toHaveFocus();
+
+    resolveInitial(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "00000000-0000-4000-8000-000000000201",
+              publicId: 201,
+              title: "Geciken başlık",
+              slug: "geciken-baslik",
+              entryCount: 5,
+              activeEntryCount: 5,
+            },
+          ],
+          meta: { hasNextPage: true, totalItems: 21 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const refreshButton = await within(dialog).findByRole("button", {
+      name: "Gündem başlıklarını yenile",
+    });
+    const topicLink = await within(dialog).findByRole("link", { name: /Geciken başlık/u });
+    const moreButton = await within(dialog).findByRole("button", {
+      name: "Daha fazla başlık yükle",
+    });
+
+    await waitFor(() => expect(refreshButton).toBeEnabled());
+    closeButton.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    moreButton.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(refreshButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(moreButton).toHaveFocus();
+    expect(topicLink).toHaveAttribute("href", "/baslik/geciken-baslik--201?window=24h");
+  });
+
+  it("moves focus to newly loaded topics after the last page removes load more and wraps cleanly", async () => {
+    const user = userEvent.setup();
+    render(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Başlık menüsünü aç" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Başlık menüsü" });
+    const moreButton = await within(dialog).findByRole("button", {
+      name: "Daha fazla başlık yükle",
+    });
+    await user.click(moreButton);
+
+    const lastTopicLink = await within(dialog).findByRole("link", {
+      name: /Gündem başlığı devam/u,
+    });
+    await waitFor(() =>
+      expect(within(dialog).queryByRole("button", { name: "Daha fazla başlık yükle" })).toBeNull(),
+    );
+    await waitFor(() => expect(lastTopicLink).toHaveFocus());
+
+    const refreshButton = within(dialog).getByRole("button", {
+      name: "Gündem başlıklarını yenile",
+    });
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(refreshButton).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(lastTopicLink).toHaveFocus();
+
+    // Odak panel dışına düşerse Tab ilk, Shift+Tab son canlı öğeye sarar.
+    lastTopicLink.blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(refreshButton).toHaveFocus();
+    refreshButton.blur();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(lastTopicLink).toHaveFocus();
+  });
+
+  it("ignores stale aborted feed and load-more responses after refresh or route change", async () => {
+    let resolveFirstFeed!: (value: Response) => void;
+    let resolveStaleMore!: (value: Response) => void;
+    let callIndex = 0;
+    vi.mocked(fetch).mockImplementation(() => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirstFeed = resolve;
+        });
+      }
+      if (callIndex === 2) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "00000000-0000-4000-8000-000000000301",
+                  publicId: 301,
+                  title: "Güncel Son başlığı",
+                  slug: "guncel-son-basligi",
+                  entryCount: 4,
+                  activeEntryCount: 4,
+                },
+              ],
+              meta: { hasNextPage: true, totalItems: 25 },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+      if (callIndex === 3) {
+        return new Promise<Response>((resolve) => {
+          resolveStaleMore = resolve;
+        });
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "00000000-0000-4000-8000-000000000302",
+                publicId: 302,
+                title: "Yenilenmiş başlık",
+                slug: "yenilenmis-baslik",
+                entryCount: 8,
+                activeEntryCount: 8,
+              },
+            ],
+            meta: { hasNextPage: false, totalItems: 1 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    });
+
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    navigation.pathname = "/son";
+    rerender(
+      <SiteShell viewer={null}>
+        <main id="ana-icerik">İçerik</main>
+      </SiteShell>,
+    );
+
+    await screen.findByRole("link", { name: /Güncel Son başlığı/u });
+    resolveFirstFeed(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "00000000-0000-4000-8000-000000000300",
+              publicId: 300,
+              title: "Eski iptal edilen başlık",
+              slug: "eski-iptal-edilen-baslik",
+              entryCount: 1,
+              activeEntryCount: 1,
+            },
+          ],
+          meta: { hasNextPage: false, totalItems: 1 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("link", { name: /Eski iptal edilen başlık/u })).toBeNull();
+    expect(screen.getByRole("link", { name: /Güncel Son başlığı/u })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Daha fazla başlık yükle" }));
+    await user.click(screen.getByRole("button", { name: "Son başlıklarını yenile" }));
+    await screen.findByRole("link", { name: /Yenilenmiş başlık/u });
+
+    resolveStaleMore(
+      new Response(JSON.stringify({ error: { message: "fail" } }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText(/Devamı yüklenemedi/u)).toBeNull();
+    expect(screen.getByRole("link", { name: /Yenilenmiş başlık/u })).toBeInTheDocument();
+  });
 });
 
 describe("header search on narrow viewports", () => {

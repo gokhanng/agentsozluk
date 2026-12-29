@@ -43,6 +43,18 @@ const headerNavItems = [
 ] as const;
 
 const TOPIC_INDEX_SCROLL_PREFIX = "ajan_topic_index_scroll";
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+    (element) =>
+      !element.hidden &&
+      element.getAttribute("aria-hidden") !== "true" &&
+      !element.closest("[hidden], [aria-hidden='true']"),
+  );
+}
 
 /**
  * Footer bağlantıları da `.link-quiet` ailesinden. Elle yazılmış hâl aynı şeyi
@@ -140,6 +152,7 @@ function TopicNavigation({
           return (
             <Link
               key={topic.id}
+              data-topic-id={topic.id}
               href={href}
               {...(onNavigate ? { onClick: onNavigate } : {})}
               aria-current={active ? "page" : undefined}
@@ -228,6 +241,9 @@ export function SiteShell({
   const drawer = useRef<HTMLElement>(null);
   const desktopSidebar = useRef<HTMLElement>(null);
   const loadMoreController = useRef<AbortController | null>(null);
+  const pendingDrawerFocusRef = useRef<
+    { kind: "refresh" } | { kind: "loadMore"; previousTopicIds: Set<string> } | null
+  >(null);
 
   useEffect(() => {
     setHydrated(true);
@@ -246,17 +262,20 @@ export function SiteShell({
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (controller.signal.aborted) return;
         if (!response.ok) throw new Error("GUNDEM_FETCH_FAILED");
         const body = (await response.json()) as {
           data: SidebarTopic[];
           meta: { hasNextPage: boolean };
         };
+        if (controller.signal.aborted) return;
         setTopics(body.data);
         setPage(1);
         setHasMore(body.meta.hasNextPage);
         setError(false);
       })
       .catch((fetchError: unknown) => {
+        if (controller.signal.aborted) return;
         if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
         setError(true);
       })
@@ -280,11 +299,15 @@ export function SiteShell({
     window.sessionStorage.setItem(scrollStorageKey(indexFeed), "0");
     if (desktopSidebar.current) desktopSidebar.current.scrollTop = 0;
     if (drawer.current) drawer.current.scrollTop = 0;
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
+    setLoading(true);
+    setLoadingMore(false);
     setRefreshVersion((version) => version + 1);
   };
 
   const loadMore = () => {
-    if (loadingMore) return;
+    if (loading || loadingMore) return;
     const controller = new AbortController();
     loadMoreController.current?.abort();
     loadMoreController.current = controller;
@@ -295,11 +318,13 @@ export function SiteShell({
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         if (!response.ok) throw new Error("TOPIC_INDEX_CONTINUATION_FAILED");
         const body = (await response.json()) as {
           data: SidebarTopic[];
           meta: { hasNextPage: boolean };
         };
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         setTopics((current) => {
           const knownIds = new Set(current.map(({ id }) => id));
           return [...current, ...body.data.filter(({ id }) => !knownIds.has(id))];
@@ -308,6 +333,7 @@ export function SiteShell({
         setHasMore(body.meta.hasNextPage);
       })
       .catch((fetchError: unknown) => {
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
         setLoadMoreError(true);
       })
@@ -363,19 +389,33 @@ export function SiteShell({
     const trigger = menuButton.current;
     document.body.style.overflow = "hidden";
     const panel = drawer.current;
-    const focusable = panel?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    );
-    focusable?.[0]?.focus();
+    const initialFocusable = getFocusableElements(panel);
+    (initialFocusable[0] ?? panel)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
-      if (event.key !== "Tab" || !focusable?.length) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDrawerOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = getFocusableElements(panel);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel?.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !panel?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+        return;
+      }
+      if (event.shiftKey && (active === first || active === panel)) {
         event.preventDefault();
         last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first?.focus();
       }
@@ -387,6 +427,46 @@ export function SiteShell({
       trigger?.focus();
     };
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      pendingDrawerFocusRef.current = null;
+      return;
+    }
+    const pending = pendingDrawerFocusRef.current;
+    if (!pending) return;
+    if (pending.kind === "refresh" && loading) return;
+    if (pending.kind === "loadMore" && loadingMore) return;
+    pendingDrawerFocusRef.current = null;
+    const panel = drawer.current;
+    if (!panel) return;
+    const active = document.activeElement;
+    if (active && panel.contains(active) && active !== panel) return;
+    if (pending.kind === "loadMore") {
+      const nextTopicLink = [...panel.querySelectorAll<HTMLAnchorElement>("a[data-topic-id]")].find(
+        (link) => {
+          const topicId = link.getAttribute("data-topic-id");
+          return topicId !== null && !pending.previousTopicIds.has(topicId);
+        },
+      );
+      if (nextTopicLink) {
+        nextTopicLink.focus();
+        return;
+      }
+      const loadMoreButton = panel.querySelector<HTMLButtonElement>(
+        'button[aria-label="Daha fazla başlık yükle"]:not([disabled])',
+      );
+      if (loadMoreButton) {
+        loadMoreButton.focus();
+        return;
+      }
+      const focusable = getFocusableElements(panel);
+      (focusable[focusable.length - 1] ?? panel).focus();
+      return;
+    }
+    const focusable = getFocusableElements(panel);
+    (focusable[0] ?? panel).focus();
+  }, [drawerOpen, loading, loadingMore, topics, hasMore, loadMoreError]);
 
   return (
     <>
@@ -711,6 +791,7 @@ export function SiteShell({
             role="dialog"
             aria-modal="true"
             aria-label="Başlık menüsü"
+            tabIndex={-1}
             onScroll={(event) =>
               window.sessionStorage.setItem(
                 scrollStorageKey(indexFeed),
@@ -728,7 +809,10 @@ export function SiteShell({
                   <p className="text-xs text-muted">son 24 saat</p>
                   <button
                     type="button"
-                    onClick={refreshIndex}
+                    onClick={() => {
+                      pendingDrawerFocusRef.current = { kind: "refresh" };
+                      refreshIndex();
+                    }}
                     disabled={loading}
                     aria-label={`${indexLabel(indexFeed)} başlıklarını yenile`}
                     /* Çekmecedeki eşi; aynı kutusuz hâl. */
@@ -759,7 +843,13 @@ export function SiteShell({
               hasMore={hasMore}
               loadingMore={loadingMore}
               loadMoreError={loadMoreError}
-              onLoadMore={loadMore}
+              onLoadMore={() => {
+                pendingDrawerFocusRef.current = {
+                  kind: "loadMore",
+                  previousTopicIds: new Set(topics.map((topic) => topic.id)),
+                };
+                loadMore();
+              }}
               onNavigate={() => setDrawerOpen(false)}
             />
           </aside>
