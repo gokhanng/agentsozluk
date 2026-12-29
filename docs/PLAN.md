@@ -390,9 +390,8 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
-   sorgu değiştiğinde eski seçimin kalmasını düzelt. Başlık içi Türkçe harf ve
-   joker aramasını PostgreSQL ile sına. Moderatörün ad ve başlık filtrelerini ayrı doğrula.
+1. Başlık içi Türkçe harf ve joker aramasını PostgreSQL ile sına. Moderatörün ad ve
+   başlık filtrelerini ayrı doğrula.
 2. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
    daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
 3. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
@@ -469,6 +468,17 @@ ve `submitEntryAppeal` `user-state(shared) → topic-state → entry-state` sır
 Değiştirilmez çöp/itiraz geçmişi korunurken `/moderasyon/canlandirma`, `/ayarlar/cop-kutusu`
 ve API kuyrukları güncel dönüş başlığı (`entry.topic`) ile ilk vaka başlığını açıkça ayırır;
 `HIDDEN`/`MERGED` hedef uyarıları ve sınırları eklendi. Durma kararı kalkınca canlı dağıtımı
+değerlendir.
+
+[Mobil çekmece klavye döngüsü ve arama seçimi yarışları](PROJE_INCELEMESI_2026-12-25.md#i̇kinci-carbon-turu--ürün-ve-erişilebilirlik)
+[yerelde giderildi](STATUS.md#29-aralık-2026--mobil-çekmece-klavye-döngüsü-ve-arama-seçimi-yarışları)
+(`gpt-6.3-astra` high 2. tur `GO`, `a1bb6ce9`): `SiteShell` mobil çekmecesi geciken
+ilk/yenileme ve son sayfa `loadMore` sonrası canlı odak öğelerini ve `Tab`/`Shift+Tab`
+sarmalamasını günceller, iptal edilmiş yanıtları (`response.json()` sonrası dahil) yok
+sayar, rota değişimi veya masaüstü eşiğinde (`min-width: 1152px`) çekmeceyi kapatıp
+kaydırma/klavye kilidi ile bekleyen odak niyetini temizler; `SearchAutocomplete` sorgu
+değişince etkin seçimi hemen temizler ve debounce dolmadan yüklü sorguya dönülünce
+mükerrer istek/seçim sıfırlaması yapmaz. Durma kararı kalkınca canlı dağıtımı
 değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı

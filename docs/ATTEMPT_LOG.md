@@ -16291,3 +16291,36 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   testlerinde dış transaction'da manuel kilit alma, `pg_locks` üzerinden hem
   `topic-state` hem `entry-state` `ExclusiveLock` varlığını doğrula; API hata önceliği
   belgelerini koddaki exact sıraya göre yaz.
+
+### 29 Aralık 2026 · Mobil çekmece klavye döngüsü, arama seçimi yarışı ve Astra high 2. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/mobile-drawer-and-search-keyboard`, taban
+  `64d75f3e1d51c8d005ba1b821f18712c3bcba1b4`, 1. tur
+  `be329b16ece56502ce650e35aa8d802c5c961447`, 2. tur
+  `a1bb6ce9c3adee8391b2a2b7329afaca38b5f448`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1. tur **`NO-GO`** (P2 masaüstüne geçince görünmez çekmecenin klavyeyi ve kaydırmayı
+     kilitlemesi; P3 iptal edilen `loadMore` odak niyetinin rota değişiminde kalması;
+     P3 `setActiveIndex(-1)` mutasyonunu yakalamayan arama testi; P3 gerçek `Tab` akışı
+     ve `response.json()` sonrası iptal testi eksikleri). 2. tur **`GO`** (0 P1/P2/P3;
+     Node `v22.23.1` üzerinde `62/62` test, bellekte `4/4` StrictMode senaryosu ve
+     mutasyon kontrolleri geçti; kapsam sınırı: jsdom). Ayrıntılar
+     [STATUS.md](STATUS.md#29-aralık-2026--mobil-çekmece-klavye-döngüsü-ve-arama-seçimi-yarışları)
+     bölümüne kaydedildi.
+- **Yerel doğrulama (Node `v24.24.0`):** 1. tur ilk test koşusunda jsdom
+  `fireEvent.keyDown(Enter)` form submit etmedi (`userEvent` ile düzeltildi) ve
+  `mockResolvedValue` tek `Response` gövdesini tüketti (`mockImplementation` ile
+  düzeltildi). 2. tur ilk test koşusunda `matchMedia` stub'ı `ThemeToggle`
+  dinleyicisini de saydı (sorgu bazlı ayrıldı), `disabled` düğmede `.blur()` odağı
+  taşımadı (`closeButton` üzerinden bırakıldı) ve boş durum metni masaüstü+çekmece
+  ikilisinde çift eşleşti (`within(dialog)` ile daraltıldı). Sonrasında `17` dosya
+  `138/138` (`tests/unit/layout/site-shell.test.tsx` `32/32`,
+  `tests/unit/search/header-autocomplete.test.tsx` `30/30`),
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` çıkış kodu; belge doğrulaması
+  (`openapi:validate` `156`, `tests/unit/docs/`, `repository-hygiene.test.ts`,
+  `pnpm format:check`, `git diff --check`) temiz. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `SiteShell` çekmecesinde masaüstü kırılımında (`min-width: 1152px`)
+  `matchMedia` + `isElementVisible` ile kilidi bırak ve gizli tetikleyiciye odak
+  döndürme; `pendingDrawerFocusRef`'i `feed` + `controller` + `completed` ile bağla;
+  jsdom `SiteShell` testlerinde `matchMedia` stub'ını medya sorgusuna göre ayır ve
+  çekmece içi sorguları `within(dialog)` ile kapsamla.

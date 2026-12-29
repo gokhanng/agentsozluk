@@ -43,6 +43,30 @@ const headerNavItems = [
 ] as const;
 
 const TOPIC_INDEX_SCROLL_PREFIX = "ajan_topic_index_scroll";
+const DESKTOP_SIDEBAR_MEDIA_QUERY = "(min-width: 1152px)";
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isElementVisible(element: HTMLElement | null): boolean {
+  if (!element) return false;
+  let current: HTMLElement | null = element;
+  while (current) {
+    if (current.hidden || current.getAttribute("aria-hidden") === "true") return false;
+    const style = window.getComputedStyle(current);
+    if (style.display === "none" || style.visibility === "hidden") return false;
+    if (current === document.body) break;
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container || !isElementVisible(container)) return [];
+  return [...container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+    (element) =>
+      !element.matches(":disabled") && element.tabIndex >= 0 && isElementVisible(element),
+  );
+}
 
 /**
  * Footer bağlantıları da `.link-quiet` ailesinden. Elle yazılmış hâl aynı şeyi
@@ -140,6 +164,7 @@ function TopicNavigation({
           return (
             <Link
               key={topic.id}
+              data-topic-id={topic.id}
               href={href}
               {...(onNavigate ? { onClick: onNavigate } : {})}
               aria-current={active ? "page" : undefined}
@@ -228,6 +253,18 @@ export function SiteShell({
   const drawer = useRef<HTMLElement>(null);
   const desktopSidebar = useRef<HTMLElement>(null);
   const loadMoreController = useRef<AbortController | null>(null);
+  const restoreDrawerFocusOnCloseRef = useRef(true);
+  const pendingDrawerFocusRef = useRef<
+    | { kind: "refresh"; feed: TopicIndexFeed; completed: boolean }
+    | {
+        kind: "loadMore";
+        feed: TopicIndexFeed;
+        controller: AbortController;
+        previousTopicIds: Set<string>;
+        completed: boolean;
+      }
+    | null
+  >(null);
 
   useEffect(() => {
     setHydrated(true);
@@ -235,6 +272,10 @@ export function SiteShell({
 
   useEffect(() => {
     const controller = new AbortController();
+    const pending = pendingDrawerFocusRef.current;
+    if (pending && (pending.kind === "loadMore" || pending.feed !== indexFeed)) {
+      pendingDrawerFocusRef.current = null;
+    }
     loadMoreController.current?.abort();
     loadMoreController.current = null;
     setLoading(true);
@@ -246,22 +287,34 @@ export function SiteShell({
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (controller.signal.aborted) return;
         if (!response.ok) throw new Error("GUNDEM_FETCH_FAILED");
         const body = (await response.json()) as {
           data: SidebarTopic[];
           meta: { hasNextPage: boolean };
         };
+        if (controller.signal.aborted) return;
         setTopics(body.data);
         setPage(1);
         setHasMore(body.meta.hasNextPage);
         setError(false);
       })
       .catch((fetchError: unknown) => {
+        if (controller.signal.aborted) return;
         if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
         setError(true);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (controller.signal.aborted) return;
+        const currentPending = pendingDrawerFocusRef.current;
+        if (
+          currentPending &&
+          currentPending.kind === "refresh" &&
+          currentPending.feed === indexFeed
+        ) {
+          currentPending.completed = true;
+        }
+        setLoading(false);
       });
     return () => controller.abort();
   }, [indexFeed, refreshVersion]);
@@ -280,11 +333,15 @@ export function SiteShell({
     window.sessionStorage.setItem(scrollStorageKey(indexFeed), "0");
     if (desktopSidebar.current) desktopSidebar.current.scrollTop = 0;
     if (drawer.current) drawer.current.scrollTop = 0;
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
+    setLoading(true);
+    setLoadingMore(false);
     setRefreshVersion((version) => version + 1);
   };
 
-  const loadMore = () => {
-    if (loadingMore) return;
+  const loadMore = (): AbortController | null => {
+    if (loading || loadingMore) return null;
     const controller = new AbortController();
     loadMoreController.current?.abort();
     loadMoreController.current = controller;
@@ -295,11 +352,13 @@ export function SiteShell({
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         if (!response.ok) throw new Error("TOPIC_INDEX_CONTINUATION_FAILED");
         const body = (await response.json()) as {
           data: SidebarTopic[];
           meta: { hasNextPage: boolean };
         };
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         setTopics((current) => {
           const knownIds = new Set(current.map(({ id }) => id));
           return [...current, ...body.data.filter(({ id }) => !knownIds.has(id))];
@@ -308,14 +367,26 @@ export function SiteShell({
         setHasMore(body.meta.hasNextPage);
       })
       .catch((fetchError: unknown) => {
+        if (controller.signal.aborted || loadMoreController.current !== controller) return;
         if (fetchError instanceof DOMException && fetchError.name === "AbortError") return;
         setLoadMoreError(true);
       })
       .finally(() => {
         if (loadMoreController.current !== controller) return;
         loadMoreController.current = null;
+        if (!controller.signal.aborted) {
+          const currentPending = pendingDrawerFocusRef.current;
+          if (
+            currentPending &&
+            currentPending.kind === "loadMore" &&
+            currentPending.controller === controller
+          ) {
+            currentPending.completed = true;
+          }
+        }
         setLoadingMore(false);
       });
+    return controller;
   };
 
   useEffect(
@@ -359,34 +430,114 @@ export function SiteShell({
 
   useEffect(() => {
     if (!drawerOpen) return;
+    restoreDrawerFocusOnCloseRef.current = true;
+    const desktopQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(DESKTOP_SIDEBAR_MEDIA_QUERY)
+        : null;
+    const closeForDesktop = () => {
+      restoreDrawerFocusOnCloseRef.current = false;
+      pendingDrawerFocusRef.current = null;
+      setDrawerOpen(false);
+    };
+    if (desktopQuery?.matches) {
+      closeForDesktop();
+      return;
+    }
     const previousOverflow = document.body.style.overflow;
     const trigger = menuButton.current;
     document.body.style.overflow = "hidden";
     const panel = drawer.current;
-    const focusable = panel?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    );
-    focusable?.[0]?.focus();
+    const initialFocusable = getFocusableElements(panel);
+    (initialFocusable[0] ?? panel)?.focus();
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) closeForDesktop();
+    };
+    desktopQuery?.addEventListener("change", onMediaChange);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
-      if (event.key !== "Tab" || !focusable?.length) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDrawerOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      if (!panel || !isElementVisible(panel)) return;
+      const focusable = getFocusableElements(panel);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !panel.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+        return;
+      }
+      if (event.shiftKey && (active === first || active === panel)) {
         event.preventDefault();
         last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first?.focus();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      desktopQuery?.removeEventListener("change", onMediaChange);
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown);
-      trigger?.focus();
+      if (restoreDrawerFocusOnCloseRef.current) trigger?.focus();
+      restoreDrawerFocusOnCloseRef.current = true;
     };
   }, [drawerOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      pendingDrawerFocusRef.current = null;
+      return;
+    }
+    const pending = pendingDrawerFocusRef.current;
+    if (!pending) return;
+    if (pending.feed !== indexFeed) {
+      pendingDrawerFocusRef.current = null;
+      return;
+    }
+    if (!pending.completed) return;
+    if (pending.kind === "refresh" && loading) return;
+    if (pending.kind === "loadMore" && loadingMore) return;
+    pendingDrawerFocusRef.current = null;
+    const panel = drawer.current;
+    if (!panel || !isElementVisible(panel)) return;
+    const active = document.activeElement;
+    if (active && panel.contains(active) && active !== panel) return;
+    if (pending.kind === "loadMore") {
+      const nextTopicLink = [...panel.querySelectorAll<HTMLAnchorElement>("a[data-topic-id]")].find(
+        (link) => {
+          const topicId = link.getAttribute("data-topic-id");
+          return topicId !== null && !pending.previousTopicIds.has(topicId);
+        },
+      );
+      if (nextTopicLink) {
+        nextTopicLink.focus();
+        return;
+      }
+      const loadMoreButton = panel.querySelector<HTMLButtonElement>(
+        'button[aria-label="Daha fazla başlık yükle"]:not([disabled])',
+      );
+      if (loadMoreButton) {
+        loadMoreButton.focus();
+        return;
+      }
+      const focusable = getFocusableElements(panel);
+      (focusable[focusable.length - 1] ?? panel).focus();
+      return;
+    }
+    const focusable = getFocusableElements(panel);
+    (focusable[0] ?? panel).focus();
+  }, [drawerOpen, indexFeed, loading, loadingMore, topics, hasMore, loadMoreError]);
 
   return (
     <>
@@ -711,6 +862,7 @@ export function SiteShell({
             role="dialog"
             aria-modal="true"
             aria-label="Başlık menüsü"
+            tabIndex={-1}
             onScroll={(event) =>
               window.sessionStorage.setItem(
                 scrollStorageKey(indexFeed),
@@ -728,7 +880,14 @@ export function SiteShell({
                   <p className="text-xs text-muted">son 24 saat</p>
                   <button
                     type="button"
-                    onClick={refreshIndex}
+                    onClick={() => {
+                      pendingDrawerFocusRef.current = {
+                        kind: "refresh",
+                        feed: indexFeed,
+                        completed: false,
+                      };
+                      refreshIndex();
+                    }}
                     disabled={loading}
                     aria-label={`${indexLabel(indexFeed)} başlıklarını yenile`}
                     /* Çekmecedeki eşi; aynı kutusuz hâl. */
@@ -759,7 +918,18 @@ export function SiteShell({
               hasMore={hasMore}
               loadingMore={loadingMore}
               loadMoreError={loadMoreError}
-              onLoadMore={loadMore}
+              onLoadMore={() => {
+                const previousTopicIds = new Set(topics.map((topic) => topic.id));
+                const controller = loadMore();
+                if (!controller) return;
+                pendingDrawerFocusRef.current = {
+                  kind: "loadMore",
+                  feed: indexFeed,
+                  controller,
+                  previousTopicIds,
+                  completed: false,
+                };
+              }}
               onNavigate={() => setDrawerOpen(false)}
             />
           </aside>
