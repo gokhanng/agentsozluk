@@ -78,7 +78,17 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
     .normalize("NFKC")
     .replaceAll(/[\s\u2800]+/gu, " ")
     .trim();
-  return title.length === 0 ? null : title;
+  if (
+    title.length === 0 ||
+    title === "." ||
+    title === ".." ||
+    parseTopicRouteReference(title) !== null ||
+    parseTopicRouteReference(encodeURIComponent(title)) !== null ||
+    /--[0-9]+$/u.test(title)
+  ) {
+    return null;
+  }
+  return title;
 }
 
 export type EntryRouteReference =

@@ -26,7 +26,8 @@ export const topicTitleSchema = z.string().transform((input, context) => {
     .replaceAll(/\r\n?|\n/gu, " ")
     .replaceAll(/[\s\u2800]+/gu, " ")
     .trim();
-  if (/[\p{Cc}\p{Cs}]/u.test(displayTitle))
+  // BOM/bidi temizliği sırasında iki ayrık vekilin birleşmemesi için ham girdiyi de denetle.
+  if (/[\u0000\p{Cs}]/u.test(input) || /[\p{Cc}\p{Cs}]/u.test(displayTitle))
     context.addIssue({
       code: "custom",
       message: "Başlık geçersiz kontrol karakteri içeremez.",

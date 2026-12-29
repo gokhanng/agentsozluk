@@ -131,10 +131,13 @@ describe("topic validation", () => {
       "u\ufe0f\u0308",
       "u\ufeff\u0308",
       "\ufeff\ufeff",
+      "ab\ud800\ufeff\udc00",
+      "ab\ud800\u202e\udc00",
     ]) {
       expect(topicTitleSchema.safeParse(invalid).success).toBe(false);
       expect(parseProposedTopicTitle(invalid)).toBeNull();
     }
+    expect(parseProposedTopicTitle("🌊 dalga boyu")).toBe("🌊 dalga boyu");
     expect(parseProposedTopicTitle("a\u2800b")).toBe("a b");
     for (const bomTitle of ["T\ufeffürkiye", "Tu\ufeff\u0308rkiye"]) {
       expect(parseProposedTopicTitle(bomTitle)).toBe("Türkiye");

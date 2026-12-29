@@ -46,7 +46,18 @@ describe("public content URLs", () => {
     expect(parseUnopenedTopicSegment("100% pamuk")).toBeNull();
     expect(parseUnopenedTopicSegment("Büyük Harfli Başlık")).toBe("Büyük Harfli Başlık");
     expect(parseUnopenedTopicSegment("T%EF%BB%BF%C3%BCrkiye")).toBe("Türkiye");
-    expect(parseUnopenedTopicSegment("deneme--1%EF%BB%BF2")).toBe("deneme--12");
+    expect(parseUnopenedTopicSegment("deneme--1%EF%BB%BF2")).toBeNull();
+    expect(parseUnopenedTopicSegment("deneme--12%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("deneme--12")).toBeNull();
+    expect(parseUnopenedTopicSegment(".%EF%BB%BF.")).toBeNull();
+    expect(parseUnopenedTopicSegment(".")).toBeNull();
+    expect(parseUnopenedTopicSegment("..")).toBeNull();
+    expect(parseUnopenedTopicSegment("00000000%EF%BB%BF-0000-4000-8000-000000000101")).toBeNull();
+    expect(parseTopicRouteReference("deneme--12")).toEqual({
+      kind: "public",
+      publicId: 12,
+      slug: "deneme",
+    });
     expect(parseUnopenedTopicSegment("u%EF%BB%BF%CC%88")).toBe("ü");
     expect(parseUnopenedTopicSegment("%EF%BB%BF%EF%BB%BF")).toBeNull();
     expect(parseUnopenedTopicSegment("%E2%A0%80%E2%A0%80")).toBeNull();

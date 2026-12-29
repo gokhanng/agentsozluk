@@ -113,13 +113,19 @@ describe("safe entry renderer", () => {
     },
   );
 
-  it.each(["ab\tcd", "ab\rcd", "ab\u0000cd", "ab\ud800cd"])(
-    "does not link a target rejected by the unopened route: %j",
-    (target) => {
-      for (const body of [`(bkz: ${target})`, `[[${target}]]`])
-        expect(tokenizeEntryBody(body)).toEqual([{ type: "text", text: body }]);
-    },
-  );
+  it.each([
+    "ab\tcd",
+    "ab\rcd",
+    "ab\u0000cd",
+    "ab\ud800cd",
+    "deneme--1\ufeff2",
+    "deneme--12\u2800",
+    ".\ufeff.",
+    "..",
+  ])("does not link a target rejected by the unopened route: %j", (target) => {
+    for (const body of [`(bkz: ${target})`, `[[${target}]]`])
+      expect(tokenizeEntryBody(body)).toEqual([{ type: "text", text: body }]);
+  });
 
   it("preserves a hashtag topic and normalizes unopened addresses using the route policy", () => {
     expect(tokenizeEntryBody("(bkz: #etiket)")[0]).toMatchObject({
