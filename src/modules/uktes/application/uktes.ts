@@ -161,7 +161,7 @@ function page(rows: records.UkteListRecord[], viewerId?: string, admin = false) 
     id: row.id,
     title: row.title,
     status: row.status,
-    ...(admin ? { version: row.version } : {}),
+    ...(admin ? { version: row.version, targetAvailable: Boolean(row.targetAvailable) } : {}),
     createdAt: row.createdAt.toISOString(),
     canWithdraw: row.requestedById === viewerId && row.status === "OPEN",
     // Açılmamış başlık adı slug--id/UUID/ac gibi rota biçimleriyle çakışsa da doğru başlık ön doldurulur.

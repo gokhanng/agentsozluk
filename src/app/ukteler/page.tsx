@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { writerIntakeOpen } from "@/config/writer-intake";
 import { currentPageSession } from "@/lib/auth/server-session";
+import { canWriteAsHuman } from "@/lib/auth/viewer";
 import { getDatabase } from "@/lib/db/client";
 import { authRouteWithNext } from "@/lib/security/redirect";
 import { UkteCreateForm } from "@/components/uktes/ukte-create-form";
@@ -35,10 +36,7 @@ export default async function UktesPage({
   const intakeOpen = writerIntakeOpen();
   const loginHref = authRouteWithNext("/giris", "/ukteler");
   const registerHref = authRouteWithNext("/kayit", "/ukteler");
-  const canWrite =
-    session?.user.kind === "HUMAN" &&
-    session.user.status === "ACTIVE" &&
-    session.user.writerApproved;
+  const canWrite = canWriteAsHuman(session?.user);
   return (
     <main id="ana-icerik" tabIndex={-1} className="page-main">
       <h1 className="title-page">Ukteler</h1>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAgentAdminPage } from "@/lib/auth/server-session";
+import { canWriteAsHuman } from "@/lib/auth/viewer";
 import { getDatabase } from "@/lib/db/client";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { listAdminUktes } from "@/modules/uktes/application/uktes";
@@ -46,11 +47,7 @@ export default async function UkteModerationPage({
       <UkteList
         {...list}
         admin
-        canWrite={
-          session.user.kind === "HUMAN" &&
-          session.user.status === "ACTIVE" &&
-          session.user.writerApproved
-        }
+        canWrite={canWriteAsHuman(session.user)}
         basePath={`/moderasyon/ukteler?status=${parsed.data.status}`}
       />
     </main>

@@ -14,6 +14,7 @@ import {
   shouldLoadProductAnalytics,
   type ProductAnalyticsSurface,
 } from "@/lib/analytics/product-analytics";
+import { shellViewerFromSession } from "@/lib/auth/viewer";
 import { getDatabase } from "@/lib/db/client";
 import { authenticateSession } from "@/modules/auth/application/sessions";
 import { buildOrganizationJsonLd, buildWebsiteJsonLd } from "@/modules/indexing/domain/public-seo";
@@ -120,17 +121,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     cookieStore.get(SESSION_COOKIE_NAME)?.value,
     { extendExpiration: false },
   );
-  const viewer = session
-    ? {
-        username: session.user.username,
-        displayName: session.user.displayName,
-        role: session.user.role,
-        canWrite:
-          session.user.kind === "HUMAN" &&
-          session.user.status === "ACTIVE" &&
-          session.user.writerApproved,
-      }
-    : null;
+  const viewer = shellViewerFromSession(session);
   const analyticsSurface = requestHeaders.get(
     PRODUCT_ANALYTICS_SURFACE_HEADER,
   ) as ProductAnalyticsSurface | null;

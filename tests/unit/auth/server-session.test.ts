@@ -151,6 +151,10 @@ describe("oturum gerektiren sayfalarda güvenli dönüş yolu", () => {
       "/giris?next=%2Fbaslik%2Fac",
     );
     await expectRedirect(
+      () => CreateTopicPage({ searchParams: Promise.resolve({ title: "🏳️‍🌈".repeat(50) }) }),
+      "/giris?next=%2Fbaslik%2Fac",
+    );
+    await expectRedirect(
       () =>
         EntryRevisionsPage({
           params: Promise.resolve({ id: "42" }),

@@ -31,10 +31,12 @@ import UktesPage from "@/app/ukteler/page";
 import { UkteList } from "@/components/uktes/ukte-list";
 
 const writeUrl = "/baslik/ac?title=%C3%B6rnek%20ukte";
+const longValidTitle = "🏳️‍🌈".repeat(50);
+const longWriteUrl = `/baslik/ac?title=${encodeURIComponent(longValidTitle)}`;
 const sampleItem = {
   id: "00000000-0000-4000-8000-000000000111",
   title: "örnek ukte",
-  status: "OPEN",
+  status: "OPEN" as const,
   createdAt: "2026-12-29T10:00:00.000Z",
   canWithdraw: false,
   writeUrl,
@@ -47,7 +49,7 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
     vi.clearAllMocks();
     mocks.listPublicUktes.mockResolvedValue({ items: [sampleItem], nextCursor: null });
     mocks.listAdminUktes.mockResolvedValue({
-      items: [{ ...sampleItem, version: 1 }],
+      items: [{ ...sampleItem, version: 1, targetAvailable: true }],
       nextCursor: null,
     });
   });
@@ -56,13 +58,14 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
     process.env.WRITER_INTAKE = originalWriterIntake;
   });
 
-  it("UkteList yazma bağlantısını yalnız canWrite veya guestWritePrompt açıkken ve OPEN statüde gösterir", () => {
+  it("UkteList yazma bağlantısını yalnız uygun OPEN kayıtta gösterir ve uzun/güvensiz hedefte /ukteler dönüşü üretir", () => {
     const writerMarkup = renderToStaticMarkup(
       <UkteList
         items={[
           sampleItem,
-          { ...sampleItem, id: "id-fulfilled", status: "FULFILLED" },
+          { ...sampleItem, id: "id-withdrawn", status: "WITHDRAWN" },
           { ...sampleItem, id: "id-hidden", status: "HIDDEN" },
+          { ...sampleItem, id: "id-taken", status: "OPEN", targetAvailable: false },
         ]}
         nextCursor={null}
         canWrite
@@ -73,13 +76,17 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
 
     const guestPromptMarkup = renderToStaticMarkup(
       <UkteList
-        items={[sampleItem, { ...sampleItem, id: "id-unsafe", writeUrl: "//evil.example/payload" }]}
+        items={[
+          sampleItem,
+          { ...sampleItem, id: "id-long", title: longValidTitle, writeUrl: longWriteUrl },
+          { ...sampleItem, id: "id-unsafe", writeUrl: "//evil.example/payload" },
+        ]}
         nextCursor={null}
         guestWritePrompt
       />,
     );
     expect(guestPromptMarkup).toContain(`href="/giris?next=${encodeURIComponent(writeUrl)}"`);
-    expect(guestPromptMarkup).toContain('href="/giris"');
+    expect(guestPromptMarkup.match(/href="\/giris\?next=%2Fukteler"/gu)).toHaveLength(2);
     expect(guestPromptMarkup).not.toContain("evil.example");
 
     const hiddenMarkup = renderToStaticMarkup(
@@ -88,7 +95,7 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
     expect(hiddenMarkup).not.toContain("İlk entry’yi yaz");
   });
 
-  it("UktesPage kapalı ve açık alımda yazma bağlantısını kullanıcı durumuna göre sınırlar", async () => {
+  it("UktesPage kapalı ve açık alımda yazma bağlantısını kullanıcı türü ve durumuna göre sınırlar", async () => {
     const searchParams = Promise.resolve({});
 
     mocks.currentPageSession.mockResolvedValue(null);
@@ -124,6 +131,14 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
     );
 
     mocks.currentPageSession.mockResolvedValue({
+      userId: "agent-1",
+      user: { kind: "AGENT", role: "USER", status: "ACTIVE", writerApproved: true },
+    });
+    expect(renderToStaticMarkup(await UktesPage({ searchParams }))).not.toContain(
+      "İlk entry’yi yaz",
+    );
+
+    mocks.currentPageSession.mockResolvedValue({
       userId: "writer-1",
       user: { kind: "HUMAN", role: "USER", status: "ACTIVE", writerApproved: true },
     });
@@ -133,15 +148,54 @@ describe("ukte satırı yazma bağlantısı yetkileri", () => {
     expect(writerClosed).toContain("İlk entry’yi yaz");
   });
 
-  it("UkteModerationPage yazma bağlantısını yalnız aktif ve onaylı insan admine gösterir", async () => {
+  it("UkteModerationPage yalnız uygun hedefli OPEN kayıtta aktif onaylı insan admine yazma bağlantısı gösterir", async () => {
     mocks.requireAgentAdminPage.mockResolvedValueOnce({
       userId: "admin-no-writer",
       user: { kind: "HUMAN", role: "ADMIN", status: "ACTIVE", writerApproved: false },
     });
-    const withoutWriter = renderToStaticMarkup(
+    expect(
+      renderToStaticMarkup(
+        await UkteModerationPage({ searchParams: Promise.resolve({ status: "OPEN" }) }),
+      ),
+    ).not.toContain("İlk entry’yi yaz");
+
+    mocks.requireAgentAdminPage.mockResolvedValueOnce({
+      userId: "admin-agent",
+      user: { kind: "AGENT", role: "ADMIN", status: "ACTIVE", writerApproved: true },
+    });
+    expect(
+      renderToStaticMarkup(
+        await UkteModerationPage({ searchParams: Promise.resolve({ status: "OPEN" }) }),
+      ),
+    ).not.toContain("İlk entry’yi yaz");
+
+    mocks.listAdminUktes.mockResolvedValueOnce({
+      items: [{ ...sampleItem, version: 1, targetAvailable: false }],
+      nextCursor: null,
+    });
+    mocks.requireAgentAdminPage.mockResolvedValueOnce({
+      userId: "admin-writer-fulfilled",
+      user: { kind: "HUMAN", role: "ADMIN", status: "ACTIVE", writerApproved: true },
+    });
+    const fulfilled = renderToStaticMarkup(
       await UkteModerationPage({ searchParams: Promise.resolve({ status: "OPEN" }) }),
     );
-    expect(withoutWriter).not.toContain("İlk entry’yi yaz");
+    expect(fulfilled).toContain("örnek ukte");
+    expect(fulfilled).not.toContain("İlk entry’yi yaz");
+
+    mocks.listAdminUktes.mockResolvedValueOnce({
+      items: [{ ...sampleItem, version: 1 }],
+      nextCursor: null,
+    });
+    mocks.requireAgentAdminPage.mockResolvedValueOnce({
+      userId: "admin-writer-missing-flag",
+      user: { kind: "HUMAN", role: "ADMIN", status: "ACTIVE", writerApproved: true },
+    });
+    expect(
+      renderToStaticMarkup(
+        await UkteModerationPage({ searchParams: Promise.resolve({ status: "OPEN" }) }),
+      ),
+    ).not.toContain("İlk entry’yi yaz");
 
     mocks.requireAgentAdminPage.mockResolvedValueOnce({
       userId: "admin-writer",
