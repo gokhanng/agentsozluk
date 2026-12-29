@@ -1830,7 +1830,6 @@ describe("ProfileActions", () => {
     const v2 = render(renderScene(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
-    v2.rerender(renderScene(true, "110:110:"));
     await act(async () => {
       rejectGet1(new Error("resync down"));
       await Promise.resolve();
@@ -1893,5 +1892,83 @@ describe("ProfileActions", () => {
     expect(mocks.apiRequest).toHaveBeenCalledTimes(3);
     expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
     expect(screen.queryByText("Resync gövde.")).not.toBeInTheDocument();
+    v4.unmount();
+    await Promise.resolve();
+
+    // 5a. Queued first snapshot protects against unversioned downgrade while GET is pending
+    mocks.apiRequest.mockReset();
+    let resolveUnversionedPutPending!: (value: { blocked: boolean }) => void;
+    let rejectPendingGet!: (error: Error) => void;
+    mocks.apiRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean }>((resolve) => {
+            resolveUnversionedPutPending = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectPendingGet = reject;
+          }),
+      );
+    const v5 = render(renderScene(false));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v5.rerender(renderScene(false, "109:109:"));
+    await act(async () => {
+      resolveUnversionedPutPending({ blocked: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    v5.rerender(renderScene(false));
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual(["PUT", "GET"]);
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Resync gövde.")).not.toBeInTheDocument();
+    await act(async () => {
+      rejectPendingGet(new Error("resync down"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    v5.unmount();
+    await Promise.resolve();
+
+    // 5b. Queued first snapshot protects against unversioned downgrade after GET fails
+    mocks.apiRequest.mockReset();
+    let resolveUnversionedPutFailed!: (value: { blocked: boolean }) => void;
+    let rejectFailedGet!: (error: Error) => void;
+    mocks.apiRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean }>((resolve) => {
+            resolveUnversionedPutFailed = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFailedGet = reject;
+          }),
+      );
+    const v6 = render(renderScene(false));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v6.rerender(renderScene(false, "109:109:"));
+    await act(async () => {
+      resolveUnversionedPutFailed({ blocked: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual(["PUT", "GET"]);
+    await act(async () => {
+      rejectFailedGet(new Error("resync down"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    v6.rerender(renderScene(false));
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.apiRequest.mock.calls.map((call) => call[1]?.method)).toEqual(["PUT", "GET"]);
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Resync gövde.")).not.toBeInTheDocument();
+    v6.unmount();
+    await Promise.resolve();
   });
 });

@@ -138,7 +138,11 @@ function getOrCreateRecord(
 }
 
 function isVersionedRecord(record: AuthorBlockRecord): boolean {
-  return record.lastWriteXid !== null || record.lastServerSnapshot !== null;
+  return (
+    record.lastWriteXid !== null ||
+    record.lastServerSnapshot !== null ||
+    record.pendingServerSync?.snapshot != null
+  );
 }
 
 function isSnapshotCandidateForRecord(
@@ -413,11 +417,7 @@ export async function toggleAuthorBlockShared({
     });
     const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
     refresh?.();
-    if (
-      isVersionedRecord(record) ||
-      result.syncVersion !== undefined ||
-      record.pendingServerSync?.snapshot != null
-    ) {
+    if (isVersionedRecord(record) || result.syncVersion !== undefined) {
       triggerAuthorBlockResync(authorId, record);
     }
     return { status: "completed", blocked: result.blocked };
