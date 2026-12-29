@@ -5,9 +5,12 @@ import { getDatabase } from "@/lib/db/client";
 import { runApi, success } from "@/lib/http/api";
 import { AppError } from "@/lib/http/errors";
 import { createAdminRuntimeEventsStream } from "@/lib/http/runtime-events-stream";
-import { authorizeAgentAdmin, listRuntimeEvents } from "@/modules/agents";
+import {
+  authorizeAgentAdmin,
+  listRuntimeEvents,
+  listRuntimeEventsForActiveSession,
+} from "@/modules/agents";
 import { actorFromSession } from "@/modules/auth/domain/actor";
-import { requireSession } from "@/modules/auth/application/sessions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,21 +73,17 @@ async function handleEventsRequest(request: NextRequest, headOnly: boolean) {
     const stream = createAdminRuntimeEventsStream({
       signal: request.signal,
       ...(afterId !== undefined ? { initialCursor: afterId } : {}),
-      fetchEvents: async (cursor) => {
-        if (request.signal.aborted) return [];
-        const database = getDatabase();
-        const freshSession = await requireSession(database, rawSessionToken, {
-          extendExpiration: false,
-        });
-        if (freshSession.id !== session.id || freshSession.userId !== session.userId) {
-          throw new AppError("AUTH_REQUIRED", 401, "Oturum değişti.");
-        }
-        if (request.signal.aborted) return [];
-        const freshActor = actorFromSession(freshSession, context.requestId, "API");
-        return listRuntimeEvents(database, freshActor, {
+      fetchEvents: (cursor, streamSignal) => {
+        if (streamSignal.aborted) return Promise.resolve([]);
+        return listRuntimeEventsForActiveSession(getDatabase(), {
+          rawSessionToken,
+          expectedSessionId: session.id,
+          expectedUserId: session.userId,
+          requestId: context.requestId,
           ...(cursor !== undefined ? { afterId: cursor } : {}),
           take,
           includeTechnical,
+          isAborted: () => streamSignal.aborted,
         });
       },
     });

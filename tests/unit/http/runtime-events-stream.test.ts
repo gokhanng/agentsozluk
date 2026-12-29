@@ -12,9 +12,9 @@ import {
 const mocks = vi.hoisted(() => ({
   requestSession: vi.fn(),
   sessionToken: vi.fn(),
-  requireSession: vi.fn(),
   authorizeAgentAdmin: vi.fn(),
   listRuntimeEvents: vi.fn(),
+  listRuntimeEventsForActiveSession: vi.fn(),
   getDatabase: vi.fn(),
 }));
 
@@ -23,13 +23,10 @@ vi.mock("@/lib/auth/request-session", () => ({
   sessionToken: mocks.sessionToken,
 }));
 
-vi.mock("@/modules/auth/application/sessions", () => ({
-  requireSession: mocks.requireSession,
-}));
-
 vi.mock("@/modules/agents", () => ({
   authorizeAgentAdmin: mocks.authorizeAgentAdmin,
   listRuntimeEvents: mocks.listRuntimeEvents,
+  listRuntimeEventsForActiveSession: mocks.listRuntimeEventsForActiveSession,
 }));
 
 vi.mock("@/lib/db/client", () => ({
@@ -132,7 +129,7 @@ describe("createAdminRuntimeEventsStream", () => {
       `id: 10\ndata: {"id":"10"}\n\nid: 8\ndata: {"id":"8"}\n\n`,
     );
     expect(fetchEvents).toHaveBeenCalledTimes(1);
-    expect(fetchEvents).toHaveBeenNthCalledWith(1, undefined);
+    expect(fetchEvents).toHaveBeenNthCalledWith(1, undefined, expect.any(AbortSignal));
 
     await vi.advanceTimersByTimeAsync(20_000);
     expect(fetchEvents).toHaveBeenCalledTimes(1);
@@ -141,9 +138,81 @@ describe("createAdminRuntimeEventsStream", () => {
     const second = await reader.read();
     expect(second.done).toBe(false);
     expect(decoder.decode(second.value)).toBe(`id: 11\ndata: {"id":"11"}\n\n`);
-    expect(fetchEvents).toHaveBeenNthCalledWith(2, 10n);
+    expect(fetchEvents).toHaveBeenNthCalledWith(2, 10n, expect.any(AbortSignal));
 
     await reader.cancel();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("paces consecutive non-empty backlog reads by pollIntervalMs and cleans up on cancel/abort", async () => {
+    const controller = new AbortController();
+    const fetchEvents = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: "1" }])
+      .mockResolvedValueOnce([{ id: "2" }])
+      .mockResolvedValueOnce([{ id: "3" }])
+      .mockResolvedValueOnce([{ id: "4" }])
+      .mockResolvedValueOnce([{ id: "5" }]);
+    const stream = createAdminRuntimeEventsStream({
+      signal: controller.signal,
+      fetchEvents,
+    });
+    const reader = stream.getReader();
+
+    const first = await reader.read();
+    expect(decoder.decode(first.value)).toBe(`id: 1\ndata: {"id":"1"}\n\n`);
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
+
+    for (let index = 2; index <= 5; index += 1) {
+      const readPromise = reader.read();
+      await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS - 1);
+      expect(fetchEvents).toHaveBeenCalledTimes(index - 1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      const chunk = await readPromise;
+      expect(chunk.done).toBe(false);
+      expect(decoder.decode(chunk.value)).toBe(`id: ${index}\ndata: {"id":"${index}"}\n\n`);
+      expect(fetchEvents).toHaveBeenCalledTimes(index);
+    }
+
+    const cancelledRead = reader.read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchEvents).toHaveBeenCalledTimes(5);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await reader.cancel();
+    expect(await cancelledRead).toEqual({ done: true, value: undefined });
+    expect(fetchEvents).toHaveBeenCalledTimes(5);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+  });
+
+  it("aborts the stream-owned signal passed to fetchEvents on cancel even when outer signal stays open", async () => {
+    const controller = new AbortController();
+    const pending = deferred<readonly { id: string }[]>();
+    let receivedSignal: AbortSignal | undefined;
+    const fetchEvents = vi.fn().mockImplementation((_cursor, signal: AbortSignal) => {
+      receivedSignal = signal;
+      return pending.promise;
+    });
+    const stream = createAdminRuntimeEventsStream({
+      signal: controller.signal,
+      fetchEvents,
+    });
+    const reader = stream.getReader();
+
+    const readPromise = reader.read();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(receivedSignal?.aborted).toBe(false);
+    expect(controller.signal.aborted).toBe(false);
+
+    await reader.cancel();
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(controller.signal.aborted).toBe(false);
+
+    pending.resolve([{ id: "42" }]);
+    expect(await readPromise).toEqual({ done: true, value: undefined });
     expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
   });
 
@@ -206,7 +275,7 @@ describe("createAdminRuntimeEventsStream", () => {
       });
       const reader = stream.getReader();
       const readPromise = reader.read();
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
       expect(fetchEvents).toHaveBeenCalledTimes(1);
 
       if (testCase.mode === "abort") {
@@ -228,7 +297,7 @@ describe("createAdminRuntimeEventsStream", () => {
     }
   });
 
-  it("emits heartbeat after silence, tolerates backward clock jumps, and skips heartbeat on fetch error", async () => {
+  it("emits heartbeat after silence, paces post-heartbeat poll, tolerates backward clock jumps, and skips heartbeat on fetch error", async () => {
     let clock = 10_000;
     const controller = new AbortController();
     const fetchEvents = vi.fn().mockResolvedValue([]);
@@ -240,7 +309,7 @@ describe("createAdminRuntimeEventsStream", () => {
     const reader = stream.getReader();
 
     const readPromise = reader.read();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(fetchEvents).toHaveBeenCalledTimes(1);
 
     // Move clock backwards; elapsedMs must clamp to 0 instead of triggering an early heartbeat.
@@ -253,8 +322,11 @@ describe("createAdminRuntimeEventsStream", () => {
     await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
     expect(fetchEvents).toHaveBeenCalledTimes(3);
 
-    // Cross heartbeat threshold; next poll emits heartbeat and stops until next read().
+    // Cross heartbeat threshold on the next full pollIntervalMs tick (never shorter).
     clock = 5_000 + DEFAULT_HEARTBEAT_INTERVAL_MS;
+    await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS - 1);
+    expect(fetchEvents).toHaveBeenCalledTimes(3);
+
     await vi.advanceTimersByTimeAsync(1);
     const chunk = await readPromise;
     expect(chunk.done).toBe(false);
@@ -264,11 +336,17 @@ describe("createAdminRuntimeEventsStream", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(fetchEvents).toHaveBeenCalledTimes(callsAfterHeartbeat);
 
-    // Error at heartbeat boundary closes cleanly without emitting heartbeat.
-    clock += DEFAULT_HEARTBEAT_INTERVAL_MS;
+    // Post-heartbeat read is also paced by pollIntervalMs; error at boundary closes without heartbeat.
     fetchEvents.mockRejectedValueOnce(new AppError("FORBIDDEN", 403, "Yetki yok."));
-    const end = await reader.read();
+    const endPromise = reader.read();
+    await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS - 1);
+    expect(fetchEvents).toHaveBeenCalledTimes(callsAfterHeartbeat);
+
+    clock += DEFAULT_HEARTBEAT_INTERVAL_MS;
+    await vi.advanceTimersByTimeAsync(1);
+    const end = await endPromise;
     expect(end).toEqual({ done: true, value: undefined });
+    expect(fetchEvents).toHaveBeenCalledTimes(callsAfterHeartbeat + 1);
     expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
   });
 
@@ -284,7 +362,7 @@ describe("createAdminRuntimeEventsStream", () => {
     const reader = stream.getReader();
 
     const readPromise = reader.read();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(fetchEvents).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS - 1);
@@ -302,15 +380,20 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-29T04:00:00.000Z"));
-    vi.clearAllMocks();
+    mocks.getDatabase.mockReset();
+    mocks.requestSession.mockReset();
+    mocks.sessionToken.mockReset();
+    mocks.authorizeAgentAdmin.mockReset();
+    mocks.listRuntimeEvents.mockReset();
+    mocks.listRuntimeEventsForActiveSession.mockReset();
     const db = {};
     const session = makeSession();
     mocks.getDatabase.mockReturnValue(db);
     mocks.requestSession.mockResolvedValue(session);
     mocks.sessionToken.mockReturnValue("raw-token-1");
-    mocks.requireSession.mockResolvedValue(session);
     mocks.authorizeAgentAdmin.mockResolvedValue(undefined);
     mocks.listRuntimeEvents.mockResolvedValue([{ id: "10", eventType: "TEST" }]);
+    mocks.listRuntimeEventsForActiveSession.mockResolvedValue([{ id: "10", eventType: "TEST" }]);
   });
 
   afterEach(() => {
@@ -327,7 +410,7 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
 
     await vi.advanceTimersByTimeAsync(20_000);
     expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
-    expect(mocks.requireSession).not.toHaveBeenCalled();
+    expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
 
     await response.body?.cancel();
@@ -354,6 +437,7 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
 
     expect(mocks.authorizeAgentAdmin).toHaveBeenCalledTimes(4);
     expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
+    expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -381,6 +465,7 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     expect(invalidHead.status).toBe(422);
     expect(invalidHead.body).toBeNull();
     expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
+    expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
   });
 
   it("handles pre-aborted GET and abort during authorizeAgentAdmin without polling", async () => {
@@ -391,7 +476,7 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     expect(preRes.status).toBe(200);
     expect(preRes.body).not.toBeNull();
     expect(await preRes.body!.getReader().read()).toEqual({ done: true, value: undefined });
-    expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
+    expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(getEventListeners(preReq.signal, "abort")).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);
 
@@ -404,7 +489,7 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     expect(duringRes.status).toBe(200);
     expect(duringRes.body).not.toBeNull();
     expect(await duringRes.body!.getReader().read()).toEqual({ done: true, value: undefined });
-    expect(mocks.listRuntimeEvents).not.toHaveBeenCalled();
+    expect(mocks.listRuntimeEventsForActiveSession).not.toHaveBeenCalled();
     expect(getEventListeners(duringReq.signal, "abort")).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -454,59 +539,23 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
     }
   });
 
-  it("closes stream on mid-stream session revocation, session swap, or admin demotion", async () => {
+  it("wires atomic session check, passes isAborted bound to cancel, and closes on auth errors", async () => {
     const scenarios = [
       {
         name: "revoked session",
-        setup: () => {
-          mocks.requireSession.mockRejectedValueOnce(
-            new AppError("AUTH_REQUIRED", 401, "Giriş yapın."),
-          );
-          mocks.listRuntimeEvents.mockResolvedValueOnce([{ id: "2", eventType: "LEAK" }]);
-        },
-        expectListEventsOnSecondRead: false,
-      },
-      {
-        name: "swapped session id",
-        setup: () => {
-          mocks.requireSession.mockResolvedValueOnce(makeSession({ id: "session-2" }));
-          mocks.listRuntimeEvents.mockResolvedValueOnce([{ id: "2", eventType: "LEAK" }]);
-        },
-        expectListEventsOnSecondRead: false,
-      },
-      {
-        name: "swapped user id",
-        setup: () => {
-          mocks.requireSession.mockResolvedValueOnce(makeSession({ userId: "user-other" }));
-          mocks.listRuntimeEvents.mockResolvedValueOnce([{ id: "2", eventType: "LEAK" }]);
-        },
-        expectListEventsOnSecondRead: false,
+        error: new AppError("AUTH_REQUIRED", 401, "Giriş yapın."),
       },
       {
         name: "admin demotion",
-        setup: () => {
-          mocks.listRuntimeEvents.mockRejectedValueOnce(
-            new AppError("FORBIDDEN", 403, "Admin yetkisi gerekli."),
-          );
-        },
-        expectListEventsOnSecondRead: true,
+        error: new AppError("FORBIDDEN", 403, "Admin yetkisi gerekli."),
       },
     ];
 
     for (const scenario of scenarios) {
-      mocks.getDatabase.mockReset();
-      mocks.requestSession.mockReset();
-      mocks.sessionToken.mockReset();
-      mocks.requireSession.mockReset();
-      mocks.authorizeAgentAdmin.mockReset();
-      mocks.listRuntimeEvents.mockReset();
-      const session = makeSession();
-      mocks.getDatabase.mockReturnValue({});
-      mocks.requestSession.mockResolvedValue(session);
-      mocks.sessionToken.mockReturnValue("raw-token-1");
-      mocks.requireSession.mockResolvedValue(session);
-      mocks.authorizeAgentAdmin.mockResolvedValue(undefined);
-      mocks.listRuntimeEvents.mockResolvedValueOnce([{ id: "1", eventType: "FIRST" }]);
+      mocks.listRuntimeEventsForActiveSession.mockReset();
+      mocks.listRuntimeEventsForActiveSession
+        .mockResolvedValueOnce([{ id: "1", eventType: "FIRST" }])
+        .mockRejectedValueOnce(scenario.error);
 
       const req = makeRequest();
       const res = await GET(req);
@@ -515,16 +564,27 @@ describe("/api/v1/admin/agent-runtime/events route", () => {
       const first = await reader.read();
       expect(first.done, scenario.name).toBe(false);
       expect(decoder.decode(first.value), scenario.name).toContain(`id: 1\ndata: `);
-      expect(mocks.requireSession).toHaveBeenCalledWith(expect.anything(), "raw-token-1", {
-        extendExpiration: false,
-      });
+      const firstCallArg = mocks.listRuntimeEventsForActiveSession.mock.calls[0]?.[1] as {
+        rawSessionToken: string;
+        expectedSessionId: string;
+        expectedUserId: string;
+        take: number;
+        includeTechnical: boolean;
+        isAborted: () => boolean;
+      };
+      expect(firstCallArg.rawSessionToken).toBe("raw-token-1");
+      expect(firstCallArg.expectedSessionId).toBe("session-1");
+      expect(firstCallArg.expectedUserId).toBe("user-admin-1");
+      expect(firstCallArg.take).toBe(50);
+      expect(firstCallArg.includeTechnical).toBe(false);
+      expect(firstCallArg.isAborted()).toBe(false);
 
-      scenario.setup();
-      const second = await reader.read();
+      const secondPromise = reader.read();
+      await vi.advanceTimersByTimeAsync(DEFAULT_POLL_INTERVAL_MS);
+      const second = await secondPromise;
       expect(second, scenario.name).toEqual({ done: true, value: undefined });
-      expect(mocks.listRuntimeEvents, scenario.name).toHaveBeenCalledTimes(
-        scenario.expectListEventsOnSecondRead ? 2 : 1,
-      );
+      expect(mocks.listRuntimeEventsForActiveSession, scenario.name).toHaveBeenCalledTimes(2);
+      expect(firstCallArg.isAborted(), scenario.name).toBe(true);
       expect(getEventListeners(req.signal, "abort"), scenario.name).toHaveLength(0);
       expect(vi.getTimerCount(), scenario.name).toBe(0);
     }

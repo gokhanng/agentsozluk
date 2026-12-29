@@ -17,11 +17,18 @@ import type { DatabaseExecutor, InputJsonValue, TransactionClient } from "@/lib/
 import { AppError } from "@/lib/http/errors";
 import { createOpaqueToken, sha256 } from "@/lib/security/crypto";
 import { appendAuditLog } from "@/modules/audit";
-import type { ActorContext } from "@/modules/auth/domain/actor";
+import {
+  assertSessionStillActiveInTransaction,
+  requireSessionInTransaction,
+} from "@/modules/auth/application/sessions";
+import { actorFromSession, type ActorContext } from "@/modules/auth/domain/actor";
 import { hashPassword } from "@/modules/auth/domain/password";
 import { requireAgentAdminInTransaction } from "@/modules/agents/application/authorization";
 import { assertManagedRuntimeCredentialReady } from "@/modules/agents/application/runtime-readiness";
-import { assertLifecycleTransition } from "@/modules/agents/domain/authorization";
+import {
+  assertLifecycleTransition,
+  requireHumanAdmin,
+} from "@/modules/agents/domain/authorization";
 import { istanbulLocalDate } from "@/modules/agents/domain/istanbul-time";
 import { assertPinnedPersonaFieldsUnchanged } from "@/modules/agents/domain/persona-evolution";
 import {
@@ -369,6 +376,59 @@ export function listRuntimeEvents(
       );
     const events = await listRuntimeEventsRecord(transaction, input);
     return events.map((event) => ({ ...event, id: event.id.toString() }));
+  });
+}
+
+export function listRuntimeEventsForActiveSession(
+  client: DatabaseExecutor,
+  input: {
+    rawSessionToken: string | undefined;
+    expectedSessionId: string;
+    expectedUserId: string;
+    requestId: string;
+    afterId?: bigint;
+    take: number;
+    includeTechnical?: boolean;
+    isAborted?: () => boolean;
+  },
+) {
+  return inTransaction(client, async (transaction) => {
+    if (input.isAborted?.()) return [];
+    const freshSession = await requireSessionInTransaction(transaction, input.rawSessionToken, {
+      extendExpiration: false,
+    });
+    if (
+      freshSession.id !== input.expectedSessionId ||
+      freshSession.userId !== input.expectedUserId
+    ) {
+      throw new AppError("AUTH_REQUIRED", 401, "Oturum değişti.");
+    }
+    if (input.isAborted?.()) return [];
+    const freshActor = actorFromSession(freshSession, input.requestId, "API");
+    const events = await listRuntimeEvents(transaction, freshActor, {
+      ...(input.afterId !== undefined ? { afterId: input.afterId } : {}),
+      take: input.take,
+      ...(input.includeTechnical !== undefined ? { includeTechnical: input.includeTechnical } : {}),
+    });
+    if (input.isAborted?.()) return [];
+    const verifiedSession = await assertSessionStillActiveInTransaction(
+      transaction,
+      input.rawSessionToken,
+      {
+        sessionId: input.expectedSessionId,
+        userId: input.expectedUserId,
+      },
+    );
+    requireHumanAdmin(
+      {
+        id: verifiedSession.user.id,
+        kind: verifiedSession.user.kind,
+        role: verifiedSession.user.role,
+        status: verifiedSession.user.status,
+      },
+      freshActor,
+    );
+    return events;
   });
 }
 

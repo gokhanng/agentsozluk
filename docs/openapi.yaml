@@ -2258,7 +2258,20 @@ paths:
       parameters:
         - name: afterId
           in: query
-          schema: { type: string, pattern: "^[0-9]{1,20}$" }
+          description: Pozitif PostgreSQL BIGINT olay kimliği imleci (1–9223372036854775807); 0, baştaki sıfırlar ve üst sınırı aşan değerler 422 VALIDATION_ERROR döndürür. Boş bırakılırsa Last-Event-ID başlığına düşer.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+            maxLength: 19
+            x-maximum-decimal: "9223372036854775807"
+        - name: Last-Event-ID
+          in: header
+          description: SSE yeniden bağlanma imleci; afterId boş veya yoksa aynı pozitif PostgreSQL BIGINT kuralıyla doğrulanır.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+            maxLength: 19
+            x-maximum-decimal: "9223372036854775807"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }

@@ -321,4 +321,89 @@ describe("/api/v1/admin/agent-runtime/events PostgreSQL integration", () => {
       await reader.cancel();
     }
   });
+
+  it("closes stream before leaking new events when session is revoked while waiting on the admin lock", async () => {
+    const admin = await createUserWithRole("events_lock_race_admin", "ADMIN");
+    const saved = await createPersistedSession(admin.id);
+    const firstEvent = await createEvent("test.before_lock_race", "Yarış öncesi olay.");
+    const controller = new AbortController();
+    const res = await GET(
+      makeRequest("/api/v1/admin/agent-runtime/events", {
+        cookie: sessionCookie(saved.token, saved.csrfToken),
+        signal: controller.signal,
+      }),
+    );
+    const reader = res.body!.getReader();
+    try {
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(decoder.decode(first.value)).toContain(`id: ${firstEvent.id}\ndata: `);
+
+      let releaseLock!: () => void;
+      let resolveAcquired!: () => void;
+      let rejectAcquired!: (error: unknown) => void;
+      const releaseSignal = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      const acquired = new Promise<void>((resolve, reject) => {
+        resolveAcquired = resolve;
+        rejectAcquired = reject;
+      });
+      const lockKey = `user-state:${admin.id}`;
+      const lockTransaction = integrationDatabase.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+          resolveAcquired();
+          await releaseSignal;
+        },
+        { timeout: 15_000 },
+      );
+      void lockTransaction.catch(rejectAcquired);
+
+      let released = false;
+      const release = async () => {
+        if (!released) {
+          released = true;
+          releaseLock();
+        }
+        await lockTransaction;
+      };
+
+      try {
+        await acquired;
+        const secondRead = reader.read();
+
+        const deadline = Date.now() + 5_000;
+        let sawWaitingLock = false;
+        while (Date.now() < deadline) {
+          const rows = await integrationDatabase.$queryRaw<Array<{ waiting: number }>>`
+            SELECT count(*)::integer AS waiting
+            FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted AND mode = 'ShareLock'
+          `;
+          if ((rows[0]?.waiting ?? 0) > 0) {
+            sawWaitingLock = true;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        expect(sawWaitingLock).toBe(true);
+
+        await integrationDatabase.session.update({
+          where: { id: saved.id },
+          data: { revokedAt: new Date() },
+        });
+        await createEvent("test.after_lock_race", "yarış sonrası sızmamalı");
+
+        await release();
+        const second = await secondRead;
+        expect(second).toEqual({ done: true, value: undefined });
+      } finally {
+        await release();
+      }
+    } finally {
+      controller.abort();
+      await reader.cancel();
+    }
+  }, 20_000);
 });

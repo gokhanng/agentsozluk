@@ -7,7 +7,10 @@ export interface AdminRuntimeEventsStreamOptions {
   pollIntervalMs?: number;
   heartbeatIntervalMs?: number;
   now?: () => number;
-  fetchEvents: (cursor: bigint | undefined) => Promise<readonly { id: string }[]>;
+  fetchEvents: (
+    cursor: bigint | undefined,
+    signal: AbortSignal,
+  ) => Promise<readonly { id: string }[]>;
 }
 
 export function createAdminRuntimeEventsStream(
@@ -27,9 +30,11 @@ export function createAdminRuntimeEventsStream(
       : DEFAULT_HEARTBEAT_INTERVAL_MS;
   const now = options.now ?? Date.now;
   const encoder = new TextEncoder();
+  const streamAbortController = new AbortController();
 
   let cursor = options.initialCursor;
   let lastEmitAt = now();
+  let lastPollAt: number | null = null;
   let closed = false;
   let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
   let activeSleep: { cancel: () => void } | null = null;
@@ -42,6 +47,7 @@ export function createAdminRuntimeEventsStream(
     if (closed) return;
     closed = true;
     options.signal.removeEventListener("abort", onAbort);
+    if (!streamAbortController.signal.aborted) streamAbortController.abort();
     activeSleep?.cancel();
     try {
       streamController?.close();
@@ -84,10 +90,22 @@ export function createAdminRuntimeEventsStream(
           close();
           return;
         }
+        if (lastPollAt !== null) {
+          const currentNow = now();
+          if (currentNow < lastPollAt) lastPollAt = currentNow;
+          const elapsedSincePoll = currentNow - lastPollAt;
+          if (elapsedSincePoll < pollIntervalMs) {
+            await waitForNextPoll(pollIntervalMs - elapsedSincePoll);
+            if (closed || options.signal.aborted) {
+              close();
+              return;
+            }
+          }
+        }
         while (!closed && !options.signal.aborted) {
           let events: readonly { id: string }[];
           try {
-            events = await options.fetchEvents(cursor);
+            events = await options.fetchEvents(cursor, streamAbortController.signal);
           } catch {
             close();
             return;
@@ -96,6 +114,7 @@ export function createAdminRuntimeEventsStream(
             close();
             return;
           }
+          lastPollAt = now();
           if (events.length > 0) {
             try {
               let payload = "";
@@ -127,14 +146,14 @@ export function createAdminRuntimeEventsStream(
             }
             return;
           }
-          const waitMs = Math.min(pollIntervalMs, Math.max(1, heartbeatIntervalMs - elapsedMs));
-          await waitForNextPoll(waitMs);
+          await waitForNextPoll(pollIntervalMs);
         }
         close();
       },
       cancel() {
         closed = true;
         options.signal.removeEventListener("abort", onAbort);
+        if (!streamAbortController.signal.aborted) streamAbortController.abort();
         activeSleep?.cancel();
       },
     },
