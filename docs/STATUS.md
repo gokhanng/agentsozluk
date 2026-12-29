@@ -14741,3 +14741,48 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1 bu makbuzla tamamen
   kapandı.
+
+## 29 Aralık 2026 — Mobil çekmece klavye döngüsü ve arama seçimi yarışları
+
+- **Kapsam ve sürüm:** dal `fix/mobile-drawer-and-search-keyboard`, taban
+  `64d75f3e1d51c8d005ba1b821f18712c3bcba1b4`, 1. tur
+  `be329b16ece56502ce650e35aa8d802c5c961447`, 2. tur
+  `a1bb6ce9c3adee8391b2a2b7329afaca38b5f448`.
+- **Değişiklikler:**
+  - `src/components/layout/site-shell.tsx`: `DESKTOP_SIDEBAR_MEDIA_QUERY = "(min-width: 1152px)"`,
+    `isElementVisible`, sıkılaştırılmış `getFocusableElements` (`:disabled`,
+    `tabIndex >= 0`, görünürlük), `data-topic-id`, `<aside ref={drawer} tabIndex={-1}>`,
+    `restoreDrawerFocusOnCloseRef`, `matchMedia` ile masaüstü eşiğinde çekmece kapatma ve
+    kilit bırakma, ilk/yenileme/`loadMore` `response.ok` + `response.json()` sonrası iptal
+    korumaları, canlı `Tab`/`Shift+Tab` sarmalaması ve `feed` + `controller` + `completed`
+    bağlı `pendingDrawerFocusRef`.
+  - `src/components/search/search-autocomplete.tsx`: `loadedSuggestionQueryRef` ile
+    debounce dolmadan yüklü sorguya dönüşte mükerrer istek ve seçim sıfırlamasının
+    önlenmesi, `< 2` karakter / ayrık vekil / `encodeURIComponent` / hata yollarında
+    temizlik ve `onChange` içinde `setActiveIndex(-1)` ile yüklü sorguya dönüşte liste
+    açılması.
+  - `tests/unit/layout/site-shell.test.tsx` (`32` test) ve
+    `tests/unit/search/header-autocomplete.test.tsx` (`30` test).
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`be329b16ece56502ce650e35aa8d802c5c961447`) — **`NO-GO`**: P2 masaüstü
+       eşiğinde görünmez çekmecenin klavyeyi ve kaydırmayı kilitlemesi; P3 iptal edilen
+       `loadMore` odak niyetinin rota değişiminde kalması; P3 `setActiveIndex(-1)`
+       mutasyonunu yakalamayan arama testi; P3 gerçek `Tab` akışı ve `response.json()`
+       sonrası iptal testi eksikleri.
+  - 2. tur (`a1bb6ce9c3adee8391b2a2b7329afaca38b5f448`) — **`GO`**: 0 P1/P2/P3; Node
+       `v22.23.1` üzerinde `62/62` test, bellekte `4/4` StrictMode senaryosu ve mutasyon
+       kontrolleri (kaldırılan `setActiveIndex(-1)`, sabit odak listesi, `response.json()`
+       sonrası iptal, masaüstü dinleyicisi ve odak niyeti korumaları) geçti; kapsam sınırı:
+       jsdom (gerçek tarayıcı E2E çalıştırılmadı).
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):** `17` birim/kapanış dosyası
+  `138/138` (`tests/unit/layout/site-shell.test.tsx` `32/32`,
+  `tests/unit/search/header-autocomplete.test.tsx` `30/30`,
+  `tests/unit/ops/release-artifact.test.ts`,
+  `tests/unit/agents/runtime-import-boundary.test.ts` dahil),
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı; belge makbuzu için
+  `pnpm openapi:validate` (`156` operasyon), `tests/unit/docs/` ve
+  `repository-hygiene.test.ts` ile `pnpm format:check` doğrulandı.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1'in mobil çekmece ve
+  arama seçimi bölümü kapandı; başlık içi PG16 Türkçe/joker araması ve moderatör
+  ad/başlık filtreleri aktif sırada kaldı.
