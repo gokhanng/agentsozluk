@@ -169,4 +169,65 @@ describe("constitutional content action (tek tık, 12 Ekim)", () => {
     expect(screen.queryByRole("option", { name: "eski başlık" })).toBeNull();
     expect(screen.getByRole("option", { name: "güncel başlık" })).toBeInTheDocument();
   });
+
+  it("key olmadan rerender edildiğinde daralan işlem listesine göre seçim sıfırlanır", async () => {
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000010"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000011"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000010"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000011"
+        actions={["ENTRY_MOVED"]}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+    expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue(
+      "Entry’yi doğru başlığa taşı: gammaz kararına bağlı.",
+    );
+  });
+
+  it("TOPIC_MERGED seçiliyken liste daralırsa yeniden adlandırma formuna geçer", async () => {
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000012"
+        targetType="TOPIC"
+        targetId="00000000-0000-4000-8000-000000000013"
+        actions={["TOPIC_RENAMED", "TOPIC_MERGED"]}
+        suggestedTitle="kanonik başlık"
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Başlığı kanonik başlıkla birleştir" }),
+    );
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000012"
+        targetType="TOPIC"
+        targetId="00000000-0000-4000-8000-000000000013"
+        actions={["TOPIC_RENAMED"]}
+        suggestedTitle="kanonik başlık"
+      />,
+    );
+    expect(screen.queryByLabelText("Hedef başlık (adıyla ara)")).toBeNull();
+    expect(screen.getByLabelText("Yeni kanonik başlık")).toHaveValue("kanonik başlık");
+    expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue(
+      "Başlığı yeniden adlandır: gammaz kararına bağlı.",
+    );
+  });
 });

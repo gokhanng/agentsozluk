@@ -136,8 +136,10 @@ export function evaluateReportDetailActions(input: {
   viewerId: string;
   viewerCanFormat: boolean;
   appliedContentActionType: string | null;
+  targetSeedProtected?: boolean;
 }): ReportDetailActionState {
   const { report, target, viewerId, viewerCanFormat, appliedContentActionType } = input;
+  const targetSeedProtected = input.targetSeedProtected === true;
   let blockReason: ReportDetailActionBlockReason | null = null;
   if (!isGammazReason(report.reason)) {
     blockReason = "LEGACY_REPORT";
@@ -177,23 +179,32 @@ export function evaluateReportDetailActions(input: {
       ? allowedContentActions(report.reason, report.targetType)
       : [];
   const availableContentActions = rawActions.filter((action) => {
-    if (action === "TOPIC_MERGED" || action === "TOPIC_HIDDEN" || action === "ENTRY_HIDDEN") {
-      return targetStatus === "ACTIVE";
+    switch (action) {
+      case "TOPIC_MERGED":
+      case "ENTRY_HIDDEN":
+        return targetStatus === "ACTIVE" && !targetSeedProtected;
+      case "TOPIC_HIDDEN":
+        return targetStatus === "ACTIVE";
+      case "ENTRY_MOVED":
+        return !targetSeedProtected;
+      case "TOPIC_RENAMED":
+        return true;
     }
-    return true;
   });
   const canApplyContentAction = availableContentActions.length > 0;
   const canLookupCanonicalMerge =
     report.reason === "TOPIC_CANONICALIZATION_REQUEST" &&
     report.targetType === "TOPIC" &&
     targetStatus === "ACTIVE" &&
+    !targetSeedProtected &&
     (canDecide || canApplyContentAction);
   const canRestoreHiddenEntry =
     isAccepted &&
     appliedContentActionType === "ENTRY_HIDDEN" &&
     viewerCanFormat &&
     report.targetType === "ENTRY" &&
-    targetStatus === "HIDDEN";
+    targetStatus === "HIDDEN" &&
+    !targetSeedProtected;
 
   return {
     blockReason: null,

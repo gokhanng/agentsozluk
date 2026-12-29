@@ -29,6 +29,7 @@ import {
   findReportDetail,
   findReporterStatus,
   findReportTarget,
+  isReportTargetSeedProtected,
   listRelatedReports,
   listReports,
   listTargetModerationHistory,
@@ -216,25 +217,29 @@ async function loadModerationReport(
   transaction: TransactionClient,
   actor: ActorContext,
   reportId: string,
-  options: { includeAppliedContentAction?: boolean } = {},
+  options: { includeDetailState?: boolean } = {},
 ) {
   const viewer = requireModerator(await findModerationActor(transaction, actor.actorId), actor);
   const report = await findReportDetail(transaction, reportId);
   if (!report) throw new AppError("REPORT_NOT_FOUND", 404, "Bildirim bulunamadı.");
   authorizeGammazReview(viewer, actor, report.reason);
   const allowedReasons = visibleReportReasons(viewer);
-  const [target, relatedReports, moderationActions, appliedContentAction] = await Promise.all([
-    findReportTarget(transaction, report.targetType, report.targetId),
-    listRelatedReports(transaction, report.targetType, report.targetId, allowedReasons),
-    listTargetModerationHistory(transaction, report.targetType, report.targetId, allowedReasons),
-    options.includeAppliedContentAction && report.decision
-      ? findDecisionContentAction(transaction, {
-          decisionId: report.decision.id,
-          targetType: report.targetType,
-          targetId: report.targetId,
-        })
-      : Promise.resolve(null),
-  ]);
+  const [target, relatedReports, moderationActions, appliedContentAction, targetSeedProtected] =
+    await Promise.all([
+      findReportTarget(transaction, report.targetType, report.targetId),
+      listRelatedReports(transaction, report.targetType, report.targetId, allowedReasons),
+      listTargetModerationHistory(transaction, report.targetType, report.targetId, allowedReasons),
+      options.includeDetailState && report.decision
+        ? findDecisionContentAction(transaction, {
+            decisionId: report.decision.id,
+            targetType: report.targetType,
+            targetId: report.targetId,
+          })
+        : Promise.resolve(null),
+      options.includeDetailState
+        ? isReportTargetSeedProtected(transaction, report.targetType, report.targetId)
+        : Promise.resolve(false),
+    ]);
   /*
     Rapor bağlantısız içerik işlemi (ör. gizlenen entry'yi geri açma) FORMAT_MODERATOR ister;
     sayfa düğmeyi yalnız bu yetenek varsa gösterir (Sol, 12 Ekim).
@@ -249,6 +254,7 @@ async function loadModerationReport(
     moderationActions,
     viewerCanFormat,
     appliedContentAction,
+    targetSeedProtected,
   };
 }
 
@@ -270,7 +276,7 @@ export async function getModerationReportDetail(
   reportId: string,
 ) {
   return client.$transaction((transaction) =>
-    loadModerationReport(transaction, actor, reportId, { includeAppliedContentAction: true }),
+    loadModerationReport(transaction, actor, reportId, { includeDetailState: true }),
   );
 }
 

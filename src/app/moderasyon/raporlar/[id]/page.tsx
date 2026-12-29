@@ -83,6 +83,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
     viewerId: session.userId,
     viewerCanFormat: data.viewerCanFormat,
     appliedContentActionType: appliedContentAction?.actionType ?? null,
+    targetSeedProtected: data.targetSeedProtected,
   });
   const canonicalTopic =
     actionBoundary.canLookupCanonicalMerge && suggestedTitle && sourceTitle
@@ -273,6 +274,7 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
               isGammazReason(report.reason) &&
               (report.targetType === "ENTRY" || report.targetType === "TOPIC") ? (
               <ConstitutionalContentAction
+                key={`${report.id}:${actionBoundary.availableContentActions.join(",")}`}
                 reportId={report.id}
                 targetType={report.targetType}
                 targetId={report.targetId}
@@ -281,7 +283,8 @@ export default async function ReportDetailPage({ params }: { params: Promise<{ i
               />
             ) : (
               <p className="mt-4 rounded-lg bg-page p-4 text-sm text-muted">
-                Hedefin mevcut durumu bu karar için uygulanabilir ek içerik işlemine uygun değil.
+                Hedefin mevcut durumu veya seed koruması bu karar için uygulanabilir ek içerik
+                işlemine uygun değil.
               </p>
             )}
           </section>

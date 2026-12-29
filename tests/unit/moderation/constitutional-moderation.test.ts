@@ -423,4 +423,156 @@ describe("constitutional moderation domain", () => {
       availableContentActions: ["ENTRY_MOVED"],
     });
   });
+
+  it("excludes server-rejected actions for seed-protected entries and topics", () => {
+    for (const status of ["ACTIVE", "HIDDEN"] as const) {
+      expect(
+        evaluateReportDetailActions({
+          report: {
+            reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+            status: "RESOLVED",
+            targetType: "ENTRY",
+            decision: { outcome: "ACCEPTED" },
+          },
+          target: { id: "e1", authorId: "other", status },
+          viewerId: "viewer",
+          viewerCanFormat: true,
+          appliedContentActionType: null,
+          targetSeedProtected: true,
+        }),
+      ).toEqual({
+        blockReason: null,
+        canDecide: false,
+        canLookupCanonicalMerge: false,
+        canApplyContentAction: false,
+        canRestoreHiddenEntry: false,
+        availableContentActions: [],
+      });
+      expect(
+        evaluateReportDetailActions({
+          report: {
+            reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+            status: "RESOLVED",
+            targetType: "ENTRY",
+            decision: { outcome: "ACCEPTED" },
+          },
+          target: { id: "e1", authorId: "other", status },
+          viewerId: "viewer",
+          viewerCanFormat: true,
+          appliedContentActionType: null,
+          targetSeedProtected: true,
+        }),
+      ).toEqual({
+        blockReason: null,
+        canDecide: false,
+        canLookupCanonicalMerge: false,
+        canApplyContentAction: false,
+        canRestoreHiddenEntry: false,
+        availableContentActions: [],
+      });
+    }
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+          status: "RESOLVED",
+          targetType: "ENTRY",
+          decision: { outcome: "ACCEPTED" },
+        },
+        target: { id: "e1", authorId: "other", status: "HIDDEN" },
+        viewerId: "viewer",
+        viewerCanFormat: true,
+        appliedContentActionType: "ENTRY_HIDDEN",
+        targetSeedProtected: true,
+      }).canRestoreHiddenEntry,
+    ).toBe(false);
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+          status: "OPEN",
+          targetType: "ENTRY",
+          decision: null,
+        },
+        target: { id: "e1", authorId: "other", status: "ACTIVE" },
+        viewerId: "viewer",
+        viewerCanFormat: true,
+        appliedContentActionType: null,
+        targetSeedProtected: true,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: true,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+      availableContentActions: [],
+    });
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "OPEN",
+          targetType: "TOPIC",
+          decision: null,
+        },
+        target: { id: "t1", createdById: "other", status: "ACTIVE" },
+        viewerId: "viewer",
+        viewerCanFormat: true,
+        appliedContentActionType: null,
+        targetSeedProtected: true,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: true,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+      availableContentActions: [],
+    });
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "RESOLVED",
+          targetType: "TOPIC",
+          decision: { outcome: "ACCEPTED" },
+        },
+        target: { id: "t1", createdById: "other", status: "ACTIVE" },
+        viewerId: "viewer",
+        viewerCanFormat: true,
+        appliedContentActionType: null,
+        targetSeedProtected: true,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: true,
+      canRestoreHiddenEntry: false,
+      availableContentActions: ["TOPIC_RENAMED"],
+    });
+    expect(
+      evaluateReportDetailActions({
+        report: {
+          reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+          status: "RESOLVED",
+          targetType: "TOPIC",
+          decision: { outcome: "ACCEPTED" },
+        },
+        target: { id: "t1", createdById: "other", status: "ACTIVE" },
+        viewerId: "viewer",
+        viewerCanFormat: false,
+        appliedContentActionType: null,
+        targetSeedProtected: true,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: true,
+      canRestoreHiddenEntry: false,
+      availableContentActions: ["TOPIC_HIDDEN"],
+    });
+  });
 });

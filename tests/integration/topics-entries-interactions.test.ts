@@ -4955,6 +4955,128 @@ describe("reports and moderation with PostgreSQL", () => {
       ownEntryReport.id,
     );
     expect("appliedContentAction" in apiDetail).toBe(false);
+    expect("targetSeedProtected" in apiDetail).toBe(false);
+    expect("origin" in (apiDetail.target as Record<string, unknown>)).toBe(false);
+    expect(ownerTopicDetail.targetSeedProtected).toBe(false);
+    expect(ownerHiddenDetail.targetSeedProtected).toBe(false);
+
+    const seedTopic = await createTopic(otherAuthor.id, "Seed koruma başlığı");
+    await integrationDatabase.entry.update({
+      where: { id: seedTopic.entry.id },
+      data: { origin: "SEED" },
+    });
+    const seedTopicReport = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "TOPIC",
+      targetId: seedTopic.topic.id,
+      reason: "TOPIC_CANONICALIZATION_REQUEST",
+      details: "Seed içeren başlık için kanonik ad önerisi.",
+      evidence: { suggestedTitle: "Başka başlık detayı" },
+    });
+    const seedEntryReport = await createReport(integrationDatabase, actor(reporter.id), {
+      targetType: "ENTRY",
+      targetId: seedTopic.entry.id,
+      reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+      details: "Seed entry hakkında format bildirimi.",
+      evidence: {},
+    });
+    await decideReport(integrationDatabase, actor(ownerMod.id), seedTopicReport.id, "ACCEPTED", {
+      resolutionNote: "Seed içeren başlıkta yalnız yeniden adlandırma denenir.",
+    });
+    await decideReport(integrationDatabase, actor(ownerMod.id), seedEntryReport.id, "ACCEPTED", {
+      resolutionNote: "Seed entry üzerinde sunucu koruması sınanır.",
+    });
+
+    const seedTopicDetail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(ownerMod.id),
+      seedTopicReport.id,
+    );
+    expect(seedTopicDetail.targetSeedProtected).toBe(true);
+    expect(
+      evaluateReportDetailActions({
+        report: seedTopicDetail.report,
+        target: seedTopicDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: seedTopicDetail.viewerCanFormat,
+        appliedContentActionType: seedTopicDetail.appliedContentAction?.actionType ?? null,
+        targetSeedProtected: seedTopicDetail.targetSeedProtected,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: true,
+      canRestoreHiddenEntry: false,
+      availableContentActions: ["TOPIC_RENAMED"],
+    });
+
+    const seedEntryDetail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(ownerMod.id),
+      seedEntryReport.id,
+    );
+    expect(seedEntryDetail.targetSeedProtected).toBe(true);
+    expect(
+      evaluateReportDetailActions({
+        report: seedEntryDetail.report,
+        target: seedEntryDetail.target,
+        viewerId: ownerMod.id,
+        viewerCanFormat: seedEntryDetail.viewerCanFormat,
+        appliedContentActionType: seedEntryDetail.appliedContentAction?.actionType ?? null,
+        targetSeedProtected: seedEntryDetail.targetSeedProtected,
+      }),
+    ).toEqual({
+      blockReason: null,
+      canDecide: false,
+      canLookupCanonicalMerge: false,
+      canApplyContentAction: false,
+      canRestoreHiddenEntry: false,
+      availableContentActions: [],
+    });
+
+    await renameTopic(integrationDatabase, actor(ownerMod.id), seedTopic.topic.id, {
+      title: "Seed koruma yeni ad",
+      reason: "Seed içeren başlıkta yeniden adlandırma uygula.",
+      sourceReportId: seedTopicReport.id,
+    });
+    const renamedSeedDetail = await getModerationReportDetail(
+      integrationDatabase,
+      actor(ownerMod.id),
+      seedTopicReport.id,
+    );
+    expect(renamedSeedDetail.appliedContentAction?.actionType).toBe("TOPIC_RENAMED");
+    const renameBaseCreatedAt = renamedSeedDetail.appliedContentAction!.createdAt.getTime();
+    await integrationDatabase.moderationAction.createMany({
+      data: Array.from({ length: 20 }, (_, index) => ({
+        moderatorId: ownerMod.id,
+        actionType: "NOTE",
+        targetType: "TOPIC",
+        targetId: seedTopic.topic.id,
+        reason: `Yeniden adlandırma sonrası işlem ${index + 1}.`,
+        metadata: {},
+        createdAt: new Date(renameBaseCreatedAt + (index + 1) * 1000),
+      })),
+    });
+    const renamedAfter20 = await getModerationReportDetail(
+      integrationDatabase,
+      actor(ownerMod.id),
+      seedTopicReport.id,
+    );
+    expect(renamedAfter20.moderationActions).toHaveLength(20);
+    expect(
+      renamedAfter20.moderationActions.some(
+        (action) => action.decisionId === renamedAfter20.report.decision?.id,
+      ),
+    ).toBe(false);
+    expect(renamedAfter20.appliedContentAction?.actionType).toBe("TOPIC_RENAMED");
+    const seedApiDetail = await getModerationReport(
+      integrationDatabase,
+      actor(ownerMod.id),
+      seedEntryReport.id,
+    );
+    expect("appliedContentAction" in seedApiDetail).toBe(false);
+    expect("targetSeedProtected" in seedApiDetail).toBe(false);
+    expect("origin" in (seedApiDetail.target as Record<string, unknown>)).toBe(false);
 
     const otherOpenDetail = await getModerationReportDetail(
       integrationDatabase,

@@ -238,3 +238,25 @@ export function findDecisionContentAction(
     },
   });
 }
+
+export async function isReportTargetSeedProtected(
+  transaction: Prisma.TransactionClient,
+  targetType: ReportTargetType,
+  targetId: string,
+): Promise<boolean> {
+  if (targetType === "ENTRY") {
+    const entry = await transaction.entry.findUnique({
+      where: { id: targetId },
+      select: { origin: true },
+    });
+    return entry?.origin === "SEED";
+  }
+  if (targetType === "TOPIC") {
+    return (
+      (await transaction.entry.count({
+        where: { topicId: targetId, origin: "SEED" },
+      })) > 0
+    );
+  }
+  return false;
+}

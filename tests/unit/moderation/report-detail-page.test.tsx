@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "@/lib/http/errors";
 
@@ -87,6 +88,7 @@ function baseData(overrides: Record<string, unknown> = {}) {
       (overrides.moderationActions as Array<Record<string, unknown>> | undefined) ?? [],
     appliedContentAction:
       "appliedContentAction" in overrides ? overrides.appliedContentAction : null,
+    targetSeedProtected: Boolean(overrides.targetSeedProtected ?? false),
     viewerCanFormat: Boolean(overrides.viewerCanFormat ?? true),
   };
 }
@@ -463,6 +465,134 @@ describe("Gammaz detayı işlem sınırları", () => {
       expect(screen.queryByLabelText(/İşlem gerekçesi/u)).toBeNull();
     },
   );
+
+  it("kabul edilmiş format entry raporunda ACTIVE → HIDDEN yenilemesinde taşıma formuna geçer", async () => {
+    getModerationReportDetail.mockResolvedValueOnce(
+      baseData({
+        report: { status: "RESOLVED", decision: acceptedDecision() },
+        target: { id: TARGET_ID, authorId: OTHER_ID, status: "ACTIVE", body: "örnek entry" },
+      }),
+    );
+    const { rerender } = render(
+      await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    ).toBeInTheDocument();
+
+    getModerationReportDetail.mockResolvedValueOnce(
+      baseData({
+        report: { status: "RESOLVED", decision: acceptedDecision() },
+        target: { id: TARGET_ID, authorId: OTHER_ID, status: "HIDDEN", body: "örnek entry" },
+      }),
+    );
+    rerender(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(
+      screen.queryByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    ).toBeNull();
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+  });
+
+  it("kabul edilmiş kopya başlıkta birleştirme seçiliyken MERGED yenilemesinde yeniden adlandırmaya geçer", async () => {
+    getModerationReportDetail.mockResolvedValueOnce(
+      baseData({
+        report: {
+          targetType: "TOPIC",
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "RESOLVED",
+          decision: acceptedDecision(),
+          evidence: { suggestedTitle: "kanonik başlık" },
+        },
+        target: { id: TARGET_ID, createdById: OTHER_ID, status: "ACTIVE", title: "eski başlık" },
+      }),
+    );
+    const { rerender } = render(
+      await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Başlığı kanonik başlıkla birleştir" }),
+    );
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+
+    getModerationReportDetail.mockResolvedValueOnce(
+      baseData({
+        report: {
+          targetType: "TOPIC",
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "RESOLVED",
+          decision: acceptedDecision(),
+          evidence: { suggestedTitle: "kanonik başlık" },
+        },
+        target: { id: TARGET_ID, createdById: OTHER_ID, status: "MERGED", title: "eski başlık" },
+      }),
+    );
+    rerender(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(screen.queryByRole("button", { name: "Başlığı kanonik başlıkla birleştir" })).toBeNull();
+    expect(screen.queryByLabelText("Hedef başlık (adıyla ara)")).toBeNull();
+    expect(screen.getByLabelText("Yeni kanonik başlık")).toHaveValue("kanonik başlık");
+  });
+
+  it("korunan SEED entry için kabul edilmiş raporda işlem formu sunmaz", async () => {
+    getModerationReportDetail.mockResolvedValue(
+      baseData({
+        report: { status: "RESOLVED", decision: acceptedDecision() },
+        target: { id: TARGET_ID, authorId: OTHER_ID, status: "ACTIVE", body: "seed entry" },
+        targetSeedProtected: true,
+      }),
+    );
+
+    render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(screen.getByRole("heading", { name: "İçerik işlemi" })).toBeInTheDocument();
+    expect(screen.getByText(/seed koruması/u)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/İşlem gerekçesi/u)).toBeNull();
+  });
+
+  it("korunan SEED entry içeren aktif başlıkta açık kopya raporunda birleştirme aramaz", async () => {
+    getModerationReportDetail.mockResolvedValue(
+      baseData({
+        report: {
+          targetType: "TOPIC",
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "OPEN",
+          evidence: { suggestedTitle: "kanonik başlık" },
+        },
+        target: { id: TARGET_ID, createdById: OTHER_ID, status: "ACTIVE", title: "seed başlık" },
+        targetSeedProtected: true,
+      }),
+    );
+
+    render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(resolveSuggestedCanonicalTopic).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Birleştir/u })).toBeNull();
+    expect(screen.getByRole("button", { name: "Gerekçeyi kabul et" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gerekçeyi reddet" })).toBeInTheDocument();
+  });
+
+  it("korunan SEED entry içeren aktif başlıkta kabul sonrası yalnız yeniden adlandırmayı sunar", async () => {
+    getModerationReportDetail.mockResolvedValue(
+      baseData({
+        report: {
+          targetType: "TOPIC",
+          reason: "TOPIC_CANONICALIZATION_REQUEST",
+          status: "RESOLVED",
+          decision: acceptedDecision(),
+          evidence: { suggestedTitle: "kanonik başlık" },
+        },
+        target: { id: TARGET_ID, createdById: OTHER_ID, status: "ACTIVE", title: "seed başlık" },
+        targetSeedProtected: true,
+      }),
+    );
+
+    render(await ReportDetailPage({ params: Promise.resolve({ id: REPORT_ID }) }));
+
+    expect(resolveSuggestedCanonicalTopic).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Başlığı kanonik başlıkla birleştir" })).toBeNull();
+    expect(screen.getByLabelText("Yeni kanonik başlık")).toHaveValue("kanonik başlık");
+  });
 
   it("REPORT_NOT_FOUND, MODERATION_CAPABILITY_REQUIRED ve beklenmeyen hataları doğru işler", async () => {
     getModerationReportDetail.mockRejectedValueOnce(

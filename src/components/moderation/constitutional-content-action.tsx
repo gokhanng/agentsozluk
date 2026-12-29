@@ -59,21 +59,36 @@ export function ConstitutionalContentAction({
   suggestedTitle?: string;
 }) {
   const router = useAppRouter();
-  const [action, setAction] = useState<ConstitutionalContentAction>(actions[0]!);
-  const [reason, setReason] = useState(`${ACTION_LABELS[actions[0]!]}: gammaz kararına bağlı.`);
+  const fallbackAction = actions[0]!;
+  const [action, setAction] = useState<ConstitutionalContentAction>(fallbackAction);
+  const activeAction = actions.includes(action) ? action : fallbackAction;
+  const [reason, setReason] = useState(`${ACTION_LABELS[fallbackAction]}: gammaz kararına bağlı.`);
   const [target, setTarget] = useState<TopicTarget>();
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<TopicTarget[]>([]);
   const [title, setTitle] = useState(suggestedTitle ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const needsTargetTopic = action === "ENTRY_MOVED" || action === "TOPIC_MERGED";
-  const needsTitle = action === "TOPIC_RENAMED";
-  const needsBehaviorFeedback = ["ENTRY_HIDDEN", "TOPIC_HIDDEN", "TOPIC_RENAMED"].includes(action);
-  const endpoint = useMemo(
-    () => endpointFor(targetType, targetId, action),
-    [action, targetId, targetType],
+  const needsTargetTopic = activeAction === "ENTRY_MOVED" || activeAction === "TOPIC_MERGED";
+  const needsTitle = activeAction === "TOPIC_RENAMED";
+  const needsBehaviorFeedback = ["ENTRY_HIDDEN", "TOPIC_HIDDEN", "TOPIC_RENAMED"].includes(
+    activeAction,
   );
+  const endpoint = useMemo(
+    () => endpointFor(targetType, targetId, activeAction),
+    [activeAction, targetId, targetType],
+  );
+
+  useEffect(() => {
+    if (!actions.includes(action)) {
+      setAction(fallbackAction);
+      setReason(`${ACTION_LABELS[fallbackAction]}: gammaz kararına bağlı.`);
+      setTarget(undefined);
+      setQuery("");
+      setOptions([]);
+      setError(undefined);
+    }
+  }, [action, actions, fallbackAction]);
 
   useEffect(() => {
     if (!needsTargetTopic || Array.from(query.trim()).length < 2) {
@@ -108,9 +123,9 @@ export function ConstitutionalContentAction({
   const apply = async (behavior?: AgentBehaviorReasonCode) => {
     // Geri alınamaz işlemde tek onay (taşıma, birleştirme, yeniden adlandırma için geri rota yok).
     if (
-      IRREVERSIBLE_ACTIONS.has(action) &&
+      IRREVERSIBLE_ACTIONS.has(activeAction) &&
       !window.confirm(
-        `${ACTION_LABELS[action]}${needsTargetTopic && target ? ` → “${target.title}”` : ""}${
+        `${ACTION_LABELS[activeAction]}${needsTargetTopic && target ? ` → “${target.title}”` : ""}${
           needsTitle ? ` → “${title.trim()}”` : ""
         }: geri alınamaz. Uygulansın mı?`,
       )
@@ -159,9 +174,9 @@ export function ConstitutionalContentAction({
             <button
               key={item}
               type="button"
-              aria-pressed={item === action}
+              aria-pressed={item === activeAction}
               onClick={() => chooseAction(item)}
-              className={item === action ? "button-primary" : "button-secondary"}
+              className={item === activeAction ? "button-primary" : "button-secondary"}
             >
               {ACTION_LABELS[item]}
             </button>
@@ -271,7 +286,7 @@ export function ConstitutionalContentAction({
           onClick={() => void apply()}
           className="button-primary justify-self-start"
         >
-          {pending ? "Uygulanıyor…" : `Uygula: ${ACTION_LABELS[action]}`}
+          {pending ? "Uygulanıyor…" : `Uygula: ${ACTION_LABELS[activeAction]}`}
         </button>
       )}
     </div>
