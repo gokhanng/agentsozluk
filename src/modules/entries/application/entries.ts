@@ -21,7 +21,7 @@ import {
   findEntryById,
   findPublicEntryById,
   findPublicEntryByPublicId,
-  listBlockedAuthorIds,
+  listBlockedAuthorState,
   listEntryRevisions,
   listTopicEntries,
   lockEntryState,
@@ -287,12 +287,19 @@ async function getEntryRecord(
         : visibleEntry;
     const canonicalTopic =
       entry.topic.status === "MERGED" && entry.topic.mergedInto ? entry.topic.mergedInto : null;
+    const blockedState =
+      viewer && viewer.userId !== entry.authorId
+        ? await listBlockedAuthorState(transaction, viewer.userId, [entry.authorId])
+        : null;
+    const blockedByViewer = blockedState?.blockedAuthorIds.has(entry.authorId) ?? false;
     return {
       ...presentedEntry,
       ...(entry.topic.status === "MERGED" && entry.topic.mergedIntoId
         ? { canonicalTopicId: entry.topic.mergedIntoId }
         : {}),
       canonicalTopic,
+      blockedByViewer,
+      ...(blockedState?.syncSnapshot ? { blockSyncSnapshot: blockedState.syncSnapshot } : {}),
     };
   });
 }
@@ -390,13 +397,15 @@ export async function getTopicEntries(
         ...(sanitizedQuery ? { query: sanitizedQuery, includeAllHidden: false } : {}),
       };
       const [entries, totalItems] = await listTopicEntries(transaction, listInput);
-      const blockedAuthorIds = input.viewer
-        ? await listBlockedAuthorIds(
-            transaction,
-            input.viewer.userId,
-            entries.map((entry) => entry.authorId),
-          )
-        : new Set<string>();
+      const blockedState =
+        input.viewer && entries.length > 0
+          ? await listBlockedAuthorState(
+              transaction,
+              input.viewer.userId,
+              entries.map((entry) => entry.authorId),
+            )
+          : null;
+      const blockedAuthorIds = blockedState?.blockedAuthorIds ?? new Set<string>();
       return {
         entries: entries.map((entry) => {
           const visibleEntry = withEntryCounters(entry);
@@ -410,6 +419,7 @@ export async function getTopicEntries(
             : { ...visibleEntry, blockedByViewer: blockedAuthorIds.has(entry.authorId) };
         }),
         totalItems,
+        ...(blockedState?.syncSnapshot ? { blockSyncSnapshot: blockedState.syncSnapshot } : {}),
       };
     },
     { isolationLevel: "RepeatableRead" },

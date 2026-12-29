@@ -560,7 +560,10 @@ export default async function TopicPage({
         {result.entries.map((entry) => (
           <EntryPreview
             key={entry.id}
-            entry={entry}
+            entry={{
+              ...entry,
+              ...(result.blockSyncSnapshot ? { blockSyncSnapshot: result.blockSyncSnapshot } : {}),
+            }}
             references={references}
             sourceLinks={sourceLinks.get(entry.id)}
             showTopicTitle={false}

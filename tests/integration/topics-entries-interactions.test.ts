@@ -17,6 +17,11 @@ import { GET as getReady } from "@/app/api/ready/route";
 import { GET as getSessionResponse } from "@/app/api/v1/auth/session/route";
 import { GET as getDashboardResponse } from "@/app/api/v1/moderation/dashboard/route";
 import { POST as moveEntryResponse } from "@/app/api/v1/moderation/entries/[entryId]/move/route";
+import { GET as getEntryRoute } from "@/app/api/v1/entries/[entryId]/route";
+import { GET as getBookmarksRoute } from "@/app/api/v1/me/bookmarks/route";
+import { GET as getUserBlockStateRoute } from "@/app/api/v1/me/blocks/[userId]/route";
+import { GET as getVotesRoute } from "@/app/api/v1/me/votes/route";
+import { GET as getUserRoute } from "@/app/api/v1/users/[username]/route";
 import { PUT as putVoteResponse } from "@/app/api/v1/entries/[entryId]/vote/route";
 import { CSRF_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/config/app";
 import { tokenizeEntryBody } from "@/modules/entries/domain/renderer";
@@ -56,14 +61,23 @@ import {
   deleteBlock,
   deleteBookmark,
   deleteFollow,
+  getBlockStateSnapshot,
+  getBlockedAuthorState,
   getBlocks,
   getBookmarks,
+  getVotes,
   putBlock,
   putBookmark,
   putFollow,
   removeVote,
   setVote,
 } from "@/modules/interactions/application/interactions";
+import {
+  isSnapshotStrictlyNewer,
+  isXidVisibleInSnapshot,
+  parsePgSnapshot,
+  parsePgXid,
+} from "@/lib/client/author-block-sync";
 import { executeIdempotently } from "@/modules/idempotency/application/idempotency";
 import {
   createTopicWithFirstEntry,
@@ -3118,6 +3132,310 @@ describe("interactions with PostgreSQL", () => {
     await deleteBlock(integrationDatabase, actor(viewer.id), author.id);
     await deleteBlock(integrationDatabase, actor(viewer.id), author.id);
     expect(await integrationDatabase.userBlock.count()).toBe(0);
+  });
+
+  it("isolates blockedByViewer across single entry, profile, bookmark, and vote services and API routes", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const author = await createUser("block_surface_author");
+    const blockingViewer = await createUser("block_surface_blocker");
+    const otherViewer = await createUser("block_surface_other");
+    const created = await createTopic(author.id, "Engel yüzeyi testi");
+    const blockerSession = await createPersistedSession(blockingViewer.id);
+    const otherSession = await createPersistedSession(otherViewer.id);
+    const authorSession = await createPersistedSession(author.id);
+    const origin = applicationOrigin();
+
+    await putBookmark(integrationDatabase, actor(blockingViewer.id), created.entry.id);
+    await setVote(integrationDatabase, actor(blockingViewer.id), created.entry.id, 1);
+    await putBookmark(integrationDatabase, actor(otherViewer.id), created.entry.id);
+    await setVote(integrationDatabase, actor(otherViewer.id), created.entry.id, -1);
+
+    const preBlockState = await getBlockStateSnapshot(
+      integrationDatabase,
+      blockingViewer.id,
+      author.id,
+    );
+    const preBlockSnap = parsePgSnapshot(preBlockState.syncSnapshot);
+    expect(preBlockState.blocked).toBe(false);
+    expect(preBlockSnap).not.toBeNull();
+
+    const anonBlockStateRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(anonBlockStateRes.status).toBe(401);
+
+    const invalidBlockStateRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/not-a-uuid`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: "not-a-uuid" }) },
+    );
+    expect(invalidBlockStateRes.status).toBe(422);
+
+    const preBlockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(preBlockRouteRes.status).toBe(200);
+    expect(preBlockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const preBlockRoutePayload = await preBlockRouteRes.json();
+    expect(preBlockRoutePayload.data.blocked).toBe(false);
+    expect(parsePgSnapshot(preBlockRoutePayload.data.syncSnapshot)).not.toBeNull();
+
+    const blockResult = await putBlock(integrationDatabase, actor(blockingViewer.id), author.id);
+    const blockXid = parsePgXid(blockResult.syncVersion);
+    expect(blockXid).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, preBlockSnap!)).toBe(false);
+
+    const postBlockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(postBlockRouteRes.status).toBe(200);
+    expect(postBlockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const postBlockRoutePayload = await postBlockRouteRes.json();
+    expect(postBlockRoutePayload.data.blocked).toBe(true);
+    const postBlockRouteSnap = parsePgSnapshot(postBlockRoutePayload.data.syncSnapshot);
+    expect(postBlockRouteSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, postBlockRouteSnap!)).toBe(true);
+
+    const blockingActor = {
+      userId: blockingViewer.id,
+      role: "USER" as const,
+      status: "ACTIVE" as const,
+    };
+    const otherActor = { userId: otherViewer.id, role: "USER" as const, status: "ACTIVE" as const };
+    const authorActor = { userId: author.id, role: "USER" as const, status: "ACTIVE" as const };
+
+    const postBlockState = await getBlockedAuthorState(integrationDatabase, blockingViewer.id, [
+      author.id,
+    ]);
+    const postBlockSnap = parsePgSnapshot(postBlockState.syncSnapshot);
+    expect(postBlockState.blockedAuthorIds.has(author.id)).toBe(true);
+    expect(postBlockSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, postBlockSnap!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(postBlockSnap!, preBlockSnap!)).toBe(true);
+
+    const singleEntryBlocked = await getEntry(integrationDatabase, created.entry.id, blockingActor);
+    expect(singleEntryBlocked).toMatchObject({ blockedByViewer: true });
+    expect(parsePgSnapshot(singleEntryBlocked.blockSyncSnapshot ?? "")).not.toBeNull();
+
+    const topicEntriesBlocked = await getTopicEntries(integrationDatabase, {
+      topicId: created.topic.id,
+      viewer: blockingActor,
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      sort: "oldest",
+    });
+    expect(parsePgSnapshot(topicEntriesBlocked.blockSyncSnapshot ?? "")).not.toBeNull();
+
+    await expect(
+      getEntryByPublicId(integrationDatabase, created.entry.publicId, blockingActor),
+    ).resolves.toMatchObject({ blockedByViewer: true });
+    await expect(
+      getEntry(integrationDatabase, created.entry.id, otherActor),
+    ).resolves.toMatchObject({
+      blockedByViewer: false,
+    });
+    await expect(
+      getEntry(integrationDatabase, created.entry.id, authorActor),
+    ).resolves.toMatchObject({
+      blockedByViewer: false,
+    });
+    await expect(getEntry(integrationDatabase, created.entry.id, null)).resolves.toMatchObject({
+      blockedByViewer: false,
+    });
+
+    const entryBlockedRes = await getEntryRoute(
+      new NextRequest(`${origin}/api/v1/entries/${created.entry.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ entryId: created.entry.id }) },
+    );
+    expect(entryBlockedRes.headers.get("cache-control")).toBe("private, no-store");
+    const entryBlockedPayload = await entryBlockedRes.json();
+    expect(entryBlockedPayload.data.blockedByViewer).toBe(true);
+    expect(JSON.stringify(entryBlockedPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const topicEntriesApiRes = await listTopicEntriesRoute(
+      new NextRequest(`${origin}/api/v1/topics/${created.topic.id}/entries`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ topicId: created.topic.id }) },
+    );
+    expect(topicEntriesApiRes.status).toBe(200);
+    const topicEntriesPayload = await topicEntriesApiRes.json();
+    expect(topicEntriesPayload.data[0].blockedByViewer).toBe(true);
+    expect(JSON.stringify(topicEntriesPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const entryOtherRes = await getEntryRoute(
+      new NextRequest(`${origin}/api/v1/entries/${created.entry.id}`, {
+        headers: { cookie: sessionCookie(otherSession.token, otherSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ entryId: created.entry.id }) },
+    );
+    expect(entryOtherRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await entryOtherRes.json()).data.blockedByViewer).toBe(false);
+
+    const entryAnonRes = await getEntryRoute(
+      new NextRequest(`${origin}/api/v1/entries/${created.entry.id}`),
+      { params: Promise.resolve({ entryId: created.entry.id }) },
+    );
+    expect(entryAnonRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await entryAnonRes.json()).data.blockedByViewer).toBe(false);
+
+    const expiringSession = await createPersistedSession(blockingViewer.id);
+    const missingProfileRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/olmayan_yazar_404`, {
+        headers: { cookie: sessionCookie(expiringSession.token, expiringSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: "olmayan_yazar_404" }) },
+    );
+    expect(missingProfileRes.status).toBe(404);
+    expect(missingProfileRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(missingProfileRes.headers.get("set-cookie")).toBeNull();
+    const persistedExpiring = await integrationDatabase.session.findUniqueOrThrow({
+      where: { id: expiringSession.id },
+      select: { expiresAt: true },
+    });
+    expect(persistedExpiring.expiresAt.getTime()).toBe(expiringSession.expiresAt.getTime());
+
+    const profileBlockedRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/${author.username}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: author.username }) },
+    );
+    expect(profileBlockedRes.headers.get("cache-control")).toBe("private, no-store");
+    const profileBlockedPayload = await profileBlockedRes.json();
+    expect(profileBlockedPayload.data.entries[0].blockedByViewer).toBe(true);
+    expect(JSON.stringify(profileBlockedPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const profileOtherRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/${author.username}`, {
+        headers: { cookie: sessionCookie(otherSession.token, otherSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: author.username }) },
+    );
+    expect(profileOtherRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await profileOtherRes.json()).data.entries[0].blockedByViewer).toBe(false);
+
+    const profileSelfRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/${author.username}`, {
+        headers: { cookie: sessionCookie(authorSession.token, authorSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: author.username }) },
+    );
+    expect(profileSelfRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await profileSelfRes.json()).data.entries[0].blockedByViewer).toBe(false);
+
+    const profileAnonRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/${author.username}`),
+      { params: Promise.resolve({ username: author.username }) },
+    );
+    expect(profileAnonRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await profileAnonRes.json()).data.entries[0].blockedByViewer).toBe(false);
+
+    const [blockerBookmarks, , bookmarksSnapshot] = await getBookmarks(
+      integrationDatabase,
+      blockingViewer.id,
+      0,
+      20,
+    );
+    expect(blockerBookmarks[0]?.entry.blockedByViewer).toBe(true);
+    expect(parsePgSnapshot(bookmarksSnapshot ?? "")).not.toBeNull();
+    const [otherBookmarks] = await getBookmarks(integrationDatabase, otherViewer.id, 0, 20);
+    expect(otherBookmarks[0]?.entry.blockedByViewer).toBe(false);
+
+    const [blockerVotes, , votesSnapshot] = await getVotes(
+      integrationDatabase,
+      blockingViewer.id,
+      0,
+      20,
+    );
+    expect(blockerVotes[0]?.entry.blockedByViewer).toBe(true);
+    expect(parsePgSnapshot(votesSnapshot ?? "")).not.toBeNull();
+    const [otherVotes] = await getVotes(integrationDatabase, otherViewer.id, 0, 20);
+    expect(otherVotes[0]?.entry.blockedByViewer).toBe(false);
+
+    const bookmarksApiRes = await getBookmarksRoute(
+      new NextRequest(`${origin}/api/v1/me/bookmarks`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+    );
+    expect(bookmarksApiRes.headers.get("cache-control")).toBe("private, no-store");
+    const bookmarksPayload = await bookmarksApiRes.json();
+    expect(bookmarksPayload.data[0].entry.blockedByViewer).toBe(true);
+    expect(JSON.stringify(bookmarksPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const votesApiRes = await getVotesRoute(
+      new NextRequest(`${origin}/api/v1/me/votes`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+    );
+    expect(votesApiRes.headers.get("cache-control")).toBe("private, no-store");
+    const votesPayload = await votesApiRes.json();
+    expect(votesPayload.data[0].entry.blockedByViewer).toBe(true);
+    expect(JSON.stringify(votesPayload)).not.toMatch(/blockSyncSnapshot|syncSnapshot/u);
+
+    const unblockResult = await deleteBlock(
+      integrationDatabase,
+      actor(blockingViewer.id),
+      author.id,
+    );
+    const unblockXid = parsePgXid(unblockResult.syncVersion);
+    expect(unblockXid).not.toBeNull();
+    expect(unblockXid! > blockXid!).toBe(true);
+    expect(isXidVisibleInSnapshot(unblockXid!, postBlockSnap!)).toBe(false);
+
+    const postUnblockState = await getBlockStateSnapshot(
+      integrationDatabase,
+      blockingViewer.id,
+      author.id,
+    );
+    const postUnblockSnap = parsePgSnapshot(postUnblockState.syncSnapshot);
+    expect(postUnblockState.blocked).toBe(false);
+    expect(postUnblockSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(unblockXid!, postUnblockSnap!)).toBe(true);
+    expect(isSnapshotStrictlyNewer(postUnblockSnap!, postBlockSnap!)).toBe(true);
+
+    const postUnblockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(postUnblockRouteRes.status).toBe(200);
+    expect(postUnblockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const postUnblockRoutePayload = await postUnblockRouteRes.json();
+    expect(postUnblockRoutePayload.data.blocked).toBe(false);
+    const postUnblockRouteSnap = parsePgSnapshot(postUnblockRoutePayload.data.syncSnapshot);
+    expect(postUnblockRouteSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(unblockXid!, postUnblockRouteSnap!)).toBe(true);
+
+    await expect(
+      getEntry(integrationDatabase, created.entry.id, blockingActor),
+    ).resolves.toMatchObject({
+      blockedByViewer: false,
+    });
+    const profileUnblockedRes = await getUserRoute(
+      new NextRequest(`${origin}/api/v1/users/${author.username}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ username: author.username }) },
+    );
+    expect(profileUnblockedRes.headers.get("cache-control")).toBe("private, no-store");
+    expect((await profileUnblockedRes.json()).data.entries[0].blockedByViewer).toBe(false);
+    const [unblockedBookmarks] = await getBookmarks(integrationDatabase, blockingViewer.id, 0, 20);
+    expect(unblockedBookmarks[0]?.entry.blockedByViewer).toBe(false);
+    const [unblockedVotes] = await getVotes(integrationDatabase, blockingViewer.id, 0, 20);
+    expect(unblockedVotes[0]?.entry.blockedByViewer).toBe(false);
   });
 
   it("does not leave a block relation when the target deactivates concurrently", async () => {

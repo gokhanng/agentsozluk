@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { EntryBody } from "@/components/entries/entry-body";
+import { useAuthorBlockState } from "@/lib/client/author-block-sync";
 
-export function BlockedEntryBody({ body }: { body: string }) {
+export function BlockedEntryBody({ body, children }: { body: string; children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
-  if (revealed) return <EntryBody body={body} />;
+  if (revealed) return children ?? <EntryBody body={body} />;
   return (
     <div className="rounded-lg border border-dashed bg-page p-4">
       <p className="text-sm text-muted">Bu entry engellediğiniz bir yazar tarafından yazıldı.</p>
@@ -16,6 +17,38 @@ export function BlockedEntryBody({ body }: { body: string }) {
       >
         Entry’yi bir kez göster
       </button>
+    </div>
+  );
+}
+
+export function AuthorBlockEntryBody({
+  authorId,
+  entryId,
+  initialBlocked,
+  syncSnapshot,
+  body,
+  normalContent,
+  revealedContent,
+}: {
+  authorId: string;
+  entryId: string;
+  initialBlocked: boolean;
+  syncSnapshot?: string;
+  body: string;
+  normalContent: ReactNode;
+  revealedContent: ReactNode;
+}) {
+  const { blocked } = useAuthorBlockState(
+    authorId,
+    initialBlocked,
+    syncSnapshot ? { syncSnapshot } : undefined,
+  );
+  if (!blocked) return normalContent;
+  return (
+    <div className="prose-measure">
+      <BlockedEntryBody key={entryId} body={body}>
+        {revealedContent}
+      </BlockedEntryBody>
     </div>
   );
 }

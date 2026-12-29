@@ -14864,3 +14864,71 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
     `git diff --check`.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1 bu makbuzla kapandı.
+
+## 29 Aralık 2026 — Engellenen yazar görünürlüğü ve PostgreSQL MVCC senkronizasyonu
+
+- **Kapsam ve sürüm:** dal `fix/blocked-author-viewer-visibility`, taban
+  `75fb787feabf7ceb3897b798d652f33118343fc9`, 1. tur
+  `029ae1587f3d656e6bd48a8aa603590fe7cb27c8`, 2. tur
+  `62a022fc4e3d1f1e22d3a097b524e09758ede92d`, 3. tur
+  `6afaebb63a2da0cfb2e7a1b08cd598111430d47c`, 4. tur
+  `404194a261c795e8c2f37702edc33c135d85d49c`, 5. tur
+  `5cc81e8e2efa8fc04c556982d681533fa5300fba`, 6. tur
+  `cffefccaf06abfbfde66eb2110447eeda9c25135`, 7. tur
+  `5748bcd4b52b78605211c2fe17d3f275c3a8508d`, 8. tur
+  `35f4b33aaf0a32f136c1baf319f4fcd22f1f92e3` (28 dosya, `+4059/−179`).
+- **Değişiklikler:**
+  - **Backend, API ve OpenAPI:** `src/modules/interactions/{repository,application}/interactions.ts`
+    ve `src/modules/entries/{repository,application}/entries.ts` tek parametreli `$queryRaw`
+    sorgusunda `pg_current_snapshot()::text` ile `"user_blocks"` durumunu aynı MVCC
+    anlık görüntüsünde okur; `putBlock`/`deleteBlock` `pg_current_xact_id()::text`
+    tabanlı `syncVersion` döndürür; `getBookmarks`, `getVotes` ve `getFollowedUsers`
+    `[items, totalItems, syncSnapshot]` üçlüsüyle (JSON yanıtına sızdırmadan) çalışır;
+    `GET /api/v1/users/[username]` geriye uyumlu `viewer.blocked` alanı döner ve `404`
+    durumunda oturum çerezi yenilemez; `GET /api/v1/me/blocks/[userId]` eklendi
+    (`parseUuid` → `requestSession` → `getBlockStateSnapshot`, `private, no-store`,
+    `docs/openapi.yaml` `157` operasyon ve `docs/API.md` ile hizalı).
+  - **İstemci ve UI:** `src/lib/client/author-block-sync.ts` (`parsePgXid`,
+    `parsePgSnapshot`, `isXidVisibleInSnapshot`, `isSnapshotStrictlyNewer`,
+    `isVersionedRecord`, `pendingServerSync`, `resyncInFlight`/`resyncPending` ile
+    sınırlı kurtarma okuması, `mountedSources` layout etkisi ve `queueMicrotask`
+    temizliği) eklendi. Tekil entry, `yazar/[username]`, `baslik/[topic]`, `debe`,
+    ana sayfa ve `takip/yazarlar` ile kişisel listelerde `AuthorBlockEntryBody`
+    daraltması ve tek seferlik gösterme, `ProfileActions` / `EntryActions` bildirim
+    ayrımı (`superseded` dahil) ve `TopicSamplerFeed` `key={entry.id}` koruması eklendi.
+  - **Testler:** `tests/unit/users/profile-actions.test.tsx`,
+    `tests/unit/account/blocked-author-surfaces.test.tsx`,
+    `tests/unit/entries/{blocked-entry,visibility}.test.*`,
+    `tests/unit/users/profile-tabs.test.tsx`,
+    `tests/unit/http/api-path-params.test.ts` (`76` işlem / `80` yol alanı) ile
+    PG16 entegrasyon testleri `tests/integration/topics-entries-interactions.test.ts`
+    ve `tests/integration/user-follows.test.ts`.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1.–7. turlar (`029ae158` → `5748bcd4`) **`NO-GO`**: sırasıyla geciken engelleme
+    yanıtı yarışı ve API uyumluluğu; ortak store eski prop gerilemesi; kalıcı yenileme
+    engeli; kart değişiminde MVCC kaybı; kurtarma yazmasında taze snapshot kaybı; süren
+    `GET` sırasında sonraki doğrulanmamış yazmanın kurtarma isteğini kaybetmesi; ilk
+    kuyruktaki snapshot için sürümsüz güncelleme koruması eksikliği ve `v2` mutasyon açığı.
+  - 8. tur (`35f4b33aaf0a32f136c1baf319f4fcd22f1f92e3`) — **`GO`**: 0 açık bulgu;
+       `profile-actions.test.tsx` `24/24`, `v2` (`1838`), `5a` (`1926`) ve `5b` (`1969`)
+       bellek içi mutasyon kontrolleri ile başarısız `GET` sonrası yeni snapshot, sürümlü
+       `DELETE` ve eski sürümsüz `PUT → DELETE` regresyon senaryoları geçti.
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):**
+  - `cffefcca` (son backend/SQL/OpenAPI SHA'sı): `pnpm openapi:validate` (`157`
+    operasyon), PG16.14 (`45` migration) üzerinde
+    `topics-entries-interactions.test.ts` `102/102` + `user-follows.test.ts` `3/3` =
+    `105/105`, `tests/unit/http/api-path-params.test.ts` `3/3`
+    (`--testTimeout=30000`, `27216ms`).
+  - `35f4b33a` (son istemci/test SHA'sı): tek koşu `--no-file-parallelism --testTimeout=30000`
+    ile `29/29` birim/sınır dosyası, `269/269` test (`100.10s`; host yükü ~6.7 nedeniyle
+    soğuk `profile-tabs.test.tsx:121` import'unun 15 sn varsayılan sınırı aşması yüzünden
+    CLI bayrağı kullanıldı, test dosyalarındaki zaman aşımları değiştirilmedi);
+    `pnpm format:check && pnpm lint && pnpm typecheck && git diff --check` çıkış kodu `0`.
+  - Belge makbuzu: `docs/API.md`, `docs/PLAN.md`, `docs/STATUS.md`, `docs/ATTEMPT_LOG.md`
+    üzerinde `pnpm openapi:validate`, `tests/unit/docs/`,
+    `tests/unit/scripts/repository-hygiene.test.ts`, `pnpm format:check`, `pnpm lint`,
+    `pnpm typecheck` ve `git diff --check` ile doğrulandı.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 aktif sırasındaki engellenen
+  yazar maddesi bu makbuzla kapandı; kapsam dışı mevcut takip notu: arama özetleri
+  (`src/modules/search/repository/search.ts:132`, `src/app/ara/page.tsx:141`).

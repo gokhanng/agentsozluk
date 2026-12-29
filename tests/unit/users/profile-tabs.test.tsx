@@ -31,6 +31,7 @@ vi.mock("@/lib/auth/server-session", () => ({ currentPageSession }));
 vi.mock("@/modules/users/application/profiles", () => ({ getPublicProfile }));
 vi.mock("@/modules/interactions/application/interactions", () => ({
   getBlockState: async () => false,
+  getBlockStateSnapshot: async () => ({ blocked: false, syncSnapshot: "" }),
   getUserFollowState: async () => ({ followed: false }),
 }));
 vi.mock("@/modules/indexing", () => ({

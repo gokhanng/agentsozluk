@@ -19,6 +19,7 @@ export function TopicSamplerFeed({
   guestActions = false,
   actions,
   blockedAuthorIds,
+  blockSyncSnapshot,
   emptyMessage,
 }: {
   blocks: readonly HomeSamplerBlock[];
@@ -38,6 +39,7 @@ export function TopicSamplerFeed({
    * çıkar — engel zaten koyulmuşken.
    */
   blockedAuthorIds?: ReadonlySet<string>;
+  blockSyncSnapshot?: string;
   emptyMessage: string;
 }) {
   if (blocks.length === 0) return <p className="surface-card p-6 text-muted">{emptyMessage}</p>;
@@ -57,9 +59,11 @@ export function TopicSamplerFeed({
               </Link>
             </h2>
             <EntryPreview
+              key={entry.id}
               entry={{
                 ...entry,
                 blockedByViewer: blockedAuthorIds?.has(entry.author.id) ?? false,
+                ...(blockSyncSnapshot ? { blockSyncSnapshot } : {}),
               }}
               showTopicTitle={false}
               divider={false}

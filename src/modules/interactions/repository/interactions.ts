@@ -292,6 +292,49 @@ export function findUserBlock(
   });
 }
 
+export interface BlockedAuthorStateSnapshot {
+  blockedAuthorIds: Set<string>;
+  syncSnapshot: string;
+}
+
+export async function listBlockedAuthorState(
+  transaction: Prisma.TransactionClient,
+  blockerId: string,
+  authorIds: readonly string[],
+): Promise<BlockedAuthorStateSnapshot> {
+  const uniqueAuthorIds = [...new Set(authorIds)];
+  if (uniqueAuthorIds.length === 0) {
+    const rows = await transaction.$queryRaw<Array<{ snapshot: string }>>`
+      SELECT pg_current_snapshot()::text AS snapshot
+    `;
+    return { blockedAuthorIds: new Set<string>(), syncSnapshot: rows[0]?.snapshot ?? "" };
+  }
+  const rows = await transaction.$queryRaw<Array<{ snapshot: string; blocked_ids: string[] }>>`
+    SELECT
+      pg_current_snapshot()::text AS snapshot,
+      COALESCE(
+        ARRAY(
+          SELECT "blockedId"::text
+          FROM "user_blocks"
+          WHERE "blockerId" = ${blockerId}::uuid
+            AND "blockedId" = ANY(${uniqueAuthorIds}::uuid[])
+        ),
+        ARRAY[]::text[]
+      ) AS blocked_ids
+  `;
+  return {
+    blockedAuthorIds: new Set(rows[0]?.blocked_ids ?? []),
+    syncSnapshot: rows[0]?.snapshot ?? "",
+  };
+}
+
+export async function readCurrentWriteXid(transaction: Prisma.TransactionClient): Promise<string> {
+  const rows = await transaction.$queryRaw<Array<{ xid: string }>>`
+    SELECT pg_current_xact_id()::text AS xid
+  `;
+  return rows[0]?.xid ?? "";
+}
+
 /**
  * Bir akıştaki yazarlardan hangilerinin ziyaretçi tarafından engellendiğini tek
  * sorguda döndürür. Yazar başına sorgu açılmaz — `entries` reposundaki aynı adlı
