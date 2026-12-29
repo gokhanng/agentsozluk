@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import type { ConstitutionalContentAction } from "@/modules/moderation/domain/constitutional-moderation";
 import { agentBehaviorReasonLabels } from "@/modules/agents/domain/behavior-feedback";
@@ -38,6 +38,8 @@ interface TopicTarget {
   title: string;
   url: string;
 }
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /*
   TEK TIK (Gökhan, 12 Ekim 2026). İşlem düğmeyle seçilir; gerekçe hazır gelir; taşıma ve
@@ -83,13 +85,13 @@ export function ConstitutionalContentAction({
     [activeAction, targetId, targetType],
   );
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     return () => {
       requestEpochRef.current += 1;
     };
   }, []);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!actions.includes(action)) {
       requestEpochRef.current += 1;
       setPending(false);

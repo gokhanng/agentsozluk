@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConstitutionalContentAction } from "@/components/moderation/constitutional-content-action";
@@ -266,8 +266,10 @@ describe("constitutional content action (tek tık, 12 Ekim)", () => {
     expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    rejectHide(new MockClientApiError("Yalnızca aktif entry gizlenebilir."));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      rejectHide(new MockClientApiError("Yalnızca aktif entry gizlenebilir."));
+      await Promise.resolve();
+    });
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toHaveValue("");
@@ -329,8 +331,10 @@ describe("constitutional content action (tek tık, 12 Ekim)", () => {
     expect(reasonBtn).toBeEnabled();
     expect(screen.queryByRole("alert")).toBeNull();
 
-    rejectMerge(new MockClientApiError("Yalnızca aktif başlıklar birleştirilebilir."));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      rejectMerge(new MockClientApiError("Yalnızca aktif başlıklar birleştirilebilir."));
+      await Promise.resolve();
+    });
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(reasonBtn).toBeEnabled();
@@ -359,5 +363,149 @@ describe("constitutional content action (tek tık, 12 Ekim)", () => {
       />,
     );
     expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue("Özel yazılmış gerekçe metni");
+  });
+
+  it("geciken hide başarısı key olmadan daralan formda refresh başlatmaz", async () => {
+    let resolveHide: (value: unknown) => void = () => undefined;
+    apiRequest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveHide = resolve;
+        }),
+    );
+
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000020"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000021"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    );
+    expect(screen.getByRole("button", { name: "Entry’yi doğru başlığa taşı" })).toBeDisabled();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000020"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000021"
+        actions={["ENTRY_MOVED"]}
+      />,
+    );
+
+    await act(async () => {
+      resolveHide({});
+      await Promise.resolve();
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+  });
+
+  it("geciken hide başarısı unmount sonrası refresh başlatmaz", async () => {
+    let resolveHide: (value: unknown) => void = () => undefined;
+    apiRequest.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveHide = resolve;
+        }),
+    );
+
+    const { unmount } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000022"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000023"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    );
+    expect(screen.getByRole("button", { name: "Entry’yi doğru başlığa taşı" })).toBeDisabled();
+
+    unmount();
+
+    await act(async () => {
+      resolveHide({});
+      await Promise.resolve();
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("eski hide reddi yeni taşıma isteği sürerken hata veya pending durumunu bozmaz", async () => {
+    let rejectHide: (error: unknown) => void = () => undefined;
+    let resolveMove: (value: unknown) => void = () => undefined;
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiRequest.mockImplementation((url: string) => {
+      if (url.startsWith("/api/v1/moderation/topics/lookup")) {
+        return Promise.resolve([
+          {
+            id: "00000000-0000-4000-8000-0000000000ff",
+            title: "doğru başlık",
+            url: "/baslik/dogru-baslik--3",
+          },
+        ]);
+      }
+      if (url.endsWith("/hide")) {
+        return new Promise((_resolve, reject) => {
+          rejectHide = reject;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveMove = resolve;
+      });
+    });
+
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000024"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000025"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    );
+    expect(screen.getByRole("button", { name: "Entry’yi doğru başlığa taşı" })).toBeDisabled();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000024"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000025"
+        actions={["ENTRY_MOVED"]}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Hedef başlık (adıyla ara)"), "doğru");
+    await userEvent.click(await screen.findByRole("option", { name: "doğru başlık" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Uygula: Entry’yi doğru başlığa taşı" }),
+    );
+    expect(screen.getByRole("button", { name: "Uygulanıyor…" })).toBeDisabled();
+
+    await act(async () => {
+      rejectHide(new MockClientApiError("Yalnızca aktif entry gizlenebilir."));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("button", { name: "Uygulanıyor…" })).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await act(async () => {
+      resolveMove({});
+      await Promise.resolve();
+    });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
