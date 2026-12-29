@@ -5,7 +5,8 @@ import { getDatabase } from "@/lib/db/client";
 import { runApi, success } from "@/lib/http/api";
 import { AppError } from "@/lib/http/errors";
 import { createAdminRuntimeEventsStream } from "@/lib/http/runtime-events-stream";
-import { authorizeAgentAdmin, listRuntimeEventsForActiveSession } from "@/modules/agents";
+import { authorizeAgentAdmin } from "@/modules/agents";
+import { listRuntimeEventsForActiveSession } from "@/modules/agents/application/runtime-events-stream";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 
 export const runtime = "nodejs";

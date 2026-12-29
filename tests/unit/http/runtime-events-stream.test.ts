@@ -26,6 +26,9 @@ vi.mock("@/lib/auth/request-session", () => ({
 
 vi.mock("@/modules/agents", () => ({
   authorizeAgentAdmin: mocks.authorizeAgentAdmin,
+}));
+
+vi.mock("@/modules/agents/application/runtime-events-stream", () => ({
   listRuntimeEventsForActiveSession: mocks.listRuntimeEventsForActiveSession,
 }));
 

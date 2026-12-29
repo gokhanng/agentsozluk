@@ -6,7 +6,7 @@ import {
   createAdminRuntimeEventsStream,
 } from "@/lib/http/runtime-events-stream";
 import { sha256 } from "@/lib/security/crypto";
-import { listRuntimeEventsForActiveSession } from "@/modules/agents/application/control-plane";
+import { listRuntimeEventsForActiveSession } from "@/modules/agents/application/runtime-events-stream";
 
 vi.mock("@/config/env", () => ({
   getEnvironment: () => ({ SESSION_TTL_DAYS: 30 }),
