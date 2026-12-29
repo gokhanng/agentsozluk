@@ -390,11 +390,10 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Önce yayın sırasındaki kilit yarışını kapat. Doğrudan eklemede ve öneri var olan
-   boş başlığa çözüldüğünde son karar başlık kilidi altında verilmeli. Etkin yönetici
-   kilidinin birleşme ve tekil taşımayla etkisiz kalmasını ve zaten birleşmiş başlığa
-   etkisiz kilit konmasını önle. Taşıma ve birleştirmede açık incelemenin hedefiyle
-   tarihsel kayıt ayrımını koru. Çöp, itiraz ve denetim geçmişini değiştirme.
+1. Etkin yönetici kilidinin birleşme ve tekil taşımayla etkisiz kalmasını ve zaten
+   birleşmiş başlığa etkisiz kilit konmasını önle. Taşıma ve birleştirmede açık
+   incelemenin hedefiyle tarihsel kayıt ayrımını koru. Çöp, itiraz ve denetim geçmişini
+   değiştirme.
 2. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
    sorgu değiştiğinde eski seçimin kalmasını düzelt. Başlık içi Türkçe harf ve
    joker aramasını PostgreSQL ile sına. Moderatörün ad ve başlık filtrelerini ayrı doğrula.
@@ -446,6 +445,15 @@ sınırları uygulanıp `"İşlem sınırı"` kartı gösterilir; `getModeration
 sözleşmesi korundu ve istemci işlem epoch geçersizleştirmesi `useIsomorphicLayoutEffect`
 ile commit anına taşındı (`20/20 → 0/20` hatalı refresh). Durma kararı kalkınca canlı
 dağıtımı değerlendir.
+
+[Yayın sırasındaki yazma kilidi yarışı](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
+[yerelde giderildi](STATUS.md#29-aralık-2026--yayın-sırasında-başlık-yazma-kilidi-yarışı)
+(`gpt-6.3-astra` high 1. tur `GO`, `f029e2a0`): `CREATE_ENTRY`, `FOLLOW_TOPIC` ve
+`UNFOLLOW_TOPIC` için `lockAgentLifeLedger` → `lockTopicState` altında, var olan
+başlığa çözülen `CREATE_TOPIC_WITH_ENTRY` için ise `blindTopicGuard` içinde başlık
+kilidi altında `findActiveRuntimeTopicWriteLock` kesin olarak denetlenir ve aktif kilit
+varken tek atomik `PROPOSED → REJECTED` (`TOPIC_WRITE_LOCKED`) kaydedilir. Durma
+kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

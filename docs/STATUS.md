@@ -14555,3 +14555,52 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   `/moderasyon/raporlar/[id]` rotasında `Suspense`/`loading.tsx` sınırı yok).
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
+
+## 29 Aralık 2026 — yayın sırasında başlık yazma kilidi yarışı
+
+- **Dal / taban / hakemli SHA:** `fix/publish-topic-write-lock-race`, taban
+  `bb8e832b932bfed9f111cd2ce9082e55dece1f23` (PR #597 sonrası `main`), hakemli kod
+  SHA'sı `f029e2a01dbfe13729d8e8d7767131e868180509`.
+- **Değişiklik kapsamı:**
+  - `src/modules/agents/application/action-executor.ts`:
+    - `resolvedTarget.topicId` (`CREATE_ENTRY`, `FOLLOW_TOPIC`, `UNFOLLOW_TOPIC`) için
+      yazma kilidi denetiminden önce `lockAgentLifeLedger` → `lockTopicState` alındı ve
+      `findActiveRuntimeTopicWriteLock` kilit sonrası saatle
+      (`dependencies.writeLockClock?.() ?? new Date()`) çalıştırıldı; başlık kilidi
+      commit'e kadar tutulduğu için eşzamanlı `setAgentTopicWriteLock` kontrol ile
+      yazım arasına giremez (`EDIT_OWN_ENTRY` ile aynı deadlock'suz kilit sırası).
+    - `CREATE_TOPIC_WITH_ENTRY` ön çözümleme yolunda kilitsiz hızlı ret korundu;
+      kesin kilitli karar `blindTopicGuard` içinde (`guardExistingTopic` tarafından
+      alınan `lockTopicState(guardTransaction, topic.id)` altında) yeniden denetlenir
+      ve aktif kilit varsa `RuntimeActionRejectionError("TOPIC_WRITE_LOCKED", ...)`
+      fırlatır (`inIsolatedTransaction` savepoint geri alımıyla tek atomik
+      `PROPOSED → REJECTED`, sıfır yazım).
+  - `tests/integration/agent-runtime-api.test.ts`: 5 yeni gerçek PG16 testi eklendi
+    (`CREATE_ENTRY` kilit bariyeri yarışı, boş mevcut başlığa çözülen
+    `CREATE_TOPIC_WITH_ENTRY` dış transaction/savepoint kilit bariyeri yarışı, slug
+    çakışmasıyla boş başlık kilit + süre dolumu kabulü, `CREATE_ENTRY` iki başlıklı
+    toplu moderasyon `agent-life → topic-state` deadlock regresyonu, `FOLLOW_TOPIC`
+    kilit bariyeri yarışı).
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  1. tur — **`GO`** (`f029e2a01dbfe13729d8e8d7767131e868180509`). Kilit sırası
+     (`agent-life → topic-state` ve
+     `settings → topic-title → agent-life → user-state(shared) → topic-state`), deadlock
+     yokluğu, exact/alias/variant/slug kapsamı, `UNFOLLOW_TOPIC` koruması, savepoint
+     atomikliği ve kilit sonrası saat okuması doğrulandı; P1/P2 yok.
+- **Yerel doğrulama (`f029e2a0`, Node `v24.24.0` ortam uyarısıyla):** `114`
+  birim/kapanış dosyası `1365/1365` (`tests/unit/agents/`, `release-artifact.test.ts`,
+  `runtime-import-boundary.test.ts`), `pnpm openapi:validate` (`156` operasyon); geçici
+  PostgreSQL 16.14 üzerinde `45` migration ve
+  `tests/integration/agent-runtime-api.test.ts` `223/223` (`0` deadlock);
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan 2 test takip notu (Astra 1. tur):** (1) P3 — slug çakışması
+  testi (`tests/integration/agent-runtime-api.test.ts:14926`) yönetici kilidini
+  `afterCanonicalTopicResolved` içinde kaydettiği için hızlı ret dalını vurur,
+  `blindTopicGuard` içi kilitli kontrolü izole etmek için bariyerle güçlendirilebilir
+  (boş başlık bariyer testi `blindTopicGuard` yolunu doğrudan kanıtlıyor); (2) P3 —
+  `CREATE_ENTRY` kilit sırası testi (`tests/integration/agent-runtime-api.test.ts:15037`)
+  taban sürümde de geçer (yeni başlık kilidinin yaşam kilidinden önce alınmasını
+  yakalar).
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez. Birleştirme ve
+  taşıma sırasında kilit kapsamının korunması (E3 madde 1'in devamı) ayrı açık iştir.
