@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
+import { optionalRequestSession } from "@/lib/auth/request-session";
 import { getDatabase } from "@/lib/db/client";
 import { runApi, success } from "@/lib/http/api";
 import { paginationFrom } from "@/lib/http/pagination";
+import { getBlockState } from "@/modules/interactions/application/interactions";
 import { getPublicProfile } from "@/modules/users/application/profiles";
 
 export const runtime = "nodejs";
@@ -10,11 +12,17 @@ export function GET(request: NextRequest, { params }: { params: Promise<{ userna
   return runApi(request, async (context) => {
     const { username } = await params;
     const pagination = paginationFrom(new URL(request.url));
-    const result = await getPublicProfile(getDatabase(), {
+    const database = getDatabase();
+    const session = await optionalRequestSession(request);
+    const result = await getPublicProfile(database, {
       username,
       skip: pagination.skip,
       take: pagination.pageSize,
     });
+    const blockedByViewer =
+      session && session.userId !== result.profile.id
+        ? await getBlockState(database, session.userId, result.profile.id)
+        : false;
     const totalPages = Math.max(1, Math.ceil(result.totalItems / pagination.pageSize));
     return success(
       {
@@ -35,6 +43,7 @@ export function GET(request: NextRequest, { params }: { params: Promise<{ userna
           topic: entry.topic,
           edited: entry.edited,
           bookmarkCount: entry.bookmarkCount,
+          blockedByViewer,
         })),
         meta: {
           page: pagination.page,

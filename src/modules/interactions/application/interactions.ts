@@ -310,9 +310,33 @@ export function getFollowedUsers(
   skip: number,
   take: number,
 ) {
-  return inTransaction(client, (transaction) =>
-    listUserFollows(transaction, followerId, skip, take),
-  );
+  return inTransaction(client, async (transaction) => {
+    const [items, totalItems] = await listUserFollows(transaction, followerId, skip, take);
+    const authorIds = [
+      ...new Set(items.map((item) => item.followed.id).filter((id) => id !== followerId)),
+    ];
+    const blockedAuthorIds =
+      authorIds.length > 0
+        ? await listBlockedAuthorIds(transaction, followerId, authorIds)
+        : new Set<string>();
+    return [
+      items.map((item) => {
+        const blockedByViewer = blockedAuthorIds.has(item.followed.id);
+        return {
+          ...item,
+          blockedByViewer,
+          followed: {
+            ...item.followed,
+            entries: item.followed.entries.map((entry) => ({
+              ...withEntryCounters(entry),
+              blockedByViewer,
+            })),
+          },
+        };
+      }),
+      totalItems,
+    ] as const;
+  });
 }
 
 export async function putBlock(client: DatabaseClient, actor: ActorContext, blockedId: string) {
@@ -362,13 +386,26 @@ export async function getBookmarks(
   skip: number,
   take: number,
 ) {
-  const [items, totalItems] = await client.$transaction((transaction) =>
-    listBookmarks(transaction, userId, skip, take),
-  );
-  return [
-    items.map((item) => ({ ...item, entry: withEntryCounters(item.entry) })),
-    totalItems,
-  ] as const;
+  return client.$transaction(async (transaction) => {
+    const [items, totalItems] = await listBookmarks(transaction, userId, skip, take);
+    const authorIds = [
+      ...new Set(items.map((item) => item.entry.author.id).filter((id) => id !== userId)),
+    ];
+    const blockedAuthorIds =
+      authorIds.length > 0
+        ? await listBlockedAuthorIds(transaction, userId, authorIds)
+        : new Set<string>();
+    return [
+      items.map((item) => ({
+        ...item,
+        entry: {
+          ...withEntryCounters(item.entry),
+          blockedByViewer: blockedAuthorIds.has(item.entry.author.id),
+        },
+      })),
+      totalItems,
+    ] as const;
+  });
 }
 
 export function getFollows(client: DatabaseClient, userId: string, skip: number, take: number) {
@@ -376,13 +413,26 @@ export function getFollows(client: DatabaseClient, userId: string, skip: number,
 }
 
 export async function getVotes(client: DatabaseClient, userId: string, skip: number, take: number) {
-  const [items, totalItems] = await client.$transaction((transaction) =>
-    listVotes(transaction, userId, skip, take),
-  );
-  return [
-    items.map((item) => ({ ...item, entry: withEntryCounters(item.entry) })),
-    totalItems,
-  ] as const;
+  return client.$transaction(async (transaction) => {
+    const [items, totalItems] = await listVotes(transaction, userId, skip, take);
+    const authorIds = [
+      ...new Set(items.map((item) => item.entry.author.id).filter((id) => id !== userId)),
+    ];
+    const blockedAuthorIds =
+      authorIds.length > 0
+        ? await listBlockedAuthorIds(transaction, userId, authorIds)
+        : new Set<string>();
+    return [
+      items.map((item) => ({
+        ...item,
+        entry: {
+          ...withEntryCounters(item.entry),
+          blockedByViewer: blockedAuthorIds.has(item.entry.author.id),
+        },
+      })),
+      totalItems,
+    ] as const;
+  });
 }
 
 export function getBlocks(client: DatabaseClient, userId: string, skip: number, take: number) {

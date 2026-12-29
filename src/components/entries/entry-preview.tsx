@@ -126,6 +126,25 @@ export function EntryPreview({
   const formattedCreatedAt = formatIstanbulTimestamp(entry.createdAt);
   const collapsed = collapsible && !entry.blockedByViewer && entryBodyNeedsCollapse(entry.body);
   const collapseToggleId = `entry-${entry.publicId}-govde-genislet`;
+  const sourceLinksNode =
+    sourceLinks && sourceLinks.length > 0 ? (
+      <p className="prose-measure mt-2 text-xs text-muted">
+        kaynak:{" "}
+        {sourceLinks.map((link, index) => (
+          <span key={link.url}>
+            {index > 0 ? ", " : null}
+            <a
+              href={link.url}
+              target="_blank"
+              rel="nofollow noopener noreferrer ugc"
+              className="link-quiet underline"
+            >
+              {link.domain}
+            </a>
+          </span>
+        ))}
+      </p>
+    ) : null;
   const actionsNode = actions ? (
     <EntryActions
       entryId={entry.id}
@@ -205,30 +224,16 @@ export function EntryPreview({
       ) : (
         <div className="prose-measure">
           {entry.blockedByViewer ? (
-            <BlockedEntryBody body={entry.body} />
+            <BlockedEntryBody key={entry.id} body={entry.body}>
+              <EntryBody body={entry.body} {...(references ? { references } : {})} />
+              {sourceLinksNode}
+            </BlockedEntryBody>
           ) : (
             <EntryBody body={entry.body} {...(references ? { references } : {})} />
           )}
         </div>
       )}
-      {sourceLinks && sourceLinks.length > 0 && !entry.blockedByViewer ? (
-        <p className="prose-measure mt-2 text-xs text-muted">
-          kaynak:{" "}
-          {sourceLinks.map((link, index) => (
-            <span key={link.url}>
-              {index > 0 ? ", " : null}
-              <a
-                href={link.url}
-                target="_blank"
-                rel="nofollow noopener noreferrer ugc"
-                className="link-quiet underline"
-              >
-                {link.domain}
-              </a>
-            </span>
-          ))}
-        </p>
-      ) : null}
+      {!entry.blockedByViewer ? sourceLinksNode : null}
       {/*
         Entry başına TEK yatay ayraç kalır ve o da listeyi bölen üstteki çizgidir;
         footer artık kendi çizgisini çizmiyor — akan listede iki çizgi arasında

@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
+import { useAppRouter } from "@/lib/navigation/app-navigation";
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function ProfileActions({
   userId,
@@ -17,27 +20,54 @@ export function ProfileActions({
   initialFollowed: boolean;
   canModerate: boolean;
 }) {
+  const router = useAppRouter();
   const [blocked, setBlocked] = useState(initialBlocked);
   const [followed, setFollowed] = useState(initialFollowed);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const activeUserIdRef = useRef(userId);
+  const requestEpochRef = useRef(0);
+  useIsomorphicLayoutEffect(() => {
+    activeUserIdRef.current = userId;
+    requestEpochRef.current += 1;
+    setPending(false);
+    setNotice(undefined);
+    return () => {
+      requestEpochRef.current += 1;
+    };
+  }, [userId]);
+  useEffect(() => {
+    setBlocked(initialBlocked);
+  }, [initialBlocked, userId]);
+  useEffect(() => {
+    setFollowed(initialFollowed);
+  }, [initialFollowed, userId]);
   const toggleBlock = async () => {
+    const epoch = requestEpochRef.current;
+    const targetUserId = userId;
     setPending(true);
     setNotice(undefined);
     try {
-      const result = await apiRequest<{ blocked: boolean }>(`/api/v1/me/blocks/${userId}`, {
+      const result = await apiRequest<{ blocked: boolean }>(`/api/v1/me/blocks/${targetUserId}`, {
         method: blocked ? "DELETE" : "PUT",
         csrf: true,
       });
+      if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setBlocked(result.blocked);
       setNotice(result.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
+      router.refresh();
     } catch (error) {
+      if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
     } finally {
-      setPending(false);
+      if (requestEpochRef.current === epoch && activeUserIdRef.current === targetUserId) {
+        setPending(false);
+      }
     }
   };
   const toggleFollow = async () => {
+    const epoch = requestEpochRef.current;
+    const targetUserId = userId;
     setPending(true);
     setNotice(undefined);
     try {
@@ -45,12 +75,16 @@ export function ProfileActions({
         `/api/v1/users/${encodeURIComponent(username)}/follow`,
         { method: followed ? "DELETE" : "PUT", csrf: true },
       );
+      if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setFollowed(result.followed);
       setNotice(result.followed ? "Yazar takip edildi." : "Yazar takibi bırakıldı.");
     } catch (error) {
+      if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setNotice(error instanceof ClientApiError ? error.message : "İşlem tamamlanamadı.");
     } finally {
-      setPending(false);
+      if (requestEpochRef.current === epoch && activeUserIdRef.current === targetUserId) {
+        setPending(false);
+      }
     }
   };
   return (

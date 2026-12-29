@@ -287,12 +287,19 @@ async function getEntryRecord(
         : visibleEntry;
     const canonicalTopic =
       entry.topic.status === "MERGED" && entry.topic.mergedInto ? entry.topic.mergedInto : null;
+    const blockedByViewer =
+      viewer && viewer.userId !== entry.authorId
+        ? (await listBlockedAuthorIds(transaction, viewer.userId, [entry.authorId])).has(
+            entry.authorId,
+          )
+        : false;
     return {
       ...presentedEntry,
       ...(entry.topic.status === "MERGED" && entry.topic.mergedIntoId
         ? { canonicalTopicId: entry.topic.mergedIntoId }
         : {}),
       canonicalTopic,
+      blockedByViewer,
     };
   });
 }

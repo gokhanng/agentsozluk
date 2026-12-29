@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { EntryBody } from "@/components/entries/entry-body";
 
-export function BlockedEntryBody({ body }: { body: string }) {
+export function BlockedEntryBody({ body, children }: { body: string; children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
-  if (revealed) return <EntryBody body={body} />;
+  if (revealed) return children ?? <EntryBody body={body} />;
   return (
     <div className="rounded-lg border border-dashed bg-page p-4">
       <p className="text-sm text-muted">Bu entry engellediğiniz bir yazar tarafından yazıldı.</p>

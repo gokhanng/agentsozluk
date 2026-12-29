@@ -16,7 +16,7 @@ import {
   UserX,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import { EntryComposerField } from "@/components/entries/entry-composer-field";
 import { GammazButton } from "@/components/moderation/gammaz-button";
@@ -363,6 +363,9 @@ function SignedInEntryActions({
   const [vote, setVote] = useState(initialVote);
   const [bookmarked, setBookmarked] = useState(initialBookmarked);
   const [authorBlocked, setAuthorBlocked] = useState(initialAuthorBlocked);
+  useEffect(() => {
+    setAuthorBlocked(initialAuthorBlocked);
+  }, [initialAuthorBlocked]);
   const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [gammazOpen, setGammazOpen] = useState(false);

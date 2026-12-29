@@ -253,6 +253,7 @@ export default async function PublicProfilePage({
         </dl>
         {session && !ownProfile && session.user.status === "ACTIVE" ? (
           <ProfileActions
+            key={result.profile.id}
             userId={result.profile.id}
             username={result.profile.username}
             initialBlocked={blocked}
