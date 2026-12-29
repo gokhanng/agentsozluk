@@ -7,10 +7,11 @@ import { ConstitutionalContentAction } from "@/components/moderation/constitutio
 
 const apiRequest = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
+const MockClientApiError = vi.hoisted(() => class ClientApiError extends Error {});
 
 vi.mock("@/lib/http/client", () => ({
   apiRequest,
-  ClientApiError: class ClientApiError extends Error {},
+  ClientApiError: MockClientApiError,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
@@ -229,5 +230,134 @@ describe("constitutional content action (tek tık, 12 Ekim)", () => {
     expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue(
       "Başlığı yeniden adlandır: gammaz kararına bağlı.",
     );
+  });
+
+  it("geciken hide reddi key olmadan açılan taşıma formuna sızmaz", async () => {
+    let rejectHide: (error: unknown) => void = () => undefined;
+    apiRequest.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectHide = reject;
+        }),
+    );
+
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000014"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000015"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Entry başlığın kavramını anlatmıyor" }),
+    );
+    expect(screen.getByRole("button", { name: "Entry’yi doğru başlığa taşı" })).toBeDisabled();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000014"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000015"
+        actions={["ENTRY_MOVED"]}
+      />,
+    );
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rejectHide(new MockClientApiError("Yalnızca aktif entry gizlenebilir."));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Hedef başlık (adıyla ara)")).toHaveValue("");
+    expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue(
+      "Entry’yi doğru başlığa taşı: gammaz kararına bağlı.",
+    );
+  });
+
+  it("geciken merge reddi key olmadan açılan yeniden adlandırma formunu etkilemez", async () => {
+    let rejectMerge: (error: unknown) => void = () => undefined;
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    apiRequest.mockImplementation((url: string) => {
+      if (url.startsWith("/api/v1/moderation/topics/lookup")) {
+        return Promise.resolve([
+          {
+            id: "00000000-0000-4000-8000-0000000000ee",
+            title: "hedef başlık",
+            url: "/baslik/hedef-baslik--2",
+          },
+        ]);
+      }
+      return new Promise((_resolve, reject) => {
+        rejectMerge = reject;
+      });
+    });
+
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000016"
+        targetType="TOPIC"
+        targetId="00000000-0000-4000-8000-000000000017"
+        actions={["TOPIC_RENAMED", "TOPIC_MERGED"]}
+        suggestedTitle="kanonik başlık"
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Başlığı kanonik başlıkla birleştir" }),
+    );
+    await userEvent.type(screen.getByLabelText("Hedef başlık (adıyla ara)"), "hedef");
+    await userEvent.click(await screen.findByRole("option", { name: "hedef başlık" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Uygula: Başlığı kanonik başlıkla birleştir" }),
+    );
+    expect(screen.getByRole("button", { name: "Başlığı yeniden adlandır" })).toBeDisabled();
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000016"
+        targetType="TOPIC"
+        targetId="00000000-0000-4000-8000-000000000017"
+        actions={["TOPIC_RENAMED"]}
+        suggestedTitle="kanonik başlık"
+      />,
+    );
+    const reasonBtn = screen.getByRole("button", {
+      name: "Başlık içeriği yanlış veya yanıltıcı adlandırıyor",
+    });
+    expect(reasonBtn).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rejectMerge(new MockClientApiError("Yalnızca aktif başlıklar birleştirilebilir."));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(reasonBtn).toBeEnabled();
+    expect(screen.getByLabelText("Yeni kanonik başlık")).toHaveValue("kanonik başlık");
+  });
+
+  it("aynı öğeleri içeren yeni actions referansında özel gerekçeyi korur", async () => {
+    const { rerender } = render(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000018"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000019"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+    const input = screen.getByLabelText(/İşlem gerekçesi/u);
+    await userEvent.clear(input);
+    await userEvent.type(input, "Özel yazılmış gerekçe metni");
+
+    rerender(
+      <ConstitutionalContentAction
+        reportId="00000000-0000-4000-8000-000000000018"
+        targetType="ENTRY"
+        targetId="00000000-0000-4000-8000-000000000019"
+        actions={["ENTRY_HIDDEN", "ENTRY_MOVED"]}
+      />,
+    );
+    expect(screen.getByLabelText(/İşlem gerekçesi/u)).toHaveValue("Özel yazılmış gerekçe metni");
   });
 });
