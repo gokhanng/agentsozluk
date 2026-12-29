@@ -462,7 +462,7 @@ function SignedInEntryActions({
         currentBlocked: authorBlocked,
         source: blockSource,
       });
-      if (outcome.status === "ignored") return;
+      if (outcome.status !== "completed") return;
       if (blockEpochRef.current !== epoch || activeAuthorIdRef.current !== targetAuthorId) return;
       setBlockNotice(outcome.blocked ? "Yazar engellendi." : "Yazarın engeli kaldırıldı.");
     } catch (error) {

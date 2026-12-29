@@ -81,6 +81,11 @@ export interface AuthorBlockSnapshot {
   updatedBy: symbol | null;
 }
 
+export type ToggleAuthorBlockOutcome =
+  | { status: "ignored" }
+  | { status: "completed"; blocked: boolean }
+  | { status: "superseded"; blocked: boolean };
+
 interface PendingServerSync {
   blocked: boolean;
   snapshot: ParsedPgSnapshot | null;
@@ -90,9 +95,12 @@ interface AuthorBlockRecord {
   snapshot: AuthorBlockSnapshot;
   inFlight: boolean;
   orphanedWhileInFlight: boolean;
+  hasUnverifiedWrite: boolean;
+  cleanupScheduled: boolean;
   lastWriteXid: bigint | null;
   lastServerSnapshot: ParsedPgSnapshot | null;
   pendingServerSync: PendingServerSync | null;
+  mountedSources: Set<symbol>;
   subscribers: Set<() => void>;
   refreshers: Map<symbol, () => void>;
 }
@@ -110,9 +118,12 @@ function getOrCreateRecord(
     snapshot: { blocked: initialBlocked, pending: false, version: 0, updatedBy: null },
     inFlight: false,
     orphanedWhileInFlight: false,
+    hasUnverifiedWrite: false,
+    cleanupScheduled: false,
     lastWriteXid: null,
     lastServerSnapshot: initialSyncSnapshot ? parsePgSnapshot(initialSyncSnapshot) : null,
     pendingServerSync: null,
+    mountedSources: new Set(),
     subscribers: new Set(),
     refreshers: new Map(),
   };
@@ -120,7 +131,16 @@ function getOrCreateRecord(
   return created;
 }
 
+function isVersionedRecord(record: AuthorBlockRecord): boolean {
+  return (
+    record.lastWriteXid !== null || record.lastServerSnapshot !== null || record.hasUnverifiedWrite
+  );
+}
+
 function isSnapshotFreshForRecord(incoming: ParsedPgSnapshot, record: AuthorBlockRecord): boolean {
+  if (record.hasUnverifiedWrite) {
+    return false;
+  }
   if (record.lastWriteXid !== null && !isXidVisibleInSnapshot(record.lastWriteXid, incoming)) {
     return false;
   }
@@ -139,11 +159,26 @@ function emit(record: AuthorBlockRecord, next: AuthorBlockSnapshot): void {
 }
 
 function cleanupIfIdle(authorId: string, record: AuthorBlockRecord): void {
-  if (record.subscribers.size === 0 && !record.inFlight) {
-    if (authorBlockStore.get(authorId) === record) {
+  if (
+    record.subscribers.size > 0 ||
+    record.mountedSources.size > 0 ||
+    record.inFlight ||
+    record.cleanupScheduled
+  ) {
+    return;
+  }
+  record.cleanupScheduled = true;
+  queueMicrotask(() => {
+    record.cleanupScheduled = false;
+    if (
+      record.subscribers.size === 0 &&
+      record.mountedSources.size === 0 &&
+      !record.inFlight &&
+      authorBlockStore.get(authorId) === record
+    ) {
       authorBlockStore.delete(authorId);
     }
-  }
+  });
 }
 
 export function syncAuthorBlockFromServer(
@@ -177,6 +212,9 @@ export function syncAuthorBlockFromServer(
     });
     return;
   }
+  if (isVersionedRecord(record)) {
+    return;
+  }
   if (options?.isMount) {
     if (record.inFlight && options.fromOrphanedRemount) {
       if (!record.pendingServerSync?.snapshot) {
@@ -208,7 +246,7 @@ export async function toggleAuthorBlockShared({
   authorId: string;
   currentBlocked: boolean;
   source: symbol;
-}): Promise<{ status: "ignored" } | { status: "completed"; blocked: boolean }> {
+}): Promise<ToggleAuthorBlockOutcome> {
   const record = getOrCreateRecord(authorId, currentBlocked);
   if (record.inFlight) return { status: "ignored" };
   const method = record.snapshot.blocked ? "DELETE" : "PUT";
@@ -225,8 +263,13 @@ export async function toggleAuthorBlockShared({
     record.inFlight = false;
     record.orphanedWhileInFlight = false;
     const writeXid = result.syncVersion ? parsePgXid(result.syncVersion) : null;
-    if (writeXid !== null && (record.lastWriteXid === null || writeXid > record.lastWriteXid)) {
-      record.lastWriteXid = writeXid;
+    if (writeXid !== null) {
+      record.hasUnverifiedWrite = false;
+      if (record.lastWriteXid === null || writeXid > record.lastWriteXid) {
+        record.lastWriteXid = writeXid;
+      }
+    } else if (isVersionedRecord(record) || result.syncVersion !== undefined) {
+      record.hasUnverifiedWrite = true;
     }
     const deferred = record.pendingServerSync;
     record.pendingServerSync = null;
@@ -238,11 +281,22 @@ export async function toggleAuthorBlockShared({
         isSnapshotStrictlyNewer(deferred.snapshot, record.lastServerSnapshot))
     ) {
       record.lastServerSnapshot = deferred.snapshot;
+      if (deferred.blocked !== result.blocked) {
+        emit(record, {
+          blocked: deferred.blocked,
+          pending: false,
+          version: record.snapshot.version + 1,
+          updatedBy: null,
+        });
+        const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
+        refresh?.();
+        return { status: "superseded", blocked: deferred.blocked };
+      }
       emit(record, {
         blocked: deferred.blocked,
         pending: false,
         version: record.snapshot.version + 1,
-        updatedBy: null,
+        updatedBy: source,
       });
       const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
       refresh?.();
@@ -313,38 +367,54 @@ export function useAuthorBlockState(
     onRefreshRef.current = options?.onRefresh;
   });
 
+  useIsomorphicLayoutEffect(() => {
+    const existed = authorBlockStore.has(authorId);
+    const record = getOrCreateRecord(
+      authorId,
+      initialBlockedRef.current,
+      initialSyncSnapshotRef.current,
+    );
+    const wasOrphaned = record.orphanedWhileInFlight;
+    record.orphanedWhileInFlight = false;
+    record.mountedSources.add(source);
+    if (onRefreshRef.current) {
+      record.refreshers.set(source, () => onRefreshRef.current?.());
+    }
+    if (existed) {
+      syncAuthorBlockFromServer(
+        authorId,
+        initialBlockedRef.current,
+        initialSyncSnapshotRef.current,
+        { isMount: true, fromOrphanedRemount: wasOrphaned },
+      );
+    }
+    return () => {
+      record.mountedSources.delete(source);
+      record.refreshers.delete(source);
+      if (record.mountedSources.size === 0 && record.inFlight) {
+        record.orphanedWhileInFlight = true;
+      }
+      cleanupIfIdle(authorId, record);
+    };
+  }, [authorId, source]);
+
   const subscribe = useCallback(
     (listener: () => void) => {
-      const existed = authorBlockStore.has(authorId);
       const record = getOrCreateRecord(
         authorId,
         initialBlockedRef.current,
         initialSyncSnapshotRef.current,
       );
-      const wasOrphaned = record.orphanedWhileInFlight;
-      record.orphanedWhileInFlight = false;
       record.subscribers.add(listener);
-      if (onRefreshRef.current) {
-        record.refreshers.set(source, () => onRefreshRef.current?.());
-      }
-      if (existed) {
-        syncAuthorBlockFromServer(
-          authorId,
-          initialBlockedRef.current,
-          initialSyncSnapshotRef.current,
-          { isMount: true, fromOrphanedRemount: wasOrphaned },
-        );
-      }
       return () => {
         record.subscribers.delete(listener);
-        record.refreshers.delete(source);
-        if (record.subscribers.size === 0 && record.inFlight) {
+        if (record.subscribers.size === 0 && record.mountedSources.size === 0 && record.inFlight) {
           record.orphanedWhileInFlight = true;
         }
         cleanupIfIdle(authorId, record);
       };
     },
-    [authorId, source],
+    [authorId],
   );
   const getSnapshot = useCallback(
     () => authorBlockStore.get(authorId)?.snapshot ?? null,

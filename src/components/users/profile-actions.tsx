@@ -62,7 +62,7 @@ export function ProfileActions({
         currentBlocked: blocked,
         source: blockSource,
       });
-      if (outcome.status === "ignored") return;
+      if (outcome.status !== "completed") return;
       if (requestEpochRef.current !== epoch || activeUserIdRef.current !== targetUserId) return;
       setBlockNotice(outcome.blocked ? "Kullanıcı engellendi." : "Engel kaldırıldı.");
     } catch (error) {
