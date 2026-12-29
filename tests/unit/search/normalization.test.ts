@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   escapeLikePattern,
   normalizeSearchQuery,
+  normalizeTurkishFilterText,
+  normalizeUsernameFilterQuery,
+  sanitizeFilterQuery,
   shouldSearchDatabase,
   truncateSearchQuery,
 } from "@/modules/search/domain/normalization";
@@ -35,5 +38,27 @@ describe("search normalization", () => {
 
   it("escapes every PostgreSQL LIKE metacharacter as literal input", () => {
     expect(escapeLikePattern("50%_\\indirim")).toBe("50\\%\\_\\\\indirim");
+  });
+
+  it("sanitizes filter queries without breaking surrogate pairs or leaking NUL bytes", () => {
+    expect(sanitizeFilterQuery("  a\u0000b\ud800c  ")).toBe("abc");
+    expect(sanitizeFilterQuery("   \u0000\ud800   ")).toBe("");
+    const emojiEdge = sanitizeFilterQuery(`${"a".repeat(99)}😀b`);
+    expect([...emojiEdge]).toHaveLength(100);
+    expect(emojiEdge).toBe(`${"a".repeat(99)}😀`);
+    expect(emojiEdge).not.toMatch(/\p{Cs}/u);
+  });
+
+  it("normalizes Turkish display-name and ASCII username filter queries separately", () => {
+    expect(normalizeTurkishFilterText("  IŞIK   İSTANBUL  ÇĞÖŞÜÂÎÛ  ")).toBe(
+      "ışık istanbul çğöşüâîû",
+    );
+    expect(normalizeTurkishFilterText("I\u0307STANBUL")).toBe("istanbul");
+    expect(normalizeUsernameFilterQuery("  ISIK  ")).toBe("isik");
+    expect(normalizeUsernameFilterQuery("İSİK")).toBe("isik");
+    expect(normalizeUsernameFilterQuery("İSTANBUL")).toBe("istanbul");
+    expect(normalizeUsernameFilterQuery("I\u0307STANBUL")).toBe("istanbul");
+    expect(normalizeUsernameFilterQuery("IŞIK")).toBe("işik");
+    expect(normalizeUsernameFilterQuery("e_i")).toBe("e_i");
   });
 });

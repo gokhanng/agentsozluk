@@ -14,15 +14,21 @@ import {
 } from "@/modules/moderation/repository/seed-visibility";
 import type { ModerationReasonInput } from "@/modules/moderation/validation/schemas";
 import { appendModerationAction } from "@/modules/moderation/repository/history";
+import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
 
 export function getCanonicalSeedEntries(
   client: DatabaseExecutor,
   actor: ActorContext,
   input: { query?: string; skip: number; take: number },
 ) {
+  const query = input.query ? sanitizeFilterQuery(input.query, 120) : "";
   return inTransaction(client, async (transaction) => {
     await requireAgentAdminInTransaction(transaction, actor);
-    return listCanonicalSeedEntries(transaction, input);
+    return listCanonicalSeedEntries(transaction, {
+      ...(query ? { query } : {}),
+      skip: input.skip,
+      take: input.take,
+    });
   });
 }
 

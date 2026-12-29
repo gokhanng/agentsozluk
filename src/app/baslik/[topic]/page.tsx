@@ -40,6 +40,7 @@ import {
 } from "@/modules/entries/domain/time-window";
 import { getViewerEntryStates } from "@/modules/interactions/application/interactions";
 import { userHasModerationCapability } from "@/modules/moderation/application/capabilities";
+import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
 import {
   getTopic,
   getTopicByPublicId,
@@ -288,7 +289,7 @@ export default async function TopicPage({
   const windowSummary = topicTimeWindowSummary(timeWindow);
   const now = new Date();
   const createdAtWindow = topicCreatedAtWindow(timeWindow, now);
-  const entryQuery = (query.q ?? "").normalize("NFKC").trim().slice(0, 100);
+  const entryQuery = sanitizeFilterQuery(query.q ?? "");
   if (reference.kind === "legacy" || segment !== `${topic.slug}--${topic.publicId}`) {
     permanentRedirect(
       topicUrlWithQuery(topic.url, {

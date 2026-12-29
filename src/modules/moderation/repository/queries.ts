@@ -1,11 +1,18 @@
-import { publicIds } from "@/lib/db/public-ids";
-import { Prisma, type ReportReason } from "@prisma/client";
+import { publicIds, type PublicIds } from "@/lib/db/public-ids";
+import { Prisma, type ReportReason, type Topic } from "@prisma/client";
 import { visibleModerationActions } from "@/modules/moderation/repository/reports";
 import {
   AGENT_CONTROL_PLANE_AUDIT_ACTION_PREFIX,
   AGENT_CONTROL_PLANE_AUDIT_ENTITY_PREFIX,
 } from "@/modules/moderation/domain/audit-visibility";
 import { isGammazReason } from "@/modules/moderation/domain/gammaz";
+import {
+  escapeLikePattern,
+  normalizeTurkishFilterText,
+  normalizeUsernameFilterQuery,
+  sanitizeFilterQuery,
+} from "@/modules/search/domain/normalization";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 
 export async function moderationDashboardCounts(
   transaction: Prisma.TransactionClient,
@@ -29,73 +36,153 @@ export async function moderationDashboardCounts(
   return { openReports, reports24h, hiddenEntries, hiddenTopics, suspendedUsers, actions24h };
 }
 
-export function listModerationUsers(
+function moderationUserSelect(allowedReportReasons: ReportReason[]) {
+  return {
+    id: true,
+    kind: true,
+    username: true,
+    displayName: true,
+    role: true,
+    status: true,
+    writerApproved: true,
+    moderationCapabilities: {
+      where: { revokedAt: null },
+      select: { capability: true },
+      orderBy: { capability: "asc" as const },
+    },
+    _count: {
+      select: {
+        reportsCreated: {
+          where: {
+            status: "REJECTED" as const,
+            reason: { in: allowedReportReasons.filter(isGammazReason) },
+          },
+        },
+      },
+    },
+    createdAt: true,
+  } satisfies Prisma.UserSelect;
+}
+
+type ModerationUserRow = Prisma.UserGetPayload<{ select: ReturnType<typeof moderationUserSelect> }>;
+
+export async function listModerationUsers(
   transaction: Prisma.TransactionClient,
   input: { query?: string; skip: number; take: number },
   allowedReportReasons: ReportReason[],
-) {
-  const where: Prisma.UserWhereInput = input.query
-    ? {
-        OR: [
-          { usernameNormalized: { contains: input.query, mode: "insensitive" } },
-          { displayName: { contains: input.query, mode: "insensitive" } },
-        ],
-      }
-    : {};
-  return Promise.all([
-    transaction.user.findMany({
-      where,
-      select: {
-        id: true,
-        kind: true,
-        username: true,
-        displayName: true,
-        role: true,
-        status: true,
-        writerApproved: true,
-        moderationCapabilities: {
-          where: { revokedAt: null },
-          select: { capability: true },
-          orderBy: { capability: "asc" },
-        },
-        _count: {
-          select: {
-            reportsCreated: {
-              where: {
-                status: "REJECTED",
-                reason: { in: allowedReportReasons.filter(isGammazReason) },
-              },
-            },
-          },
-        },
-        createdAt: true,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: input.skip,
-      take: input.take,
-    }),
-    transaction.user.count({ where }),
-  ]);
-}
-
-export function listModerationTopics(
-  transaction: Prisma.TransactionClient,
-  input: { query?: string; skip: number; take: number },
-) {
-  const where: Prisma.TopicWhereInput = input.query
-    ? { title: { contains: input.query, mode: "insensitive" } }
-    : {};
-  return Promise.all([
-    publicIds(
-      transaction.topic.findMany({
-        where,
-        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+): Promise<[ModerationUserRow[], number]> {
+  const select = moderationUserSelect(allowedReportReasons);
+  const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
+  if (sanitizedQuery.length === 0) {
+    return Promise.all([
+      transaction.user.findMany({
+        select,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: input.skip,
         take: input.take,
       }),
+      transaction.user.count(),
+    ]);
+  }
+  const usernameQuery = normalizeUsernameFilterQuery(sanitizedQuery);
+  const displayNameQuery = normalizeTurkishFilterText(sanitizedQuery);
+  const predicates: Prisma.Sql[] = [];
+  if (usernameQuery.length > 0) {
+    predicates.push(
+      Prisma.sql`u."usernameNormalized" LIKE ${`%${escapeLikePattern(usernameQuery)}%`} ESCAPE E'\\\\'`,
+    );
+  }
+  if (displayNameQuery.length > 0) {
+    predicates.push(
+      Prisma.sql`lower(translate(normalize(u."displayName", NFKC), 'IİÇĞÖŞÜÂÎÛ', 'ıiçğöşüâîû')) LIKE ${`%${escapeLikePattern(displayNameQuery)}%`} ESCAPE E'\\\\'`,
+    );
+  }
+  if (predicates.length === 0) return [[], 0];
+  const rows = await transaction.$queryRaw<Array<{ id: string | null; totalItems: number }>>`
+    WITH matched AS (
+      SELECT u.id, u."createdAt"
+      FROM "users" AS u
+      WHERE ${Prisma.join(predicates, " OR ")}
     ),
-    transaction.topic.count({ where }),
-  ]);
+    totals AS (
+      SELECT count(*)::integer AS "totalItems"
+      FROM matched
+    ),
+    paged AS (
+      SELECT
+        matched.id,
+        row_number() OVER (ORDER BY matched."createdAt" DESC, matched.id DESC) AS pos
+      FROM matched
+      ORDER BY matched."createdAt" DESC, matched.id DESC
+      OFFSET ${input.skip}
+      LIMIT ${input.take}
+    )
+    SELECT paged.id, totals."totalItems"
+    FROM totals
+    LEFT JOIN paged ON true
+    ORDER BY paged.pos ASC NULLS LAST
+  `;
+  const totalItems = rows[0]?.totalItems ?? 0;
+  const ids = rows.flatMap((row) => (row.id ? [row.id] : []));
+  if (ids.length === 0) return [[], totalItems];
+  const users = await transaction.user.findMany({
+    where: { id: { in: ids } },
+    select,
+  });
+  const byId = new Map(users.map((user) => [user.id, user]));
+  return [ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), totalItems];
+}
+
+export async function listModerationTopics(
+  transaction: Prisma.TransactionClient,
+  input: { query?: string; skip: number; take: number },
+): Promise<[PublicIds<Topic>[], number]> {
+  const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
+  if (sanitizedQuery.length === 0) {
+    return Promise.all([
+      publicIds(
+        transaction.topic.findMany({
+          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+          skip: input.skip,
+          take: input.take,
+        }),
+      ),
+      transaction.topic.count(),
+    ]);
+  }
+  const topicQuery = normalizeTopicTitle(sanitizedQuery);
+  if (topicQuery.length === 0) return [[], 0];
+  const likePattern = `%${escapeLikePattern(topicQuery)}%`;
+  const rows = await transaction.$queryRaw<Array<{ id: string | null; totalItems: number }>>`
+    WITH matched AS (
+      SELECT t.id, t."updatedAt"
+      FROM "topics" AS t
+      WHERE t."normalizedTitle" LIKE ${likePattern} ESCAPE E'\\\\'
+    ),
+    totals AS (
+      SELECT count(*)::integer AS "totalItems"
+      FROM matched
+    ),
+    paged AS (
+      SELECT
+        matched.id,
+        row_number() OVER (ORDER BY matched."updatedAt" DESC, matched.id DESC) AS pos
+      FROM matched
+      ORDER BY matched."updatedAt" DESC, matched.id DESC
+      OFFSET ${input.skip}
+      LIMIT ${input.take}
+    )
+    SELECT paged.id, totals."totalItems"
+    FROM totals
+    LEFT JOIN paged ON true
+    ORDER BY paged.pos ASC NULLS LAST
+  `;
+  const totalItems = rows[0]?.totalItems ?? 0;
+  const ids = rows.flatMap((row) => (row.id ? [row.id] : []));
+  if (ids.length === 0) return [[], totalItems];
+  const topics = await publicIds(transaction.topic.findMany({ where: { id: { in: ids } } }));
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  return [ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), totalItems];
 }
 
 export async function listAuditLogs(

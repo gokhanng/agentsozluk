@@ -1,4 +1,5 @@
 import { DEFAULT_PAGE_SIZE } from "@/config/app";
+import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
 import { inTransaction } from "@/lib/db/transaction";
 import type { DatabaseClient, DatabaseExecutor } from "@/lib/db/types";
 import { AppError } from "@/lib/http/errors";
@@ -376,6 +377,7 @@ export async function getTopicEntries(
     const includeAllHidden =
       input.viewer?.status === "ACTIVE" &&
       (input.viewer.role === "MODERATOR" || input.viewer.role === "ADMIN");
+    const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
     const listInput = {
       topicId: input.topicId,
       includeAllHidden,
@@ -384,7 +386,7 @@ export async function getTopicEntries(
       take: input.pageSize,
       sort: input.sort,
       ...(input.createdAtWindow ? { createdAtWindow: input.createdAtWindow } : {}),
-      ...(input.query ? { query: input.query, includeAllHidden: false } : {}),
+      ...(sanitizedQuery ? { query: sanitizedQuery, includeAllHidden: false } : {}),
     };
     const [entries, totalItems] = await listTopicEntries(transaction, listInput);
     const blockedAuthorIds = input.viewer

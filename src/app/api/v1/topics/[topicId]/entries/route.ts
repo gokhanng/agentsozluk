@@ -20,6 +20,7 @@ import {
   userRateLimitIdentifier,
 } from "@/modules/rate-limit/application/rate-limit";
 import { entryCreateSchema, topicEntrySortSchema } from "@/modules/entries/validation/schemas";
+import { sanitizeFilterQuery } from "@/modules/search/domain/normalization";
 
 export const runtime = "nodejs";
 
@@ -30,8 +31,7 @@ export function GET(request: NextRequest, { params }: { params: Promise<{ topicI
     const url = new URL(request.url);
     const pagination = paginationFrom(url);
     const sort = topicEntrySortSchema.parse(url.searchParams.get("sort") ?? "oldest");
-    const rawQuery = url.searchParams.get("q")?.normalize("NFKC").trim() ?? "";
-    const query = rawQuery.slice(0, 100);
+    const query = sanitizeFilterQuery(url.searchParams.get("q") ?? "");
     const database = getDatabase();
     const session = await optionalRequestSession(request);
     if (query) {
