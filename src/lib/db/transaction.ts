@@ -86,6 +86,38 @@ export class IsolatedTransactionRollbackError extends Error {
 
 // Aynı transaction'da yardımcı yalnız sıralı kullanılabilir; iç içe/paralel giriş reddedilir.
 const activeIsolatedSavepoints = new WeakSet<TransactionClient>();
+const isolatedSavepointOwner = Symbol("isolatedSavepointOwner");
+
+function readSavepointOwner(transaction: TransactionClient): symbol | undefined {
+  try {
+    const value = Reflect.get(transaction as object, isolatedSavepointOwner);
+    return typeof value === "symbol" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeSavepointOwner(transaction: TransactionClient, owner: symbol): void {
+  try {
+    Reflect.defineProperty(transaction as object, isolatedSavepointOwner, {
+      value: owner,
+      configurable: true,
+      writable: true,
+    });
+  } catch {
+    // Mühürlü nesnelerde PG transaction-yerel GUC koruması hâlâ devrededir.
+  }
+}
+
+function clearSavepointOwner(transaction: TransactionClient, owner: symbol): void {
+  try {
+    if (readSavepointOwner(transaction) === owner) {
+      Reflect.deleteProperty(transaction as object, isolatedSavepointOwner);
+    }
+  } catch {
+    // Temizleme hatası özgün sonucu maskelememelidir.
+  }
+}
 
 /**
  * Zaten açık bir transaction içindeyken alt işi PostgreSQL `SAVEPOINT` ile yalıtır;
@@ -99,26 +131,59 @@ export async function inIsolatedTransaction<T>(
     return inTransaction(client, work);
   }
   const transaction = client as TransactionClient;
-  if (activeIsolatedSavepoints.has(transaction)) {
+  if (activeIsolatedSavepoints.has(transaction) || readSavepointOwner(transaction) !== undefined) {
     throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
   }
+  const owner = Symbol("isolatedSavepointOwner");
   activeIsolatedSavepoints.add(transaction);
+  writeSavepointOwner(transaction, owner);
+  let acquiredOnDb = false;
   try {
+    // Proxy veya sembolü gizleyen sarmalayıcıları da aynı fiziksel PG transaction'ında yakalar.
+    const acquiredRows = await transaction.$queryRaw<Array<{ acquired: boolean }>>`
+      SELECT CASE
+        WHEN current_setting('app.isolated_work_active', true) = '1' THEN false
+        ELSE set_config('app.isolated_work_active', '1', true) = '1'
+      END AS acquired
+    `;
+    if (!acquiredRows[0]?.acquired) {
+      throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
+    }
+    acquiredOnDb = true;
     await transaction.$executeRaw`SAVEPOINT app_isolated_work`;
+    let result: T;
     try {
-      const result = await work(transaction);
+      result = await work(transaction);
       await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
-      return result;
     } catch (error) {
       try {
         await transaction.$executeRaw`ROLLBACK TO SAVEPOINT app_isolated_work`;
         await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+        await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+        acquiredOnDb = false;
       } catch (rollbackError) {
         throw new IsolatedTransactionRollbackError(error, rollbackError);
       }
       throw error;
     }
+    try {
+      await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+      acquiredOnDb = false;
+    } catch (cleanupError) {
+      throw new IsolatedTransactionRollbackError(cleanupError, cleanupError);
+    }
+    return result;
+  } catch (error) {
+    if (acquiredOnDb && !(error instanceof IsolatedTransactionRollbackError)) {
+      try {
+        await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+      } catch {
+        // SAVEPOINT kurulumu başarısız olduysa özgün hatayı koru.
+      }
+    }
+    throw error;
   } finally {
     activeIsolatedSavepoints.delete(transaction);
+    clearSavepointOwner(transaction, owner);
   }
 }

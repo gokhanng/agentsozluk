@@ -26,6 +26,10 @@ describe("topic normalization", () => {
       ["mulligan", "mul\u00adligan"], // yumuşak tire
       ["anbean", "\ufeffanbean"], // BOM
       ["kritik yük", "kritik\u200c yük"], // ZWNJ
+      ["deneme--12", "deneme--1\u034f2"], // CGJ (Default_Ignorable_Code_Point)
+      ["deneme--12", "deneme--12\ufe0f"], // varyasyon seçicisi (VS16)
+      ["Türkiye", "T\u034fürkiye"], // CGJ
+      ["\u2764", "\u2764\ufe0f"], // kalp emojisi varyasyon seçicisi
     ];
     for (const [plain, invisible] of cases)
       expect(normalizeTopicTitle(invisible)).toBe(normalizeTopicTitle(plain));

@@ -48,6 +48,7 @@ import type * as BehaviorFeedbackRepository from "@/modules/moderation/repositor
 import type * as ModerationActionsRepository from "@/modules/moderation/repository/actions";
 import type * as ControlPlaneRepository from "@/modules/agents/repository/control-plane";
 import { TransientLockConflictError } from "@/lib/db/errors";
+import { inIsolatedTransaction } from "@/lib/db/transaction";
 
 /*
   Moderasyonun ajan kilitlerini beklemeden denediği yardımcılar sayılır: yarış testleri
@@ -15831,6 +15832,9 @@ describe("topic title validation and isolated savepoint recovery", () => {
       "deneme--12",
       "deneme--12\u200b",
       "deneme--1\u200d2",
+      "deneme--1\u034f2",
+      "deneme--12\ufe0f",
+      "\u034f\u034f",
     ];
     const actions = [
       ...invalidTitles.map((title, index) => ({
@@ -15975,12 +15979,11 @@ describe("topic title validation and isolated savepoint recovery", () => {
       return rows[0]?.is_called ? Number(rows[0].last_value) : 0;
     };
 
-    await dropTestObjects();
-    await integrationDatabase.$executeRaw`CREATE SEQUENCE savepoint_abort_test_hits`;
-    await integrationDatabase.$executeRaw`CREATE FUNCTION savepoint_abort_test_trigger() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE topic_title text; BEGIN SELECT title INTO topic_title FROM topics WHERE id = NEW."topicId"; IF topic_title IS NULL THEN RAISE EXCEPTION 'topic_row_missing' USING ERRCODE = 'P0001'; END IF; IF topic_title = 'kaydetme noktası denemesi' THEN PERFORM nextval('savepoint_abort_test_hits'); RAISE EXCEPTION 'simulated_topic_entry_constraint' USING ERRCODE = '23514'; END IF; RETURN NEW; END; $$`;
-    await integrationDatabase.$executeRaw`CREATE TRIGGER savepoint_abort_test_entries_bi BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION savepoint_abort_test_trigger()`;
-
     try {
+      await dropTestObjects();
+      await integrationDatabase.$executeRaw`CREATE SEQUENCE savepoint_abort_test_hits`;
+      await integrationDatabase.$executeRaw`CREATE FUNCTION savepoint_abort_test_trigger() RETURNS trigger LANGUAGE plpgsql AS $$ DECLARE topic_title text; BEGIN SELECT title INTO topic_title FROM topics WHERE id = NEW."topicId"; IF topic_title IS NULL THEN RAISE EXCEPTION 'topic_row_missing' USING ERRCODE = 'P0001'; END IF; IF topic_title = 'kaydetme noktası denemesi' THEN PERFORM nextval('savepoint_abort_test_hits'); RAISE EXCEPTION 'simulated_topic_entry_constraint' USING ERRCODE = '23514'; END IF; RETURN NEW; END; $$`;
+      await integrationDatabase.$executeRaw`CREATE TRIGGER savepoint_abort_test_entries_bi BEFORE INSERT ON entries FOR EACH ROW EXECUTE FUNCTION savepoint_abort_test_trigger()`;
       const execKey1 = `savepoint-exec-1-${runId}`;
       const execBody1 = { workerId, leaseToken, sequences: [1] };
       const firstResponse = await executeActionsRoute(
@@ -16253,6 +16256,64 @@ describe("topic title validation and isolated savepoint recovery", () => {
     });
     expect(stored.actionStatus).toBe("PROPOSED");
     expect(await integrationDatabase.topic.count()).toBe(0);
+  });
+
+  it("blocks overlapping Proxy and symbol-hiding re-entry on real PostgreSQL while preserving active writes", async () => {
+    const fixture = await createFixture();
+    const actor = adminActor(fixture.admin.id);
+
+    await integrationDatabase.$transaction(async (tx) => {
+      const proxy = new Proxy(tx, {});
+      const symbolHidingWrapper = {
+        $executeRaw: tx.$executeRaw.bind(tx),
+        $queryRaw: tx.$queryRaw.bind(tx),
+      } as unknown as Parameters<typeof inIsolatedTransaction>[0];
+
+      let releaseFirst!: () => void;
+      const firstGate = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      let firstEntered!: () => void;
+      const entered = new Promise<void>((resolve) => {
+        firstEntered = resolve;
+      });
+
+      const first = inIsolatedTransaction(tx, async (innerTx) => {
+        await createTopicWithFirstEntry(innerTx, actor, {
+          title: "yeniden giriş koruması denemesi",
+          entryBody: "Örtüşen Proxy ve sarmalayıcı çağrıları aktif yazımı bozmamalıdır.",
+        });
+        firstEntered();
+        await firstGate;
+        return "committed";
+      });
+      await entered;
+
+      await expect(inIsolatedTransaction(proxy, async () => "via-proxy")).rejects.toThrow(
+        "ISOLATED_TRANSACTION_SAVEPOINT_REENTRY",
+      );
+      await expect(
+        inIsolatedTransaction(symbolHidingWrapper, async () => "via-wrapper"),
+      ).rejects.toThrow("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
+
+      releaseFirst();
+      await expect(first).resolves.toBe("committed");
+
+      await expect(inIsolatedTransaction(proxy, async () => "seq-proxy")).resolves.toBe(
+        "seq-proxy",
+      );
+      await expect(
+        inIsolatedTransaction(tx, async (innerTx) => {
+          await innerTx.$executeRaw`SELECT 1 / 0`;
+        }),
+      ).rejects.toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+      await expect(
+        inIsolatedTransaction(symbolHidingWrapper, async () => "after-abort"),
+      ).resolves.toBe("after-abort");
+    });
+
+    expect(await integrationDatabase.topic.count()).toBe(1);
+    expect(await integrationDatabase.entry.count()).toBe(1);
   });
 
   it("rejects invalid Unicode titles directly in createTopicWithFirstEntry with VALIDATION_ERROR", async () => {

@@ -13,6 +13,8 @@ describe("topic validation", () => {
       "  kimlik--１２３  ",
       "deneme--12\u200b",
       "deneme--1\u200d2",
+      "deneme--1\u034f2",
+      "deneme--12\ufe0f",
     ]) {
       expect(topicTitleSchema.safeParse(title).success).toBe(false);
       expect(parseProposedTopicTitle(title)).toBeNull();
@@ -107,9 +109,13 @@ describe("topic validation", () => {
     const shown = parseProposedTopicTitle("gürültü\u200d");
     expect(shown).toBe("gürültü\u200d");
     expect(normalizeTopicTitle(shown ?? "")).toBe(normalizeTopicTitle("gürültü"));
+    expect(parseProposedTopicTitle("kalp \u2764\ufe0f")).toBe("kalp \u2764\ufe0f");
   });
 
   it("still rejects a title that is only invisible characters", () => {
-    expect(parseProposedTopicTitle("\u202e\u200b")).toBeNull();
+    for (const invisible of ["\u202e\u200b", "\u034f\u034f", "\ufe0f\ufe0f", "\u3164\u3164"]) {
+      expect(topicTitleSchema.safeParse(invisible).success).toBe(false);
+      expect(parseProposedTopicTitle(invisible)).toBeNull();
+    }
   });
 });
