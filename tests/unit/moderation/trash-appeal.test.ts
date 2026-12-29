@@ -43,6 +43,11 @@ describe("trash, revival and appeal domain", () => {
       historicalTitle: "İlk Başlık",
       hasTopicDivergence: false,
       hasHistoricalTitleChange: false,
+      canAccept: true,
+      canAuthorLinkDestinationTopic: true,
+      canModeratorLinkDestinationTopic: true,
+      acceptDescription:
+        "Entry “İlk Başlık” başlığındaki public akışa döner ve çöp vakası kapanır.",
       destinationStatusNotice: null,
     });
 
@@ -58,6 +63,11 @@ describe("trash, revival and appeal domain", () => {
       historicalTitle: "İlk Başlık Snapshot",
       hasTopicDivergence: true,
       hasHistoricalTitleChange: false,
+      canAccept: true,
+      canAuthorLinkDestinationTopic: true,
+      canModeratorLinkDestinationTopic: true,
+      acceptDescription:
+        "Entry “Hedef Başlık” başlığındaki public akışa döner ve çöp vakası kapanır.",
       destinationStatusNotice: null,
     });
 
@@ -74,6 +84,11 @@ describe("trash, revival and appeal domain", () => {
       historicalTitle: "İlk Başlık",
       hasTopicDivergence: false,
       hasHistoricalTitleChange: true,
+      canAccept: true,
+      canAuthorLinkDestinationTopic: true,
+      canModeratorLinkDestinationTopic: true,
+      acceptDescription:
+        "Entry “Güncel Başlık” başlığındaki public akışa döner ve çöp vakası kapanır.",
       destinationStatusNotice: null,
     });
 
@@ -81,14 +96,30 @@ describe("trash, revival and appeal domain", () => {
       describeReviewTopicContext({
         currentTopic: { ...activeB, status: "HIDDEN" },
         historicalTopic: activeA,
-      }).destinationStatusNotice,
-    ).toBe("Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.");
+      }),
+    ).toMatchObject({
+      canAccept: true,
+      canAuthorLinkDestinationTopic: false,
+      canModeratorLinkDestinationTopic: true,
+      acceptDescription:
+        "Entry “Hedef Başlık” başlığında etkinleşir ve çöp vakası kapanır; başlık gizli kaldığı sürece herkese açık akışta görünmez.",
+      destinationStatusNotice:
+        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.",
+    });
 
     expect(
       describeReviewTopicContext({
         currentTopic: { ...activeB, status: "MERGED" },
         historicalTopic: activeA,
-      }).destinationStatusNotice,
-    ).toBe("Dönüş başlığı birleşmiş durumda; kabul etmeden önce başlık durumunu doğrulayın.");
+      }),
+    ).toMatchObject({
+      canAccept: false,
+      canAuthorLinkDestinationTopic: false,
+      canModeratorLinkDestinationTopic: false,
+      acceptDescription:
+        "Dönüş başlığı birleşmiş durumda olduğundan kabul uygulanamaz; yalnızca ret kararı verilebilir.",
+      destinationStatusNotice:
+        "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.",
+    });
   });
 });

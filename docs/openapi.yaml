@@ -300,7 +300,7 @@ paths:
   /api/v1/me/trash:
     get:
       operationId: listOwnEntryTrash
-      description: Yazarın kendi çöp kutusu kayıtlarını döndürür. entry.topic güncel dönüş başlığını, topic ise değiştirilmez tarihsel vaka başlığını taşır.
+      description: Yazarın kendi çöp kutusu kayıtlarını döndürür. entry.topic güncel başlığı, topicId değiştirilmez tarihsel vaka başlığı kimliğini, topic ilişkisi ise o tarihsel başlığın güncel title/slug/status alanlarını taşır.
       tags: [Account]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -903,7 +903,7 @@ paths:
   /api/v1/moderation/revival-requests:
     get:
       operationId: listEntryRevivalRequests
-      description: Açık canlandırma isteklerini döndürür. entry.topic kabul kararının yayımlanacağı güncel dönüş başlığını, trashCase.topic ise değiştirilmez tarihsel vaka başlığını taşır.
+      description: Açık canlandırma isteklerini döndürür. entry.topic kabul kararının uygulanacağı güncel dönüş başlığını, trashCase.topicId değiştirilmez tarihsel vaka başlığı kimliğini, trashCase.topic ise o tarihsel başlığın güncel title/slug/status alanlarını taşır.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:
@@ -953,7 +953,7 @@ paths:
   /api/v1/moderation/appeals:
     get:
       operationId: listEntryAppeals
-      description: Açık itirazları döndürür. entry.topic kabul kararının yayımlanacağı güncel dönüş başlığını, topic ve topicTitleSnapshot ise değiştirilmez tarihsel vaka başlık kaydını taşır.
+      description: Açık itirazları döndürür. entry.topic kabul kararının uygulanacağı güncel dönüş başlığını; topicId, trashCase.topicId ve topicTitleSnapshot değiştirilmez tarihsel vaka/itiraz kayıtlarını, topic ilişkisi ise o tarihsel başlığın güncel title/slug/status alanlarını taşır.
       tags: [Moderation]
       security: [{ sessionCookie: [] }]
       parameters:

@@ -15,6 +15,10 @@ export interface ReviewTopicContext {
   historicalTitle: string;
   hasTopicDivergence: boolean;
   hasHistoricalTitleChange: boolean;
+  canAccept: boolean;
+  canAuthorLinkDestinationTopic: boolean;
+  canModeratorLinkDestinationTopic: boolean;
+  acceptDescription: string;
   destinationStatusNotice: string | null;
 }
 
@@ -27,13 +31,21 @@ export function describeReviewTopicContext(input: {
   const hasTopicDivergence = input.currentTopic.id !== input.historicalTopic.id;
   const hasHistoricalTitleChange =
     !hasTopicDivergence && historicalTitle !== input.currentTopic.title;
+  const status = input.currentTopic.status;
+  const canAccept = status !== "MERGED";
+  const canAuthorLinkDestinationTopic = status !== "HIDDEN" && status !== "MERGED";
+  const canModeratorLinkDestinationTopic = status !== "MERGED";
   let destinationStatusNotice: string | null = null;
-  if (input.currentTopic.status === "HIDDEN") {
+  let acceptDescription = `Entry “${input.currentTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`;
+  if (status === "HIDDEN") {
     destinationStatusNotice =
-      "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.";
-  } else if (input.currentTopic.status === "MERGED") {
+      "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.";
+    acceptDescription = `Entry “${input.currentTopic.title}” başlığında etkinleşir ve çöp vakası kapanır; başlık gizli kaldığı sürece herkese açık akışta görünmez.`;
+  } else if (status === "MERGED") {
     destinationStatusNotice =
-      "Dönüş başlığı birleşmiş durumda; kabul etmeden önce başlık durumunu doğrulayın.";
+      "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.";
+    acceptDescription =
+      "Dönüş başlığı birleşmiş durumda olduğundan kabul uygulanamaz; yalnızca ret kararı verilebilir.";
   }
   return {
     destinationTopic: input.currentTopic,
@@ -41,6 +53,10 @@ export function describeReviewTopicContext(input: {
     historicalTitle,
     hasTopicDivergence,
     hasHistoricalTitleChange,
+    canAccept,
+    canAuthorLinkDestinationTopic,
+    canModeratorLinkDestinationTopic,
+    acceptDescription,
     destinationStatusNotice,
   };
 }

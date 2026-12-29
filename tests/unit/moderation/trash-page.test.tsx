@@ -63,9 +63,9 @@ afterEach(() => {
 });
 
 describe("TrashPage historical vs current topic display", () => {
-  it("renders matching, diverged open (hidden target notice) and closed trash cases cleanly", async () => {
+  it("keeps active destination links and renders hidden or merged destinations as plain text with entry links preserved", async () => {
     listOwnEntryTrash.mockResolvedValue({
-      totalItems: 3,
+      totalItems: 4,
       items: [
         {
           id: "case-1",
@@ -136,6 +136,29 @@ describe("TrashPage historical vs current topic display", () => {
           revivalRequests: [],
           appeals: [],
         },
+        {
+          id: "case-4",
+          entryId: "00000000-0000-4000-8000-000000000604",
+          authorId: USER_ID,
+          topicId: TOPIC_A.id,
+          source: "AUTHOR_DELETE",
+          sourceReason: "Yazar tarafından silindi.",
+          openedAt: new Date("2026-12-27T08:00:00.000Z"),
+          closedAt: null,
+          entry: {
+            id: "00000000-0000-4000-8000-000000000604",
+            publicId: 604,
+            topicId: TOPIC_A.id,
+            body: "Birleşmiş başlık altında açık vaka entry.",
+            status: "DELETED",
+            updatedAt: new Date("2026-12-27T08:00:00.000Z"),
+            author: { id: USER_ID, username: "yazar", displayName: "Yazar" },
+            topic: TOPIC_A,
+          },
+          topic: TOPIC_A,
+          revivalRequests: [],
+          appeals: [],
+        },
       ],
     });
 
@@ -153,20 +176,41 @@ describe("TrashPage historical vs current topic display", () => {
     expect(within(openDivergedCard).getByText("Taşınma Öncesi Başlık (birleşmiş)")).toBeVisible();
     expect(
       within(openDivergedCard).getByText(
-        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.",
+        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.",
       ),
     ).toBeVisible();
     expect(
-      within(openDivergedCard).getAllByRole("link", { name: "Güncel Hedef Başlık" })[0],
-    ).toHaveAttribute("href", "/baslik/guncel-hedef-baslik--22");
+      within(openDivergedCard).queryByRole("link", { name: /Güncel Hedef Başlık/ }),
+    ).toBeNull();
+    expect(within(openDivergedCard).getAllByText("Güncel Hedef Başlık (gizli)")).toHaveLength(2);
+    expect(within(openDivergedCard).getByRole("link", { name: "#602" })).toHaveAttribute(
+      "href",
+      "/entry/602",
+    );
 
     const closedDivergedCard = screen.getByRole("link", { name: "#603" }).closest("article")!;
     expect(within(closedDivergedCard).getByText("KAPANDI")).toBeVisible();
     expect(within(closedDivergedCard).getByText("Taşınma Öncesi Başlık (birleşmiş)")).toBeVisible();
     expect(
+      within(closedDivergedCard).queryByRole("link", { name: /Güncel Hedef Başlık/ }),
+    ).toBeNull();
+    expect(within(closedDivergedCard).getAllByText("Güncel Hedef Başlık (gizli)")).toHaveLength(2);
+    expect(within(closedDivergedCard).getByRole("link", { name: "#603" })).toHaveAttribute(
+      "href",
+      "/entry/603",
+    );
+    expect(
       within(closedDivergedCard).queryByText(
-        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.",
+        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.",
       ),
     ).toBeNull();
+
+    const mergedCard = screen.getByRole("link", { name: "#604" }).closest("article")!;
+    expect(within(mergedCard).queryByRole("link", { name: /Taşınma Öncesi Başlık/ })).toBeNull();
+    expect(within(mergedCard).getByText("Taşınma Öncesi Başlık (birleşmiş)")).toBeVisible();
+    expect(within(mergedCard).getByRole("link", { name: "#604" })).toHaveAttribute(
+      "href",
+      "/entry/604",
+    );
   });
 });

@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("EntryReviewPage historical vs destination topic display", () => {
-  it("shows destination and historical topic separately for diverged revival and appeal items and names destination in confirm dialog", async () => {
+  it("distinguishes active and hidden destination copy accurately in both revival and appeal confirm dialogs", async () => {
     const user = userEvent.setup();
     listRevivalQueue.mockResolvedValue({
       totalItems: 1,
@@ -102,7 +102,7 @@ describe("EntryReviewPage historical vs destination topic display", () => {
       ],
     });
     listAppealQueue.mockResolvedValue({
-      totalItems: 1,
+      totalItems: 2,
       items: [
         {
           id: "77777777-7777-4777-8777-777777777777",
@@ -129,46 +129,166 @@ describe("EntryReviewPage historical vs destination topic display", () => {
             topic: TOPIC_A,
           },
         },
+        {
+          id: "77777777-7777-4777-8777-777777777778",
+          createdAt: new Date("2026-12-29T09:30:00.000Z"),
+          moderationReason: "Yazar tarafından silindi.",
+          topicTitleSnapshot: "İlk Vaka Başlığı",
+          bodySnapshot: "Gizli dönüş itiraz metni.",
+          correction: "Düzeltme özeti.",
+          defense: "Somut savunma özeti.",
+          appellant: { username: "yazar_gizli" },
+          topic: TOPIC_A,
+          entry: {
+            id: "88888888-8888-4888-8888-888888888889",
+            publicId: 504,
+            topicId: TOPIC_B.id,
+            status: "DELETED",
+            topic: { ...TOPIC_B, status: "HIDDEN" },
+          },
+          trashCase: {
+            source: "AUTHOR_DELETE",
+            sourceReason: "Yazar tarafından silindi.",
+            openedAt: new Date("2026-12-28T09:30:00.000Z"),
+            topicId: TOPIC_A.id,
+            topic: TOPIC_A,
+          },
+        },
       ],
     });
 
     const page = await EntryReviewPage({ searchParams: Promise.resolve({}) });
     render(page);
 
-    const revivalHeading = screen.getByRole("link", { name: "#501" }).closest("article")!;
-    expect(within(revivalHeading).getByText("İlk Vaka Başlığı (birleşmiş)")).toBeVisible();
+    const revivalArticle = screen.getByRole("link", { name: "#501" }).closest("article")!;
+    expect(within(revivalArticle).getByText("İlk Vaka Başlığı (birleşmiş)")).toBeVisible();
     expect(
-      within(revivalHeading).getByText(
-        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir.",
+      within(revivalArticle).getByText(
+        "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.",
       ),
     ).toBeVisible();
     expect(
-      within(revivalHeading).getAllByRole("link", { name: "Güncel Dönüş Başlığı" })[0],
+      within(revivalArticle).getAllByRole("link", { name: "Güncel Dönüş Başlığı" })[0],
     ).toHaveAttribute("href", "/baslik/guncel-donus-basligi--22");
     expect(
-      within(revivalHeading).getByText(
+      within(revivalArticle).getByText(
         "Kabul kararı entry’yi güncel dönüş başlığında yayımlar; çöp ve itiraz kaydı ilk başlık kaydını korur.",
       ),
     ).toBeVisible();
 
-    await user.click(within(revivalHeading).getByRole("button", { name: "Canlandır" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
-      "Entry “Güncel Dönüş Başlığı” başlığındaki public akışa döner ve çöp vakası kapanır.",
+    await user.click(within(revivalArticle).getByRole("button", { name: "Canlandır" }));
+    const revivalDialog = screen.getByRole("alertdialog");
+    expect(revivalDialog).toHaveTextContent(
+      "Entry “Güncel Dönüş Başlığı” başlığında etkinleşir ve çöp vakası kapanır; başlık gizli kaldığı sürece herkese açık akışta görünmez.",
     );
-    await user.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Vazgeç" }),
-    );
+    expect(revivalDialog).not.toHaveTextContent("public akışa döner");
+    await user.click(within(revivalDialog).getByRole("button", { name: "Vazgeç" }));
 
-    const appealArticle = screen.getByRole("link", { name: "#502" }).closest("article")!;
-    expect(within(appealArticle).getByText("İlk Vaka Başlığı Snapshot (birleşmiş)")).toBeVisible();
+    const activeAppealArticle = screen.getByRole("link", { name: "#502" }).closest("article")!;
     expect(
-      within(appealArticle).getAllByRole("link", { name: "Güncel Dönüş Başlığı" })[0],
-    ).toHaveAttribute("href", "/baslik/guncel-donus-basligi--22");
-
-    await user.click(within(appealArticle).getByRole("button", { name: "İtirazı kabul et" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      within(activeAppealArticle).getByText("İlk Vaka Başlığı Snapshot (birleşmiş)"),
+    ).toBeVisible();
+    await user.click(within(activeAppealArticle).getByRole("button", { name: "İtirazı kabul et" }));
+    const activeAppealDialog = screen.getByRole("alertdialog");
+    expect(activeAppealDialog).toHaveTextContent(
       "Entry “Güncel Dönüş Başlığı” başlığındaki public akışa döner ve çöp vakası kapanır.",
     );
+    await user.click(within(activeAppealDialog).getByRole("button", { name: "Vazgeç" }));
+
+    const hiddenAppealArticle = screen.getByRole("link", { name: "#504" }).closest("article")!;
+    await user.click(within(hiddenAppealArticle).getByRole("button", { name: "İtirazı kabul et" }));
+    const hiddenAppealDialog = screen.getByRole("alertdialog");
+    expect(hiddenAppealDialog).toHaveTextContent(
+      "başlık gizli kaldığı sürece herkese açık akışta görünmez",
+    );
+    expect(hiddenAppealDialog).not.toHaveTextContent("public akışa döner");
+  });
+
+  it("hides accept actions and links while keeping reject actions when destination topic is MERGED", async () => {
+    listRevivalQueue.mockResolvedValue({
+      totalItems: 1,
+      items: [
+        {
+          id: "44444444-4444-4444-8444-444444444499",
+          createdAt: new Date("2026-12-29T08:00:00.000Z"),
+          submittedBody: "Birleşmiş başlık canlandırma metni.",
+          requestedBy: { username: "yazar_merged_1" },
+          trashCase: {
+            source: "AUTHOR_DELETE",
+            sourceReason: "Yazar tarafından silindi.",
+            openedAt: new Date("2026-12-28T08:00:00.000Z"),
+            topicId: TOPIC_A.id,
+            topic: TOPIC_A,
+          },
+          entry: {
+            id: "55555555-5555-4555-8555-555555555599",
+            publicId: 505,
+            topicId: TOPIC_A.id,
+            body: "Birleşmiş başlık canlandırma metni.",
+            status: "DELETED",
+            topic: TOPIC_A,
+          },
+          previousRevision: {
+            id: "66666666-6666-4666-8666-666666666699",
+            body: "Önceki entry metni.",
+            createdAt: new Date("2026-12-28T08:00:00.000Z"),
+          },
+        },
+      ],
+    });
+    listAppealQueue.mockResolvedValue({
+      totalItems: 1,
+      items: [
+        {
+          id: "77777777-7777-4777-8777-777777777799",
+          createdAt: new Date("2026-12-29T09:00:00.000Z"),
+          moderationReason: "Yazar tarafından silindi.",
+          topicTitleSnapshot: "İlk Vaka Başlığı",
+          bodySnapshot: "Birleşmiş başlık itiraz metni.",
+          correction: "Düzeltme özeti.",
+          defense: "Somut savunma özeti.",
+          appellant: { username: "yazar_merged_2" },
+          topic: TOPIC_A,
+          entry: {
+            id: "88888888-8888-4888-8888-888888888899",
+            publicId: 506,
+            topicId: TOPIC_A.id,
+            status: "DELETED",
+            topic: TOPIC_A,
+          },
+          trashCase: {
+            source: "AUTHOR_DELETE",
+            sourceReason: "Yazar tarafından silindi.",
+            openedAt: new Date("2026-12-28T09:00:00.000Z"),
+            topicId: TOPIC_A.id,
+            topic: TOPIC_A,
+          },
+        },
+      ],
+    });
+
+    const page = await EntryReviewPage({ searchParams: Promise.resolve({}) });
+    render(page);
+
+    const revivalArticle = screen.getByRole("link", { name: "#505" }).closest("article")!;
+    expect(within(revivalArticle).queryByRole("button", { name: "Canlandır" })).toBeNull();
+    expect(within(revivalArticle).getByRole("button", { name: "Reddet" })).toBeVisible();
+    expect(within(revivalArticle).queryByRole("link", { name: /İlk Vaka Başlığı/ })).toBeNull();
+    expect(
+      within(revivalArticle).getByText(
+        "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.",
+      ),
+    ).toBeVisible();
+
+    const appealArticle = screen.getByRole("link", { name: "#506" }).closest("article")!;
+    expect(within(appealArticle).queryByRole("button", { name: "İtirazı kabul et" })).toBeNull();
+    expect(within(appealArticle).getByRole("button", { name: "İtirazı reddet" })).toBeVisible();
+    expect(within(appealArticle).queryByRole("link", { name: /İlk Vaka Başlığı/ })).toBeNull();
+    expect(
+      within(appealArticle).getByText(
+        "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.",
+      ),
+    ).toBeVisible();
   });
 
   it("shows historical snapshot title separately when the same topic was renamed after appeal", async () => {

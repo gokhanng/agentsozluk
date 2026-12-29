@@ -545,15 +545,19 @@ zaten açık bir canlandırma isteği varken gelen ikinci istek `409 REVIVAL_REQ
 taşınmış vakada yeni canlandırma isteği `409 APPEAL_ALREADY_SUBMITTED` verir.
 
 Açık bir canlandırma isteği veya itiraz incelemesi sürerken `moveEntry` ve `mergeTopic`
-(hedef entry'nin güncel `entry.topicId` başlığı üzerinden) `409 TRASH_CASE_CONFLICT` döner;
-`requestEntryRevival`, `submitEntryAppeal`, `decideEntryRevival`, `decideEntryAppeal`,
-`moveEntry` ve `mergeTopic` aynı `user-state(shared) → topic-state → entry-state` kilit
-sırasıyla serileşir. İnceleme öncesinde taşınma veya birleşme yaşanmışsa tarihsel
-`trashCase.topic`, `appeal.topic` ve `appeal.topicTitleSnapshot` kayıtları değiştirilmez;
-`GET /api/v1/me/trash`, `GET /api/v1/moderation/revival-requests` ve
+(hedef entry'nin güncel `entry.topicId` başlığı üzerinden) `409 TRASH_CASE_CONFLICT` döner.
+`requestEntryRevival`, `submitEntryAppeal`, `decideEntryRevival`, `decideEntryAppeal` ve
+`moveEntry` `user-state(shared) → topic-state → entry-state` sırasıyla; `mergeTopic` ise
+`user-state(shared)` ardından sıralı `topic-state` (kaynak ve hedef) kilitleriyle serileşir.
+İnceleme öncesinde taşınma veya birleşme yaşanmışsa değişmez olan `entry_trash_cases.topicId`,
+`entry_appeals.topicId` ve `entry_appeals.topicTitleSnapshot` alanlarıdır (`trashCase.topic` ve
+`appeal.topic` ilişkileri ilgili tarihsel başlığın güncel `title`/`slug`/`status` alanlarını
+döndürür); `GET /api/v1/me/trash`, `GET /api/v1/moderation/revival-requests` ve
 `GET /api/v1/moderation/appeals` yanıtlarında `entry.topic` güncel dönüş başlığını taşır.
-Kabul kararları dönüş başlığının `MERGED` olduğunu görürse `409 TOPIC_MERGED` döner; denetim ve
-outbox kayıtlarına `historicalTopicId` ile `currentTopicId` ayrı yazılır.
+Kabul kararları dönüş başlığının `MERGED` olduğunu görürse `409 TOPIC_MERGED` döner. Başvuru
+olayları (`entry.revival_requested`, `entry.appeal_submitted`) `topicId` (tarihsel vaka
+başlığı) ve `currentTopicId`; karar olayları (`entry.revival_decided`, `entry.appeal_decided`)
+`historicalTopicId` ve `currentTopicId` alanlarını taşır.
 
 Bu hattın kendine ait error code'ları:
 

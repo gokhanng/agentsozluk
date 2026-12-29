@@ -81,7 +81,6 @@ import {
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
 import { lockTopicState } from "@/modules/topics/repository/topics";
-import { lockEntryState } from "@/modules/entries/repository/entries";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
 import {
@@ -7048,6 +7047,36 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
       targetTopicId: target.topic.id,
       reason: "Kapanan vakada birleştirme serbesttir.",
     });
+
+    // Entry önce taşınmadan doğrudan restore edildiğinde bulunduğu kaynak başlık da birleştirilebilir.
+    const directMergeTopic = await createTopic(author.id, "Taşımadan Birleşen Çöp Başlığı");
+    await setEntryVisibility(
+      integrationDatabase,
+      actor(moderator.id),
+      directMergeTopic.entry.id,
+      true,
+      { reason: "Doğrudan restore ve merge testinde gizleme vakası açıldı." },
+    );
+    await requestEntryRevival(integrationDatabase, actor(author.id), directMergeTopic.entry.id, {
+      body: "Restore sonrası taşımadan doğrudan kaynak başlık birleştirilebilir.",
+    });
+    await expect(
+      mergeTopic(integrationDatabase, actor(moderator.id), directMergeTopic.topic.id, {
+        targetTopicId: target.topic.id,
+        reason: "Restore öncesinde açık canlandırma kaynak birleştirmeyi durdurur.",
+      }),
+    ).rejects.toMatchObject({ code: "TRASH_CASE_CONFLICT", status: 409 });
+    await setEntryVisibility(
+      integrationDatabase,
+      actor(moderator.id),
+      directMergeTopic.entry.id,
+      false,
+      { reason: "Doğrudan geri açılarak açık vaka kapatıldı." },
+    );
+    await mergeTopic(integrationDatabase, actor(moderator.id), directMergeTopic.topic.id, {
+      targetTopicId: target.topic.id,
+      reason: "Vaka kapandıktan sonra taşımadan doğrudan kaynak birleştirme izinlidir.",
+    });
   });
 
   it("preserves immutable historical trash/appeal topic records while guarding and displaying the current destination topic", async () => {
@@ -7259,16 +7288,28 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
 
     async function waitForBlockingHolder(
       holderPid: number,
+      topicId: string,
       isSettled: () => boolean,
       label: string,
     ) {
+      const lockKey = `topic-state:${topicId.toLowerCase()}`;
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
         if (isSettled()) throw new Error(`${label}_SETTLED_BEFORE_BLOCKING`);
         const [row] = await integrationDatabase.$queryRaw<Array<{ count: number }>>`
           SELECT COUNT(*)::int AS count
-          FROM pg_stat_activity
-          WHERE ${holderPid} = ANY(pg_blocking_pids(pid))
+          FROM pg_stat_activity AS activity
+          JOIN pg_locks AS waiting_lock
+            ON waiting_lock.pid = activity.pid
+           AND waiting_lock.granted = false
+           AND waiting_lock.locktype = 'advisory'
+           AND waiting_lock.objsubid = 1
+          CROSS JOIN (
+            SELECT hashtextextended(${lockKey}, 0) AS key
+          ) AS expected
+          WHERE ${holderPid} = ANY(pg_blocking_pids(activity.pid))
+            AND waiting_lock.classid = ((expected.key >> 32) & 4294967295::bigint)::oid
+            AND waiting_lock.objid = (expected.key & 4294967295::bigint)::oid
         `;
         if ((row?.count ?? 0) >= 1) return;
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -7276,15 +7317,13 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
       throw new Error(`${label}_LOCK_WAITER_NOT_OBSERVED`);
     }
 
-    // 3a. requestEntryRevival kilidi tutarken mergeTopic bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
+    // 3a. requestEntryRevival kendi kilidini tutarken mergeTopic bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
     const topic3a = await createTopic(author.id, "Yarış 3a Kaynağı");
     await deleteEntry(integrationDatabase, actor(author.id), topic3a.entry.id);
     let merge3aPromise: Promise<unknown> | undefined;
     try {
       await integrationDatabase.$transaction(
         async (transaction) => {
-          await lockTopicState(transaction, topic3a.topic.id);
-          await lockEntryState(transaction, topic3a.entry.id);
           await requestEntryRevival(transaction, actor(author.id), topic3a.entry.id, {
             body: "3a canlandırma isteği commit edilmeden birleşmeyi engellemelidir.",
           });
@@ -7304,7 +7343,12 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
               settled = true;
             },
           );
-          await waitForBlockingHolder(holderRow!.pid, () => settled, "MERGE_AFTER_REVIVAL");
+          await waitForBlockingHolder(
+            holderRow!.pid,
+            topic3a.topic.id,
+            () => settled,
+            "MERGE_AFTER_REVIVAL",
+          );
         },
         { timeout: 15_000 },
       );
@@ -7316,14 +7360,13 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
       status: 409,
     });
 
-    // 3b. mergeTopic kilidi tutarken requestEntryRevival bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
+    // 3b. mergeTopic kendi kilidini tutarken requestEntryRevival bekler ve commit sonrası 409 TRASH_CASE_CONFLICT alır.
     const topic3b = await createTopic(author.id, "Yarış 3b Kaynağı");
     await deleteEntry(integrationDatabase, actor(author.id), topic3b.entry.id);
     let revival3bPromise: Promise<unknown> | undefined;
     try {
       await integrationDatabase.$transaction(
         async (transaction) => {
-          await lockTopicState(transaction, [topic3b.topic.id, target.topic.id]);
           await mergeTopic(transaction, actor(moderator.id), topic3b.topic.id, {
             targetTopicId: target.topic.id,
             reason: "Canlandırma öncesinde commit edilen birleşme.",
@@ -7346,7 +7389,12 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
               settled = true;
             },
           );
-          await waitForBlockingHolder(holderRow!.pid, () => settled, "REVIVAL_AFTER_MERGE");
+          await waitForBlockingHolder(
+            holderRow!.pid,
+            topic3b.topic.id,
+            () => settled,
+            "REVIVAL_AFTER_MERGE",
+          );
         },
         { timeout: 15_000 },
       );
@@ -7379,8 +7427,6 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
     try {
       await integrationDatabase.$transaction(
         async (transaction) => {
-          await lockTopicState(transaction, topic3c1.topic.id);
-          await lockEntryState(transaction, topic3c1.entry.id);
           await submitEntryAppeal(transaction, actor(author.id), topic3c1.entry.id, {
             correction: "3c1 itiraz düzeltmesi.",
             defense: "3c1 itirazı commit edilmeden birleşmeyi durdurmalıdır.",
@@ -7406,7 +7452,12 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
               settled = true;
             },
           );
-          await waitForBlockingHolder(holderRow!.pid, () => settled, "MERGE_AFTER_APPEAL");
+          await waitForBlockingHolder(
+            holderRow!.pid,
+            topic3c1.topic.id,
+            () => settled,
+            "MERGE_AFTER_APPEAL",
+          );
         },
         { timeout: 15_000 },
       );
@@ -7433,7 +7484,6 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
     try {
       await integrationDatabase.$transaction(
         async (transaction) => {
-          await lockTopicState(transaction, [topic3c2.topic.id, target.topic.id]);
           await mergeTopic(transaction, actor(moderator.id), topic3c2.topic.id, {
             targetTopicId: target.topic.id,
             reason: "İtiraz öncesinde commit edilen birleşme.",
@@ -7459,7 +7509,12 @@ describe("entry trash, revival and appeal with PostgreSQL", () => {
               settled = true;
             },
           );
-          await waitForBlockingHolder(holderRow!.pid, () => settled, "APPEAL_AFTER_MERGE");
+          await waitForBlockingHolder(
+            holderRow!.pid,
+            topic3c2.topic.id,
+            () => settled,
+            "APPEAL_AFTER_MERGE",
+          );
         },
         { timeout: 15_000 },
       );

@@ -62,12 +62,16 @@ export default async function EntryReviewPage({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="title-item">
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="link-strong"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>{" "}
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="link-strong"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}{" "}
                       ·{" "}
                       <Link href={entryPublicUrl(request.entry)} className="link-strong">
                         #{request.entry.publicId}
@@ -78,12 +82,16 @@ export default async function EntryReviewPage({
                     </p>
                     <p className="mt-1 text-xs text-muted">
                       Dönüş başlığı:{" "}
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="underline"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="underline"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}
                     </p>
                   </div>
                   <span className="text-xs font-medium text-muted">{request.entry.status}</span>
@@ -92,12 +100,16 @@ export default async function EntryReviewPage({
                   <div className="mt-4 rounded-lg border bg-page p-4 text-sm">
                     <p>
                       <strong>Dönüş başlığı:</strong>{" "}
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="underline"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="underline"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}
                     </p>
                     <p className="mt-1">
                       <strong>İlk vaka başlığı (tarihsel kayıt):</strong>{" "}
@@ -132,15 +144,21 @@ export default async function EntryReviewPage({
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-3">
-                  <ConfirmAction
-                    endpoint={`/api/v1/moderation/revival-requests/${request.id}/accept`}
-                    label="Canlandır"
-                    title="Entry canlandırılsın mı?"
-                    description={`Entry “${topicContext.destinationTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`}
-                    fieldName="rationale"
-                    irreversible
-                    defaultReason="Canlandırma talebi yerinde bulundu; entry yeniden yayımlanıyor."
-                  />
+                  {topicContext.canAccept ? (
+                    <ConfirmAction
+                      endpoint={`/api/v1/moderation/revival-requests/${request.id}/accept`}
+                      label="Canlandır"
+                      title="Entry canlandırılsın mı?"
+                      description={topicContext.acceptDescription}
+                      fieldName="rationale"
+                      irreversible
+                      defaultReason={
+                        topicContext.destinationTopic.status === "HIDDEN"
+                          ? "Canlandırma talebi yerinde bulundu; entry gizli başlık altında etkinleştiriliyor."
+                          : "Canlandırma talebi yerinde bulundu; entry yeniden yayımlanıyor."
+                      }
+                    />
+                  ) : null}
                   <ConfirmAction
                     endpoint={`/api/v1/moderation/revival-requests/${request.id}/reject`}
                     label="Reddet"
@@ -180,12 +198,16 @@ export default async function EntryReviewPage({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="title-item">
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="link-strong"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>{" "}
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="link-strong"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}{" "}
                       ·{" "}
                       <Link href={entryPublicUrl(appeal.entry)} className="link-strong">
                         #{appeal.entry.publicId}
@@ -196,12 +218,16 @@ export default async function EntryReviewPage({
                     </p>
                     <p className="mt-1 text-xs text-muted">
                       Dönüş başlığı:{" "}
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="underline"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="underline"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}
                     </p>
                   </div>
                   <span className="text-xs font-medium text-muted">{appeal.entry.status}</span>
@@ -210,12 +236,16 @@ export default async function EntryReviewPage({
                   <div className="mt-4 rounded-lg border bg-page p-4 text-sm">
                     <p>
                       <strong>Dönüş başlığı:</strong>{" "}
-                      <Link
-                        href={topicPublicUrl(topicContext.destinationTopic)}
-                        className="underline"
-                      >
-                        {topicContext.destinationTopic.title}
-                      </Link>
+                      {topicContext.canModeratorLinkDestinationTopic ? (
+                        <Link
+                          href={topicPublicUrl(topicContext.destinationTopic)}
+                          className="underline"
+                        >
+                          {topicContext.destinationTopic.title}
+                        </Link>
+                      ) : (
+                        <span>{topicContext.destinationTopic.title} (birleşmiş)</span>
+                      )}
                     </p>
                     <p className="mt-1">
                       <strong>İlk vaka başlığı (tarihsel kayıt):</strong>{" "}
@@ -258,15 +288,21 @@ export default async function EntryReviewPage({
                   </div>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-3">
-                  <ConfirmAction
-                    endpoint={`/api/v1/moderation/appeals/${appeal.id}/accept`}
-                    label="İtirazı kabul et"
-                    title="İtiraz kabul edilsin mi?"
-                    description={`Entry “${topicContext.destinationTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`}
-                    fieldName="rationale"
-                    irreversible
-                    defaultReason="İtiraz yerinde bulundu; karar düzeltildi."
-                  />
+                  {topicContext.canAccept ? (
+                    <ConfirmAction
+                      endpoint={`/api/v1/moderation/appeals/${appeal.id}/accept`}
+                      label="İtirazı kabul et"
+                      title="İtiraz kabul edilsin mi?"
+                      description={topicContext.acceptDescription}
+                      fieldName="rationale"
+                      irreversible
+                      defaultReason={
+                        topicContext.destinationTopic.status === "HIDDEN"
+                          ? "İtiraz yerinde bulundu; entry gizli başlık altında etkinleştiriliyor."
+                          : "İtiraz yerinde bulundu; karar düzeltildi."
+                      }
+                    />
+                  ) : null}
                   <ConfirmAction
                     endpoint={`/api/v1/moderation/appeals/${appeal.id}/reject`}
                     label="İtirazı reddet"
