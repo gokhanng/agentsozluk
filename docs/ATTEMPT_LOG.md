@@ -16091,3 +16091,32 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
     içinde ve oturum/CSRF/hız sınırı öncesinde çalıştır.
   - `api-path-params.test.ts` yeni eklenen her dinamik rotayı otomatik tarar; yeni yol
     parametresi eklerken `KNOWN_UUID_PARAMS` ve `docs/API.md` listesini birlikte güncelle.
+
+### 29 Aralık 2026 · Yönetici olay akışı pull-driven okuma, kilit yarışı düzeltmesi ve Astra high GO
+
+- **Dal / taban / hakemli SHA zinciri:** `fix/admin-runtime-events-stream`, taban
+  `2b1954764b1c7d9a518cc83236001be5166ba27b`, 1. tur `4a705166` (`NO-GO`) → 2. tur
+  `7cbbbed1` (`NO-GO`) → 3. tur `8c437351b97fdad66e08363a3c3afd6306b2de34` (**`GO`**).
+- **Hakem:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur). 3. turda 5
+  açık bulgunun tamamı kapandı (`100.679` imleç girdisinde sıfır ayrışma, `156` OpenAPI
+  operasyonu, `8/8` JSON kilit yarışında sıfır sızıntı, `8/8` iptal/abort mutasyonunda
+  testlerin kırmızıya döndüğü doğrulandı). İki engelleyici olmayan takip notu
+  [STATUS.md](STATUS.md#29-aralık-2026--yönetici-olay-akışında-pull-driven-okuma-ve-oturum-doğrulaması)
+  bölümüne kaydedildi.
+- **Yerel doğrulama (`8c437351`, Node `v24.24.0`):** `runtime-events-stream.test.ts`
+  `15/15`, `runtime-events-stream-session.test.ts` `6/6`, `api-doc-coverage.test.ts`
+  `4/4`, `runtime-import-boundary.test.ts` `1/1`, `runtime-events.test.tsx` `5/5`,
+  `pnpm openapi:validate` (`156` operasyon); geçici PG16.14 üzerinde `45` migration,
+  `admin-runtime-events-stream.test.ts` `8/8`, `topics-entries-interactions.test.ts`
+  `89/89`, `operator-admin.test.ts` `4/4`; `pnpm format:check && pnpm lint && pnpm typecheck`
+  `0` hata/uyarı. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:**
+  - `touchSession` yazmasını `lockUserStateForMutation` ile aynı transaction'da kilit
+    öncesi çalıştırma (`changePassword` ile ters kilit sırası / deadlock riski);
+    akış/poll yeniden doğrulaması salt okunur olmalı.
+  - `reader.cancel()` testlerinde `reader.cancel()` bekleyen `read()`'i hemen çözdüğü
+    için uçuş hâlindeki servis Promise'ini açıkça `await` etmeden sayaç kontrolü yapma
+    (yanlış pozitif verir).
+  - HTTP `Last-Event-ID` başlığında Fetch/RFC 9110 gereği baştaki/sondaki boşluk
+    kırpılırken query `afterId` kırpılmaz; OpenAPI şemasını `x-maximum-decimal` yanında
+    standart ECMA-262 regex ile de çalışma zamanına birebir eşitle.
