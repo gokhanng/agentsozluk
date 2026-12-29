@@ -14994,3 +14994,64 @@ lint && pnpm typecheck && git diff --check` çıkış kodu `0`.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 aktif sırasındaki tek kalan
   madde moderasyon özeti kuyruk sayımlarıdır.
+
+## 29 Aralık 2026 — Moderasyon özetinde yetki bazlı iletişim, canlandırma ve itiraz kuyrukları
+
+- **Kapsam ve sürüm:** dal `fix/moderation-dashboard-capability-queues`, taban
+  `c4838af0fb809bb6f6c5128f8a92c250cd5b1427`, 1. tur
+  `4cfff61562d6d23c59cdadd354743a8d48ed2b76`, 2. tur
+  `c9a2a4b667994327c6cb5df3948bcf792ad723c9` (8 dosya, `+528/−33`).
+- **Değişiklikler:**
+  - **Yetki ayrımı ve depo sorguları:** `src/modules/moderation/domain/authorization.ts`
+    içinde `hasModerationCapability(user, capability)` dışa aktarılıp
+    `requireModerationCapability` içinde ortaklaştırıldı.
+    `src/modules/moderation/repository/queries.ts` (`moderationDashboardCounts`)
+    açık iletişim iletileri için `openContactMessages` (`status: "OPEN"`) sayacını
+    ekledi; `options.includeEntryReviewQueues === true` olmadıkça
+    `entryRevivalRequest` ve `entryAppeal` (`decision: null`,
+    `trashCase: { closedAt: null }`) tabloları hiç sorgulanmaz ve
+    `openRevivalRequests` / `openAppeals` anahtarları nesneye eklenmez.
+  - **Uygulama servisi ve sayfa:** `src/modules/moderation/application/queries.ts`
+    (`getModerationDashboard`) `findModerationActor` aktör kilidiyle uyumlu
+    varsayılan `ReadCommitted` akışını koruyarak canlı aktör üzerinde
+    `hasModerationCapability(principal, "APPEAL_DECIDER")` geçirir.
+    `src/app/moderasyon/page.tsx` `requireModerationPage("/moderasyon")` ile
+    oturum dönüşünü korur; `"Açık iletişim"` (`/moderasyon/iletisim`) kartını ve
+    yalnız `openRevivalRequests !== undefined` / `openAppeals !== undefined`
+    durumunda (`0` değerleri dahil) `"Açık canlandırma"` ile `"Açık itiraz"`
+    (`/moderasyon/canlandirma`) kartlarını çizer (`"Açık bildirim"` yetkisiz
+    moderatörü `/yasak` sayfasına düşürmemek için düz etiket kalır).
+  - **Sözleşme ve testler:** `docs/openapi.yaml` (`157` operasyon) ve
+    `docs/API.md` içindeki `GET /api/v1/moderation/dashboard` açıklamaları
+    güncellendi; `tests/unit/moderation/dashboard-page.test.tsx` (`3` test) ve
+    `tests/integration/topics-entries-interactions.test.ts` (PG16 + gerçek HTTP
+    rota ve eşzamanlı `APPEAL_DECIDER` iptali yarış testi) eklendi.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`4cfff61562d6d23c59cdadd354743a8d48ed2b76`) — **`NO-GO`**: uygulama
+       kodunda 7/7 kontrol ve bellek içi 288 yetki kombinasyonu (`256` ret, `16`
+       sınırlı, `16` tam) + 5 sayfa çizimi geçti; tek engelleyici P2 yeni HTTP
+       entegrasyon testinin başında `assertRouteDatabaseIsIntegrationDatabase()`
+       eksikliğiydi (ek test boşlukları: yalnız `LEGAL_REVIEWER`, `0` değerli
+       kartlar, eşzamanlı yetki iptali yarışı).
+  - 2. tur (`c9a2a4b667994327c6cb5df3948bcf792ad723c9`) — **`GO`**: yalnız 2 test
+       dosyasında `+71/−17` fark (`src/` ve `docs/` değişmedi); P2 ve üç test
+       boşluğu kapandı, engelleyici bulgu yok. Engelleyici olmayan P3 gözlemi:
+       `topics-entries-interactions.test.ts:9053–9055` `finally` bloğunda bekleme
+       yardımcısı hata verirse kilit bırakıldıktan sonra başlatılmış promise'ler
+       `Promise.allSettled` ile beklenebilir.
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):**
+  - `4cfff615`: `pnpm openapi:validate` (`157` operasyon), `--no-file-parallelism`
+    ile `32/32` birim/sınır/belge dosyası (`220/220` test, `60.07s`), geçici
+    PG16.14 (`45/45` migration) üzerinde `topics-entries-interactions.test.ts`
+    `103/103` (`64.46s`).
+  - `c9a2a4b6`: `tests/unit/moderation/dashboard-page.test.tsx` `3/3` (`39ms`),
+    geçici PG16.14 (`C.UTF-8`, `45/45` migration) üzerinde
+    `tests/integration/topics-entries-interactions.test.ts` `103/103` (`68.34s`,
+    pano testi `795ms`), `pnpm format:check && pnpm lint && pnpm typecheck && git
+diff --check` çıkış kodu `0`.
+  - Belge makbuzu: `pnpm openapi:validate` (`157` operasyon), `tests/unit/docs/`,
+    `tests/unit/scripts/repository-hygiene.test.ts`, `pnpm format:check`,
+    `pnpm lint`, `pnpm typecheck` ve `git diff --check`.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan
+  kaldı; B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 aktif sırasındaki
+  son numaralı iş bu makbuzla kapandı.

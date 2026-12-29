@@ -81,16 +81,24 @@ export function resolveModerationReviewTrack(
   return { track: defaultTrack, availableTracks };
 }
 
+export function hasModerationCapability(
+  user: ModerationPrincipal | null,
+  capability: ModerationCapabilityName,
+): boolean {
+  return Boolean(
+    user &&
+    user.status === "ACTIVE" &&
+    user.kind !== "AGENT" &&
+    user.moderationCapabilities?.some((record) => record.capability === capability),
+  );
+}
+
 export function requireModerationCapability(
   user: ModerationPrincipal | null,
   actor: ActorContext,
   capability: ModerationCapabilityName,
 ): ModerationPrincipal {
-  const permitted =
-    user?.id === actor.actorId &&
-    user.status === "ACTIVE" &&
-    user.kind !== "AGENT" &&
-    user.moderationCapabilities?.some((record) => record.capability === capability);
+  const permitted = user?.id === actor.actorId && hasModerationCapability(user, capability);
   if (!permitted)
     throw new AppError(
       "MODERATION_CAPABILITY_REQUIRED",

@@ -390,8 +390,6 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
-
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
 görülen hata [yerelde giderildi](STATUS.md#29-aralık-2026--dinamik-api-yol-parametrelerinin-veritabanı-öncesi-doğrulaması)
 (`gpt-6.3-astra` high 1. tur `GO`, `a2ee59e7`): 66 UUID/capability rotasında
@@ -513,6 +511,21 @@ aşan geçerli başlıklarda açık alımdaki misafir bağlantısı `/giris?next
 `/baslik/ac` ve `/entry/[id]/revizyonlar` yollarında güvenli dönüş taşır;
 `writer-intake-closed.spec.ts` masaüstü+mobil uçtan uca akışla güncellendi. Durma
 kararı kalkınca canlı dağıtımı değerlendir.
+
+[Moderasyon özetinde yetki bazlı iletişim, canlandırma ve itiraz kuyrukları](PROJE_INCELEMESI_2026-12-25.md#i̇kinci-carbon-turu--ürün-ve-erişilebilirlik)
+[yerelde giderildi](STATUS.md#29-aralık-2026--moderasyon-özetinde-yetki-bazlı-iletişim-canlandırma-ve-itiraz-kuyrukları)
+(`gpt-6.3-astra` high 2. tur `GO`, `c9a2a4b6`): `hasModerationCapability`
+(`src/modules/moderation/domain/authorization.ts`) ile `getModerationDashboard`
+ve `moderationDashboardCounts` her aktif insan moderatör/admine `openContactMessages`
+(`status = "OPEN"`) sayacını döner; `openRevivalRequests` ve `openAppeals`
+(`decision = null`, `trashCase.closedAt = null`) ise yalnız canlı
+`APPEAL_DECIDER` yetkisi varsa sorgulanır ve yanıta eklenir (yetkisiz durumda ne
+tablo sorgulanır ne de anahtar döner). `/moderasyon` sayfası `requireModerationPage("/moderasyon")`
+kullanır, `"Açık iletişim"` (`/moderasyon/iletisim`) kartını ve yalnız yetkili
+anahtarlar tanımlıyken (`0` değeri dahil) `"Açık canlandırma"` / `"Açık itiraz"`
+(`/moderasyon/canlandirma`) kartlarını gösterir; `docs/openapi.yaml` (`157`
+operasyon) ve `docs/API.md` güncellendi. E3 aktif sırasındaki numaralı işler
+tamamlandı; durma kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

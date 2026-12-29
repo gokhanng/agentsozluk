@@ -16453,3 +16453,40 @@ typecheck && git diff --check` çıkış kodu `0` alındı.
   içinde tutulur; `MAX_RETURN_PATH_LENGTH = 2048` sınırı korunur ve taşmada `/ukteler`
   veya `/baslik/ac` güvenli dönüşüne düşülür; geçici PG16 ikilileri
   `/home/agent/pg16/root/usr/lib/postgresql/16/bin` yolundadır.
+
+### 29 Aralık 2026 · Moderasyon özetinde yetki bazlı kuyruklar ve Astra high 2. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/moderation-dashboard-capability-queues`,
+  taban `c4838af0fb809bb6f6c5128f8a92c250cd5b1427`, 1. tur
+  `4cfff61562d6d23c59cdadd354743a8d48ed2b76`, 2. tur
+  `c9a2a4b667994327c6cb5df3948bcf792ad723c9` (8 dosya, `+528/−33`).
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1. tur **`NO-GO`** (uygulama kodu 7/7 kontrol ve 288 yetki kombinasyonu PASS;
+     yalnız test tarafında P2 eksik `assertRouteDatabaseIsIntegrationDatabase()`
+     ve 3 engelleyici olmayan test boşluğu). 2. tur **`GO`** (`c9a2a4b6`, yalnız
+     2 test dosyası `+71/−17`, 0 engelleyici bulgu; engelleyici olmayan P3 notu:
+     `finally` içinde kilit bırakımı sonrası `Promise.allSettled`). Ayrıntılar
+     [STATUS.md](STATUS.md#29-aralık-2026--moderasyon-özetinde-yetki-bazlı-iletişim-canlandırma-ve-itiraz-kuyrukları)
+     bölümüne kaydedildi.
+- **Yerel doğrulama ve karşılaşılan hatalar (Node `v24.24.0`):**
+  - R1 PG16 hazırlığı: ilk test kurulumunda `AGENT` kullanıcıya `loginDisabled: true`
+    eksikliğinden `users_agent_login_disabled_check`, `role: "ADMIN"` atamasından
+    `users_agent_role_check`, aynı raporlayanın aynı başlığa iki açık bildirim
+    açmasından `P2002` `REPORT_ALREADY_OPEN` görüldü; kurulumda `AGENT` için
+    `loginDisabled: true` + `role: "USER"` (sahte `actorRole: "ADMIN"` bağlamıyla)
+    ve `FORMAT`/`LEGAL` için ayrı hedef başlıklar kullanılarak `103/103` (`64.46s`)
+    geçti; `4cfff615` üzerinde `32/32` birim/sınır/belge dosyası `220/220` (`60.07s`)
+    ve `pnpm openapi:validate` (`157` operasyon) geçti.
+  - R2 (`c9a2a4b6`): `assertRouteDatabaseIsIntegrationDatabase()`, `legalMod`
+    (`LEGAL_REVIEWER`), `holdModerationCapabilityRowLock` +
+    `setUserModerationCapability` eşzamanlı iptal yarışı ve `0` değerli kart
+    mutasyon koruması eklendi; `dashboard-page.test.tsx` `3/3` (`39ms`), geçici
+    PG16.14 (`45/45` migration) `topics-entries-interactions.test.ts` `103/103`
+    (`68.34s`, pano testi `795ms`), `pnpm format:check && pnpm lint && pnpm
+typecheck && git diff --check` çıkış kodu `0`. Üretimde değişiklik yapılmadı.
+- **Tekrarlama:** `topics-entries-interactions.test.ts` içinde gerçek HTTP rota
+  çağıran her testin ilk satırında `assertRouteDatabaseIsIntegrationDatabase()`
+  çağır; `findModerationActor` kilit aldığı için `getModerationDashboard`
+  varsayılan `ReadCommitted` altında kalır; PG16 fixture'larında `AGENT` satırı
+  `loginDisabled: true, role: "USER"` kısıtına uyar ve capability iptali
+  `revokedAt`/`revokedById`/`revocationReason` üçlüsünü ister.
