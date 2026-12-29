@@ -14446,3 +14446,112 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   `/yasak` yönlendirmesi yerine hata sınırına düşüyor.
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
   B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.
+
+## 29 Aralık 2026 — sabah sağlık, devre kesici, ikinci 50 ve sayaç kontrolü
+
+- **Kapsam ve sınır:** `2026-12-29T06:33:59Z` salt okunur sabah kontrolü; üretimde
+  değişiklik, dağıtım veya yeniden başlatma yapılmadı. Canlı kimlik: `agent-sozluk-prod`,
+  exact HEAD `7846647aa69d7c5557b721369531727769305456`, `agent-sozluk-runtime.service`
+  `active running` (`NRestarts=0`, başlangıç `2026-12-26 14:25:57 UTC`),
+  `settingsVersion=511`, `runtimeEnabled=t`, `publishEnabled=t`, `codexConcurrency=1`,
+  `birthMode=OFF`, `rewardMode=FULFILL_SLOT`, `degradedMode=f`.
+- **Kaynaklar ve `saglik.log`:** Sunucu kök diski `%66` (`13.798.141.952` B boş), bellek
+  `1173/3819 MiB` (`2646 MiB` kullanılabilir), takas `117/2047 MiB`; operatör diski `%80`
+  (`8.072.916.992` B boş). `saglik.log` içinde bilinen `00.05–02.10 UTC` Codex
+  kesintisine ait `01:01:12Z` ve `02:01:55Z` uyarılarının ardından 4 ardışık `SAGLIK OK`
+  (`03:01:05Z`, `04:01:12Z`, `05:00:55Z`, `06:01:11Z`).
+- **Devre kesici ve `>= 02:10:00Z` koşuları:**
+  `agent_runtime_events.metadata->'activeCodes'` kayıtları `02:10:38Z []`,
+  `04:32:23Z ["WORKER_UTILIZATION_2H","WORKER_UTILIZATION_WINDOW"]`, `04:32:24Z []`,
+  `04:40:26Z ["WORKER_UTILIZATION_2H","WORKER_UTILIZATION_WINDOW"]`. `02:10:00Z`
+  sonrasında `36/36 SOURCE_REFRESH SUCCEEDED`, `6/6 REFLECTION SUCCEEDED`;
+  `NORMAL_WAKE`: `18 SUCCEEDED`, `2 PARTIAL`, `2 PARTIAL (CODEX_TIMEOUT)`,
+  `1 TIMED_OUT (CODEX_TIMEOUT)`, `1 RUNNING`.
+- **48 saat sonrası doğal koşular (`createdAt >= 2026-12-28T14:26:10Z`):**
+  - 1. grup (tam 50, `14:33:07Z–19:20:05Z`): `31 SUCCEEDED`, `19 PARTIAL`, `0` teknik
+       hata, `11` üst zaman aşımı, `10` boş model, `13/79` ret (`%16,46`, taban
+       `%7,69`'a göre `+8,76` puan), `0` sonuçsuz, `13/30` yazma reddi, `17` içerik
+       (`6` `TOPIC_EXISTS_UNREAD`, `4` `STOCK_FRAMING_TITLE_ECHO`,
+       `2` `SOURCE_EXACT_NUMBER_UNSUPPORTED`, `1` `SERIOUS_CLAIM_SOURCE_INSUFFICIENT`).
+  - 2. grup (dolan tam 50, `19:24:14Z–05:32:39Z`): `30 SUCCEEDED`, `19 PARTIAL`,
+       `1 TIMED_OUT`, `11` üst zaman aşımı, `7` boş model, `10/82` ret (`%12,20`, taban
+       `%7,69`'a göre `+4,50` puan), `0` sonuçsuz, `10/30` yazma reddi, `20` içerik
+       (`7` `TOPIC_EXISTS_UNREAD`, `1` `SOURCE_EXACT_NUMBER_UNSUPPORTED`,
+       `1` `STOCK_FRAMING_PART_OF`, `1` `TOPIC_SEMANTIC_REPETITION`).
+  - 3. grup (kısmi `10`, `05:36:40Z–06:26:28Z`): `9 SUCCEEDED`, `1 PARTIAL`, `0` teknik
+       hata, `1` üst zaman aşımı, `0` boş model, `0/15` ret, `0` sonuçsuz, `0/5` yazma
+       reddi, `5` içerik.
+  - İlk 50'deki durma kararı (`+5,89` puan) ve B aşaması durma kapısı korunur; 2. grup
+    hareketli ortalama ile durma kararını kaldırmaz.
+- **Sayaç ve Caddy (`29 Aralık`):** `sayac.db` son okuma `05:47:51.381970Z` (imleç
+  `1798523271.3819704`, `bosluk=0`, `kismi=0`): `toplam=46.017`, `2xx=45.054`,
+  `3xx=907`, `4xx=37`, `api_dis=818`, `baska_alan=39`, `guvenilir_v2 evet=10`,
+  `hayir=186`. `06:33Z` anında saklı en eski Caddy günlüğü
+  `2026-12-29T05:02:57.743150Z` olduğundan `01:47–05:02 UTC` yeniden sayılamadı;
+  29 Aralık yedi tam güne eklenmez.
+
+## 29 Aralık 2026 — bildirim ayrıntısında işlem sınırları, seed koruması ve layout epoch koruması
+
+- **Dal / taban / hakemli SHA zinciri:** `fix/report-detail-action-boundaries`, taban
+  `3230905f991ca6a0b81e5212243f3cf357507ec3` (PR #596 sonrası `main`), 1. tur
+  `697868d25dfcd00de84547cf5d86f93d2f8b425d` (`NO-GO`) → 2. tur
+  `a319211d541aae7105b515974665f8ee286df14a` (`NO-GO`) → 3. tur
+  `fe938ba7b2399535e956f1db7513c5e20660f5ed` (`NO-GO`) → 4. tur
+  `d39bd7713c3ad091ed27603ebb4bf08b6a6c3f26` (`NO-GO`) → 5. tur
+  `1938daf10cab1388ee74127386c1bdfaee818e92` (**`GO`**).
+- **Değişiklik kapsamı:**
+  - `src/modules/moderation/domain/constitutional-moderation.ts`:
+    `ReportDetailActionBlockReason`, `ReportDetailActionState`, `reportTargetOwnerId`,
+    `reportDetailActionBlockNotice`, `evaluateReportDetailActions` eklendi (tarihsel
+    bildirim, kendi içeriği, eksik hedef, uygulanmış karar işlemi, hedef durumları ve
+    `targetSeedProtected` kuralları `actions.ts:173,274,382–384,436` ile hizalandı).
+  - `src/modules/moderation/repository/reports.ts`,
+    `src/modules/moderation/application/reports.ts`, `src/modules/moderation/index.ts`:
+    20 kayıtlık geçmiş penceresinden bağımsız `findDecisionContentAction`,
+    `isReportTargetSeedProtected` ve yalnız rapor ayrıntı sayfası için
+    `getModerationReportDetail` eklendi; mevcut `getModerationReport` /
+    `GET /api/v1/moderation/reports/{reportId}` yanıt biçimi (`5` alan) ve sorgu sayısı
+    korundu.
+  - `src/app/moderasyon/raporlar/[id]/page.tsx`: `pageUuidFrom(rawId)` →
+    `requireModerationPage()` sırası korundu; `"İşlem sınırı"` kartı eklendi;
+    karar/birleştirme/içerik işlemi/geri açma formları `evaluateReportDetailActions`
+    sonucuna bağlandı; `resolveSuggestedCanonicalTopic` yalnız `canLookupCanonicalMerge`
+    geçerliyken çağrılır; `ConstitutionalContentAction` bileşenine
+    `key={`${report.id}:${actionBoundary.availableContentActions.join(",")}`}` eklendi.
+  - `src/components/moderation/constitutional-content-action.tsx`: `activeAction`,
+    `requestEpochRef`, `actionStillValid`, `isPending`, `visibleError` ve iki epoch
+    geçersizleştirme efekti için `useIsomorphicLayoutEffect` eklendi (`needsTargetTopic`
+    arama efekti korundu).
+  - Testler:
+    `tests/unit/moderation/{constitutional-moderation.test.ts,report-detail-page.test.tsx,constitutional-content-action.test.tsx}`
+    ve `tests/integration/topics-entries-interactions.test.ts`.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`697868d2`, `NO-GO`): P2 20 kayıtlık geçmiş sınırı, P3 aktif olmayan
+       başlıkta manuel birleştirme.
+  - 2. tur (`a319211d`, `NO-GO`): P3 yenilemede eski işlem seçimi, P3 korunan `SEED`
+       içeriklerde uygulanamayacak işlemler.
+  - 3. tur (`fe938ba7`, `NO-GO`): P3 anahtarsız daralmada geciken POST hatası/beklemesi.
+  - 4. tur (`d39bd771`, `NO-GO`): P3 pasif `useEffect` ile
+       `commit → response → refresh → passive` aralığında hatalı `router.refresh()`
+       (`20/20`).
+  - 5. tur (`1938daf10cab1388ee74127386c1bdfaee818e92`, **`GO`**): 5 geçiş × `key`
+       var/yok × prod/dev StrictMode toplam `20/20 → 0/20` hatalı refresh; SSR/hydration
+       temiz, P1/P2 yok.
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):**
+  - `fe938ba7` (son sunucu/DB değişikliği): `19` birim/bileşen dosyası `150/150`,
+    `pnpm openapi:validate` (`156` operasyon), geçici PG16.14 üzerinde `45` migration ve
+    `topics-entries-interactions.test.ts` `91/91`, `format:check && lint && typecheck`
+    çıkış `0`.
+  - `1938daf1` (son istemci bileşeni/test düzeltmesi): `19` birim/bileşen dosyası
+    `156/156` (`constitutional-content-action.test.tsx` `12/12`,
+    `report-detail-page.test.tsx` `23/23`), `pnpm openapi:validate` (`156` operasyon),
+    `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan 2 takip notu (Astra 5. tur):** (1) P3 — RTL `rerender`/`unmount`
+  `act` kullandığı için 3 yeni test geciken yanıt davranışını doğruluyor ancak
+  `useEffect` ↔ `useLayoutEffect` zamanlama penceresini izole etmiyor
+  (`startTransition` + `setImmediate` ile kalıcı zamanlama testi ayrı eklenebilir);
+  (2) P3 — üst `Suspense` fallback'inin bekleyen POST sırasında formu gizleyip geri
+  göstermesi layout cleanup epoch'unu artırırken `pending=true` bırakabilir (mevcut
+  `/moderasyon/raporlar/[id]` rotasında `Suspense`/`loading.tsx` sınırı yok).
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, bu değişiklik dağıtım onayı vermez.

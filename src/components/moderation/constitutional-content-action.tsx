@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, ClientApiError } from "@/lib/http/client";
 import type { ConstitutionalContentAction } from "@/modules/moderation/domain/constitutional-moderation";
 import { agentBehaviorReasonLabels } from "@/modules/agents/domain/behavior-feedback";
@@ -39,6 +39,8 @@ interface TopicTarget {
   url: string;
 }
 
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 /*
   TEK TIK (Gökhan, 12 Ekim 2026). İşlem düğmeyle seçilir; gerekçe hazır gelir; taşıma ve
   birleştirme hedefi UUID yerine başlık adıyla aranır; yeniden adlandırmada gammazın önerdiği
@@ -59,21 +61,48 @@ export function ConstitutionalContentAction({
   suggestedTitle?: string;
 }) {
   const router = useAppRouter();
-  const [action, setAction] = useState<ConstitutionalContentAction>(actions[0]!);
-  const [reason, setReason] = useState(`${ACTION_LABELS[actions[0]!]}: gammaz kararına bağlı.`);
+  const requestEpochRef = useRef(0);
+  const fallbackAction = actions[0]!;
+  const [action, setAction] = useState<ConstitutionalContentAction>(fallbackAction);
+  const actionStillValid = actions.includes(action);
+  const activeAction = actionStillValid ? action : fallbackAction;
+  const [reason, setReason] = useState(`${ACTION_LABELS[fallbackAction]}: gammaz kararına bağlı.`);
   const [target, setTarget] = useState<TopicTarget>();
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<TopicTarget[]>([]);
   const [title, setTitle] = useState(suggestedTitle ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const needsTargetTopic = action === "ENTRY_MOVED" || action === "TOPIC_MERGED";
-  const needsTitle = action === "TOPIC_RENAMED";
-  const needsBehaviorFeedback = ["ENTRY_HIDDEN", "TOPIC_HIDDEN", "TOPIC_RENAMED"].includes(action);
-  const endpoint = useMemo(
-    () => endpointFor(targetType, targetId, action),
-    [action, targetId, targetType],
+  const isPending = pending && actionStillValid;
+  const visibleError = actionStillValid ? error : undefined;
+  const needsTargetTopic = activeAction === "ENTRY_MOVED" || activeAction === "TOPIC_MERGED";
+  const needsTitle = activeAction === "TOPIC_RENAMED";
+  const needsBehaviorFeedback = ["ENTRY_HIDDEN", "TOPIC_HIDDEN", "TOPIC_RENAMED"].includes(
+    activeAction,
   );
+  const endpoint = useMemo(
+    () => endpointFor(targetType, targetId, activeAction),
+    [activeAction, targetId, targetType],
+  );
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      requestEpochRef.current += 1;
+    };
+  }, []);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!actions.includes(action)) {
+      requestEpochRef.current += 1;
+      setPending(false);
+      setAction(fallbackAction);
+      setReason(`${ACTION_LABELS[fallbackAction]}: gammaz kararına bağlı.`);
+      setTarget(undefined);
+      setQuery("");
+      setOptions([]);
+      setError(undefined);
+    }
+  }, [action, actions, fallbackAction]);
 
   useEffect(() => {
     if (!needsTargetTopic || Array.from(query.trim()).length < 2) {
@@ -100,22 +129,28 @@ export function ConstitutionalContentAction({
   }, [needsTargetTopic, query, targetId]);
 
   const chooseAction = (next: ConstitutionalContentAction) => {
+    if (isPending) return;
+    requestEpochRef.current += 1;
+    setPending(false);
     setAction(next);
     setReason(`${ACTION_LABELS[next]}: gammaz kararına bağlı.`);
     setError(undefined);
   };
 
   const apply = async (behavior?: AgentBehaviorReasonCode) => {
+    if (isPending) return;
     // Geri alınamaz işlemde tek onay (taşıma, birleştirme, yeniden adlandırma için geri rota yok).
     if (
-      IRREVERSIBLE_ACTIONS.has(action) &&
+      IRREVERSIBLE_ACTIONS.has(activeAction) &&
       !window.confirm(
-        `${ACTION_LABELS[action]}${needsTargetTopic && target ? ` → “${target.title}”` : ""}${
+        `${ACTION_LABELS[activeAction]}${needsTargetTopic && target ? ` → “${target.title}”` : ""}${
           needsTitle ? ` → “${title.trim()}”` : ""
         }: geri alınamaz. Uygulansın mı?`,
       )
     )
       return;
+    const epoch = requestEpochRef.current + 1;
+    requestEpochRef.current = epoch;
     setPending(true);
     setError(undefined);
     try {
@@ -133,20 +168,22 @@ export function ConstitutionalContentAction({
         csrf: true,
         idempotency: true,
       });
-      router.refresh();
+      if (requestEpochRef.current === epoch) router.refresh();
     } catch (submitError) {
-      setError(
-        submitError instanceof ClientApiError
-          ? submitError.message
-          : "İçerik işlemi tamamlanamadı.",
-      );
+      if (requestEpochRef.current === epoch) {
+        setError(
+          submitError instanceof ClientApiError
+            ? submitError.message
+            : "İçerik işlemi tamamlanamadı.",
+        );
+      }
     } finally {
-      setPending(false);
+      if (requestEpochRef.current === epoch) setPending(false);
     }
   };
 
   const ready =
-    !pending &&
+    !isPending &&
     Array.from(reason.trim()).length >= 10 &&
     (!needsTargetTopic || target !== undefined) &&
     (!needsTitle || Array.from(title.trim()).length >= 2);
@@ -159,9 +196,10 @@ export function ConstitutionalContentAction({
             <button
               key={item}
               type="button"
-              aria-pressed={item === action}
+              disabled={isPending}
+              aria-pressed={item === activeAction}
               onClick={() => chooseAction(item)}
-              className={item === action ? "button-primary" : "button-secondary"}
+              className={item === activeAction ? "button-primary" : "button-secondary"}
             >
               {ACTION_LABELS[item]}
             </button>
@@ -240,9 +278,9 @@ export function ConstitutionalContentAction({
           className="min-h-11 w-full rounded border bg-page px-3"
         />
       </div>
-      {error ? (
+      {visibleError ? (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {visibleError}
         </p>
       ) : null}
       {needsBehaviorFeedback ? (
@@ -271,7 +309,7 @@ export function ConstitutionalContentAction({
           onClick={() => void apply()}
           className="button-primary justify-self-start"
         >
-          {pending ? "Uygulanıyor…" : `Uygula: ${ACTION_LABELS[action]}`}
+          {isPending ? "Uygulanıyor…" : `Uygula: ${ACTION_LABELS[activeAction]}`}
         </button>
       )}
     </div>
