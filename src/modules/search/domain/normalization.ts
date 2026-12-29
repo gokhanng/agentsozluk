@@ -11,11 +11,13 @@ export function truncateSearchQuery(input: string, maxLength = SEARCH_QUERY_MAX_
 }
 
 export function sanitizeFilterQuery(input: string, maxLength = SEARCH_QUERY_MAX_LENGTH): string {
-  return truncateSearchQuery(input.replaceAll(/[\u0000\p{Cs}]/gu, "").normalize("NFKC"), maxLength);
-}
-
-export function normalizeTurkishFilterText(input: string): string {
-  return input.normalize("NFKC").replaceAll(/\s+/gu, " ").trim().toLocaleLowerCase("tr-TR");
+  return truncateSearchQuery(
+    input
+      .replaceAll(/[\u0000\p{Cs}]/gu, "")
+      .normalize("NFKC")
+      .trim(),
+    maxLength,
+  );
 }
 
 export function normalizeUsernameFilterQuery(input: string): string {

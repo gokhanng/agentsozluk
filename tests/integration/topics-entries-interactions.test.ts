@@ -81,6 +81,7 @@ import {
 } from "@/modules/topics";
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
+import { listTopicEntries } from "@/modules/entries/repository/entries";
 import { lockTopicState } from "@/modules/topics/repository/topics";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
@@ -8141,5 +8142,216 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
     await expectSeedIds("e_i", [literalSeed.id]);
     await expectSeedIds(slash, [literalSeed.id]);
     await expectSeedIds("\u200b", []);
+  });
+
+  it("enforces snapshot/hydration visibility under concurrent hide, trims leading whitespace before truncating, and matches Unicode final sigma", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const admin = await createUser("search_r2_admin");
+    await db.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN", displayName: "Yönetici" },
+    });
+    const adminActor: ActorContext = { ...actor(admin.id), actorRole: "ADMIN" };
+    const author = await createUser("search_r2_author");
+    await db.user.update({
+      where: { id: author.id },
+      data: { displayName: "Işık P2 Yazar" },
+    });
+    const osUser = await createUser("greek_os_user");
+    await db.user.update({ where: { id: osUser.id }, data: { displayName: "ΟΣ" } });
+    const odysseusUser = await createUser("greek_odysseus_user");
+    await db.user.update({ where: { id: odysseusUser.id }, data: { displayName: "ΟΔΥΣΣΕΥΣ" } });
+
+    // P3 — PostgreSQL final sigma / Unicode displayName normalizasyonu iki tarafta aynı.
+    const expectDisplayNameUsers = async (query: string, expectedIds: string[]) => {
+      const [rows, total] = await getModerationUsers(db, adminActor, { query, skip: 0, take: 20 });
+      expect(total).toBe(expectedIds.length);
+      expect(rows.map((row) => row.id).sort()).toEqual([...expectedIds].sort());
+    };
+    await expectDisplayNameUsers("ΟΣ", [osUser.id]);
+    await expectDisplayNameUsers("ος", [osUser.id]);
+    await expectDisplayNameUsers("οσ", [osUser.id]);
+    await expectDisplayNameUsers("ΟΔΥΣΣΕΥΣ", [odysseusUser.id]);
+    await expectDisplayNameUsers("οδυσσευς", [odysseusUser.id]);
+    await expectDisplayNameUsers("οδυσσευσ", [odysseusUser.id]);
+
+    // P2 — baştaki boşluk / NBSP uzunluk kesiminden önce kırpılır.
+    const p2Topic = await createTopic(author.id, "Işık P2 Başlık");
+    await createTopic(author.id, "Alakasız P2 Başlık");
+    const p2Entry = await createEntry(db, actor(author.id), p2Topic.topic.id, {
+      body: "Işık P2 tekil entry metni.",
+    });
+    await createEntry(db, actor(author.id), p2Topic.topic.id, {
+      body: "Alakasız ikinci entry metni.",
+    });
+    const p2Seed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      p2Topic.topic.id,
+      { body: "Işık P2 kanonik seed metni." },
+    );
+    const otherTopic = await createTopic(author.id, "Alakasız Seed Başlık");
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, otherTopic.topic.id, {
+      body: "Alakasız seed gövdesi.",
+    });
+
+    const leadingSpaces100 = `${" ".repeat(100)}IŞIK`;
+    const leadingNbsp100 = `${"\u00a0".repeat(100)}IŞIK`;
+    const leadingSpaces120 = `${" ".repeat(120)}IŞIK`;
+    const origin = applicationOrigin();
+
+    for (const q of [leadingSpaces100, leadingNbsp100]) {
+      const entriesRes = await getTopicEntries(db, {
+        topicId: p2Topic.topic.id,
+        viewer: null,
+        page: 1,
+        pageSize: 20,
+        skip: 0,
+        sort: "oldest",
+        query: q,
+      });
+      expect(entriesRes.totalItems).toBe(2);
+      expect(entriesRes.entries.map((entry) => entry.id).sort()).toEqual(
+        [p2Entry.id, p2Seed.id].sort(),
+      );
+
+      const httpRes = await listTopicEntriesRoute(
+        new NextRequest(
+          `${origin}/api/v1/topics/${p2Topic.topic.id}/entries?q=${encodeURIComponent(q)}`,
+        ),
+        { params: Promise.resolve({ topicId: p2Topic.topic.id }) },
+      );
+      expect(httpRes.status).toBe(200);
+      const httpBody = (await httpRes.json()) as {
+        data: { id: string }[];
+        meta: { totalItems: number };
+      };
+      expect(httpBody.meta.totalItems).toBe(2);
+      expect(httpBody.data.map((entry) => entry.id).sort()).toEqual([p2Entry.id, p2Seed.id].sort());
+
+      const [modUsers, modUsersTotal] = await getModerationUsers(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(modUsersTotal).toBe(1);
+      expect(modUsers.map((user) => user.id)).toEqual([author.id]);
+
+      const [modTopics, modTopicsTotal] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(modTopicsTotal).toBe(1);
+      expect(modTopics.map((topic) => topic.id)).toEqual([p2Topic.topic.id]);
+    }
+
+    const [seedRows, seedTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: leadingSpaces120,
+      skip: 0,
+      take: 20,
+    });
+    expect(seedTotal).toBe(1);
+    expect(seedRows.map((entry) => entry.id)).toEqual([p2Seed.id]);
+
+    // P1a — READ COMMITTED altında iki okuma arasında gizleme ve seed bastırma sızmaz.
+    let rcMutated = false;
+    const rcResult = await db.$transaction(
+      async (transaction) => {
+        const proxied = new Proxy(transaction, {
+          get(target, prop, receiver) {
+            if (prop === "$queryRaw") {
+              const originalQueryRaw = target.$queryRaw.bind(target) as (
+                ...args: unknown[]
+              ) => Promise<unknown>;
+              return async (...args: unknown[]) => {
+                const rows = await originalQueryRaw(...args);
+                if (!rcMutated) {
+                  rcMutated = true;
+                  await db.entry.update({
+                    where: { id: p2Entry.id },
+                    data: { status: "HIDDEN", hiddenAt: new Date() },
+                  });
+                  await setCanonicalSeedEntrySuppression(db, adminActor, p2Seed.id, true, {
+                    reason: "P1 READ COMMITTED yarış testi seed bastırma.",
+                  });
+                }
+                return rows;
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+        return listTopicEntries(proxied, {
+          topicId: p2Topic.topic.id,
+          includeAllHidden: false,
+          skip: 0,
+          take: 20,
+          sort: "oldest",
+          query: "IŞIK",
+        });
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
+    expect(rcMutated).toBe(true);
+    expect(rcResult[0]).toEqual([]);
+    expect(rcResult[1]).toBe(2);
+
+    // P1b — getTopicEntries (RepeatableRead) tek snapshot tutarlılığını korur.
+    const rrEntry = await createEntry(db, actor(author.id), otherTopic.topic.id, {
+      body: "Işık snapshot koruma entry metni.",
+    });
+    let rrMutated = false;
+    const proxiedDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "$transaction") {
+          return (
+            work: (tx: Prisma.TransactionClient) => Promise<unknown>,
+            options?: { isolationLevel?: Prisma.TransactionIsolationLevel },
+          ) => {
+            expect(options).toEqual({ isolationLevel: "RepeatableRead" });
+            return target.$transaction(async (transaction) => {
+              const proxiedTx = new Proxy(transaction, {
+                get(txTarget, txProp, txReceiver) {
+                  if (txProp === "$queryRaw") {
+                    const originalQueryRaw = txTarget.$queryRaw.bind(txTarget) as (
+                      ...args: unknown[]
+                    ) => Promise<unknown>;
+                    return async (...args: unknown[]) => {
+                      const rows = await originalQueryRaw(...args);
+                      if (!rrMutated) {
+                        rrMutated = true;
+                        await db.entry.update({
+                          where: { id: rrEntry.id },
+                          data: { status: "HIDDEN", hiddenAt: new Date() },
+                        });
+                      }
+                      return rows;
+                    };
+                  }
+                  return Reflect.get(txTarget, txProp, txReceiver);
+                },
+              });
+              return work(proxiedTx);
+            }, options);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const rrResult = await getTopicEntries(proxiedDb, {
+      topicId: otherTopic.topic.id,
+      viewer: null,
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      sort: "oldest",
+      query: "IŞIK",
+    });
+    expect(rrMutated).toBe(true);
+    expect(rrResult.totalItems).toBe(1);
+    expect(rrResult.entries).toHaveLength(1);
+    expect(rrResult.entries[0]).toMatchObject({ id: rrEntry.id, status: "ACTIVE" });
   });
 });

@@ -362,55 +362,58 @@ export async function getTopicEntries(
     createdAtWindow?: { start: Date; end: Date };
   },
 ) {
-  return client.$transaction(async (transaction) => {
-    const topic = await findTopicById(transaction, input.topicId);
-    if (!topic) throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
-    if (topic.status === "MERGED") throw mergedTopicError(topic);
-    const canInspect = Boolean(
-      input.viewer &&
-      (input.viewer.userId === topic.createdById ||
-        (input.viewer.status === "ACTIVE" &&
-          (input.viewer.role === "MODERATOR" || input.viewer.role === "ADMIN"))),
-    );
-    if (topic.status === "HIDDEN" && !canInspect)
-      throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
-    const includeAllHidden =
-      input.viewer?.status === "ACTIVE" &&
-      (input.viewer.role === "MODERATOR" || input.viewer.role === "ADMIN");
-    const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
-    const listInput = {
-      topicId: input.topicId,
-      includeAllHidden,
-      ...(!includeAllHidden && input.viewer ? { hiddenAuthorId: input.viewer.userId } : {}),
-      skip: input.skip,
-      take: input.pageSize,
-      sort: input.sort,
-      ...(input.createdAtWindow ? { createdAtWindow: input.createdAtWindow } : {}),
-      ...(sanitizedQuery ? { query: sanitizedQuery, includeAllHidden: false } : {}),
-    };
-    const [entries, totalItems] = await listTopicEntries(transaction, listInput);
-    const blockedAuthorIds = input.viewer
-      ? await listBlockedAuthorIds(
-          transaction,
-          input.viewer.userId,
-          entries.map((entry) => entry.authorId),
-        )
-      : new Set<string>();
-    return {
-      entries: entries.map((entry) => {
-        const visibleEntry = withEntryCounters(entry);
-        return entry.status === "DELETED" && !canInspectEntry(input.viewer, entry)
-          ? {
-              ...visibleEntry,
-              body: "bu entry yazar tarafından silindi",
-              normalizedBody: "",
-              blockedByViewer: blockedAuthorIds.has(entry.authorId),
-            }
-          : { ...visibleEntry, blockedByViewer: blockedAuthorIds.has(entry.authorId) };
-      }),
-      totalItems,
-    };
-  });
+  return client.$transaction(
+    async (transaction) => {
+      const topic = await findTopicById(transaction, input.topicId);
+      if (!topic) throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
+      if (topic.status === "MERGED") throw mergedTopicError(topic);
+      const canInspect = Boolean(
+        input.viewer &&
+        (input.viewer.userId === topic.createdById ||
+          (input.viewer.status === "ACTIVE" &&
+            (input.viewer.role === "MODERATOR" || input.viewer.role === "ADMIN"))),
+      );
+      if (topic.status === "HIDDEN" && !canInspect)
+        throw new AppError("TOPIC_NOT_FOUND", 404, "Başlık bulunamadı.");
+      const includeAllHidden =
+        input.viewer?.status === "ACTIVE" &&
+        (input.viewer.role === "MODERATOR" || input.viewer.role === "ADMIN");
+      const sanitizedQuery = input.query ? sanitizeFilterQuery(input.query) : "";
+      const listInput = {
+        topicId: input.topicId,
+        includeAllHidden,
+        ...(!includeAllHidden && input.viewer ? { hiddenAuthorId: input.viewer.userId } : {}),
+        skip: input.skip,
+        take: input.pageSize,
+        sort: input.sort,
+        ...(input.createdAtWindow ? { createdAtWindow: input.createdAtWindow } : {}),
+        ...(sanitizedQuery ? { query: sanitizedQuery, includeAllHidden: false } : {}),
+      };
+      const [entries, totalItems] = await listTopicEntries(transaction, listInput);
+      const blockedAuthorIds = input.viewer
+        ? await listBlockedAuthorIds(
+            transaction,
+            input.viewer.userId,
+            entries.map((entry) => entry.authorId),
+          )
+        : new Set<string>();
+      return {
+        entries: entries.map((entry) => {
+          const visibleEntry = withEntryCounters(entry);
+          return entry.status === "DELETED" && !canInspectEntry(input.viewer, entry)
+            ? {
+                ...visibleEntry,
+                body: "bu entry yazar tarafından silindi",
+                normalizedBody: "",
+                blockedByViewer: blockedAuthorIds.has(entry.authorId),
+              }
+            : { ...visibleEntry, blockedByViewer: blockedAuthorIds.has(entry.authorId) };
+        }),
+        totalItems,
+      };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
 }
 
 export async function getEntryReferenceIndex(

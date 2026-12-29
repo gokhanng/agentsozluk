@@ -8,7 +8,6 @@ import {
 import { isGammazReason } from "@/modules/moderation/domain/gammaz";
 import {
   escapeLikePattern,
-  normalizeTurkishFilterText,
   normalizeUsernameFilterQuery,
   sanitizeFilterQuery,
 } from "@/modules/search/domain/normalization";
@@ -85,7 +84,7 @@ export async function listModerationUsers(
     ]);
   }
   const usernameQuery = normalizeUsernameFilterQuery(sanitizedQuery);
-  const displayNameQuery = normalizeTurkishFilterText(sanitizedQuery);
+  const displayNameQuery = sanitizedQuery.replaceAll(/\s+/gu, " ").trim();
   const predicates: Prisma.Sql[] = [];
   if (usernameQuery.length > 0) {
     predicates.push(
@@ -93,8 +92,9 @@ export async function listModerationUsers(
     );
   }
   if (displayNameQuery.length > 0) {
+    const displayNamePattern = `%${escapeLikePattern(displayNameQuery)}%`;
     predicates.push(
-      Prisma.sql`lower(translate(normalize(u."displayName", NFKC), 'IİÇĞÖŞÜÂÎÛ', 'ıiçğöşüâîû')) LIKE ${`%${escapeLikePattern(displayNameQuery)}%`} ESCAPE E'\\\\'`,
+      Prisma.sql`lower(translate(normalize(u."displayName", NFKC), 'IİÇĞÖŞÜÂÎÛς', 'ıiçğöşüâîûσ')) LIKE lower(translate(normalize(${displayNamePattern}, NFKC), 'IİÇĞÖŞÜÂÎÛς', 'ıiçğöşüâîûσ')) ESCAPE E'\\\\'`,
     );
   }
   if (predicates.length === 0) return [[], 0];

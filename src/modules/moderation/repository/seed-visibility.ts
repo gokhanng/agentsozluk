@@ -172,7 +172,7 @@ export async function listCanonicalSeedEntries(
   if (ids.length === 0) return [[], totalItems];
   const entries = await publicIds(
     transaction.entry.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, origin: "SEED" },
       select: seedEntrySelect,
     }),
   );

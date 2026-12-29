@@ -280,7 +280,20 @@ export async function listTopicEntries(
     if (ids.length === 0) return [[], totalItems];
     const entries = await publicIds(
       transaction.entry.findMany({
-        where: { id: { in: ids } },
+        where: {
+          id: { in: ids },
+          topicId: input.topicId,
+          status: "ACTIVE",
+          ...publiclyVisibleEntryWhere,
+          ...(input.createdAtWindow
+            ? {
+                createdAt: {
+                  gte: input.createdAtWindow.start,
+                  lte: input.createdAtWindow.end,
+                },
+              }
+            : {}),
+        },
         select: entryDetailSelect,
       }),
     );

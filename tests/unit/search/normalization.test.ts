@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   escapeLikePattern,
   normalizeSearchQuery,
-  normalizeTurkishFilterText,
   normalizeUsernameFilterQuery,
   sanitizeFilterQuery,
   shouldSearchDatabase,
@@ -49,11 +48,19 @@ describe("search normalization", () => {
     expect(emojiEdge).not.toMatch(/\p{Cs}/u);
   });
 
-  it("normalizes Turkish display-name and ASCII username filter queries separately", () => {
-    expect(normalizeTurkishFilterText("  IŞIK   İSTANBUL  ÇĞÖŞÜÂÎÛ  ")).toBe(
-      "ışık istanbul çğöşüâîû",
+  it("trims leading whitespace and NULs before truncating filter queries", () => {
+    expect(sanitizeFilterQuery(`${" ".repeat(99)}IŞIK`)).toBe("IŞIK");
+    expect(sanitizeFilterQuery(`${" ".repeat(100)}IŞIK`)).toBe("IŞIK");
+    expect(sanitizeFilterQuery(`${"\u00a0".repeat(100)}IŞIK`)).toBe("IŞIK");
+    expect(sanitizeFilterQuery(`${" \u0000 ".repeat(60)}IŞIK`)).toBe("IŞIK");
+    expect(sanitizeFilterQuery(`${" ".repeat(120)}IŞIK`, 120)).toBe("IŞIK");
+    expect(sanitizeFilterQuery(`${" ".repeat(100)}${"a".repeat(99)}😀b`)).toBe(
+      `${"a".repeat(99)}😀`,
     );
-    expect(normalizeTurkishFilterText("I\u0307STANBUL")).toBe("istanbul");
+    expect(sanitizeFilterQuery(`a${" ".repeat(99)}b`)).toBe("a");
+  });
+
+  it("normalizes ASCII username filter queries separately", () => {
     expect(normalizeUsernameFilterQuery("  ISIK  ")).toBe("isik");
     expect(normalizeUsernameFilterQuery("İSİK")).toBe("isik");
     expect(normalizeUsernameFilterQuery("İSTANBUL")).toBe("istanbul");
