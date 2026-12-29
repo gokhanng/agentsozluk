@@ -8832,17 +8832,24 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
   });
 
   it("scopes dashboard contact, revival and appeal queues by live role and capability without leaking content", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
     const reporter = await createUser("dash_q_reporter");
     const author = await createUser("dash_q_author");
+    const capabilityAdmin = await createUser("dash_q_admin");
     const plainMod = await createUser("dash_q_plain_mod");
     const formatMod = await createUser("dash_q_format_mod");
+    const legalMod = await createUser("dash_q_legal_mod");
     const appealMod = await createUser("dash_q_appeal_mod");
     const capUser = await createUser("dash_q_cap_user");
     const suspendedMod = await createUser("dash_q_suspended_mod");
     const agentAdmin = await createUser("dash_q_agent_admin");
 
+    await integrationDatabase.user.update({
+      where: { id: capabilityAdmin.id },
+      data: { role: "ADMIN" },
+    });
     await integrationDatabase.user.updateMany({
-      where: { id: { in: [plainMod.id, formatMod.id, appealMod.id] } },
+      where: { id: { in: [plainMod.id, formatMod.id, legalMod.id, appealMod.id] } },
       data: { role: "MODERATOR" },
     });
     await integrationDatabase.user.update({
@@ -8854,10 +8861,11 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
       data: { kind: "AGENT", loginDisabled: true },
     });
 
-    await Promise.all([
+    const [, , , appealCapability] = await Promise.all([
       grantGammazCapability(reporter.id, plainMod.id),
       grantReviewCapability(formatMod.id, "FORMAT_MODERATOR", plainMod.id),
-      grantReviewCapability(appealMod.id, "APPEAL_DECIDER", plainMod.id),
+      grantReviewCapability(legalMod.id, "LEGAL_REVIEWER", capabilityAdmin.id),
+      grantReviewCapability(appealMod.id, "APPEAL_DECIDER", capabilityAdmin.id),
       grantReviewCapability(capUser.id, "APPEAL_DECIDER", plainMod.id),
       grantReviewCapability(suspendedMod.id, "APPEAL_DECIDER", plainMod.id),
       grantReviewCapability(agentAdmin.id, "APPEAL_DECIDER", plainMod.id),
@@ -8977,11 +8985,15 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
     expect(plainHttpBody.data).not.toHaveProperty("openRevivalRequests");
     expect(plainHttpBody.data).not.toHaveProperty("openAppeals");
 
-    // 6. Yalnız FORMAT_MODERATOR format raporunu ve iletişim sayısını görür; inceleme kuyruğu anahtarları yoktur.
+    // 6. Yalnız FORMAT_MODERATOR ve yalnız LEGAL_REVIEWER kendi raporunu ve iletişim sayısını görür; inceleme kuyruğu anahtarları yoktur.
     const formatDashboard = await getModerationDashboard(integrationDatabase, actor(formatMod.id));
     expect(formatDashboard).toMatchObject({ openReports: 1, openContactMessages: 1 });
     expect(formatDashboard).not.toHaveProperty("openRevivalRequests");
     expect(formatDashboard).not.toHaveProperty("openAppeals");
+    const legalDashboard = await getModerationDashboard(integrationDatabase, actor(legalMod.id));
+    expect(legalDashboard).toMatchObject({ openReports: 1, openContactMessages: 1 });
+    expect(legalDashboard).not.toHaveProperty("openRevivalRequests");
+    expect(legalDashboard).not.toHaveProperty("openAppeals");
 
     // 7. APPEAL_DECIDER moderatör HTTP yanıtında tüm açık kuyrukları gizli içerik sızdırmadan görür.
     const appealSession = await createPersistedSession(appealMod.id);
@@ -9004,19 +9016,43 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
       openAppeals: 1,
     });
 
-    // 8. Yetki iptal edildiğinde anahtarlar hemen kalkar; iletişim iletisi ele alınınca sayaç 0 olur.
-    await integrationDatabase.userModerationCapability.updateMany({
-      where: { userId: appealMod.id, capability: "APPEAL_DECIDER" },
-      data: {
-        revokedAt: new Date(),
-        revokedById: plainMod.id,
-        revocationReason: "Pano yetki iptali testi.",
-      },
-    });
-    const revokedDashboard = await getModerationDashboard(integrationDatabase, actor(appealMod.id));
-    expect(revokedDashboard).toMatchObject({ openContactMessages: 1 });
-    expect(revokedDashboard).not.toHaveProperty("openRevivalRequests");
-    expect(revokedDashboard).not.toHaveProperty("openAppeals");
+    // 8. Eşzamanlı yetki iptali pano okumasından önce serileşir ve anahtarlar hemen kalkar; iletişim iletisi ele alınınca sayaç 0 olur.
+    const heldCapability = await holdModerationCapabilityRowLock(appealCapability.id);
+    const revocationOutcome = setUserModerationCapability(
+      integrationDatabase,
+      actor(capabilityAdmin.id),
+      appealMod.id,
+      "APPEAL_DECIDER",
+      false,
+      { reason: "Pano yetki iptali yarış testi gerekçesi." },
+    ).then(
+      () => ({ status: "fulfilled" as const }),
+      (rejection: unknown) => ({ status: "rejected" as const, reason: rejection }),
+    );
+    try {
+      await waitForBlockedCapabilityUpdate();
+      const concurrentDashboard = getModerationDashboard(
+        integrationDatabase,
+        actor(appealMod.id),
+      ).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (rejection: unknown) => ({ status: "rejected" as const, reason: rejection }),
+      );
+      await waitForBlockedUserMutationLock();
+      await heldCapability.release();
+
+      expect(await revocationOutcome).toEqual({ status: "fulfilled" });
+      const dashboardOutcome = await concurrentDashboard;
+      expect(dashboardOutcome.status).toBe("fulfilled");
+      if (dashboardOutcome.status !== "fulfilled") {
+        throw new Error("Beklenen pano yanıtı alınamadı.");
+      }
+      expect(dashboardOutcome.value).toMatchObject({ openContactMessages: 1 });
+      expect(dashboardOutcome.value).not.toHaveProperty("openRevivalRequests");
+      expect(dashboardOutcome.value).not.toHaveProperty("openAppeals");
+    } finally {
+      await heldCapability.release();
+    }
 
     await resolveContactMessage(integrationDatabase, actor(plainMod.id), openMessage.id, {
       note: "Değerlendirilip kapatıldı.",

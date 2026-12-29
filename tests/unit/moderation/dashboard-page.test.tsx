@@ -173,5 +173,23 @@ describe("moderasyon panosu yetki bazlı kuyruk sayaçları", () => {
     expect(withCapability).toContain(">9</p>");
     expect(withCapability).toContain("Açık itiraz");
     expect(withCapability).toContain(">10</p>");
+
+    mocks.getModerationDashboard.mockResolvedValueOnce({
+      openReports: 2,
+      reports24h: 3,
+      openContactMessages: 0,
+      openRevivalRequests: 0,
+      openAppeals: 0,
+      hiddenEntries: 5,
+      hiddenTopics: 6,
+      suspendedUsers: 7,
+      actions24h: 8,
+    });
+    const withZeroQueues = renderToStaticMarkup(await ModerationPage());
+    expect(withZeroQueues).toContain('href="/moderasyon/iletisim"');
+    expect(withZeroQueues).toMatch(/Açık iletişim<\/a><\/p><p[^>]*>0<\/p>/);
+    expect(withZeroQueues).toMatch(/Açık canlandırma<\/a><\/p><p[^>]*>0<\/p>/);
+    expect(withZeroQueues).toMatch(/Açık itiraz<\/a><\/p><p[^>]*>0<\/p>/);
+    expect(withZeroQueues.match(/href="\/moderasyon\/canlandirma"/g)).toHaveLength(2);
   });
 });
