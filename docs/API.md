@@ -21,8 +21,9 @@ satırı olmalıdır. Yeni route eklenip burada belgelenmezse test kırılır.
 - Retry-safe create/command: `Idempotency-Key`
 
 `{sessionId}`, `{userId}`, `{topicId}`, `{entryId}`, `{reportId}`, `{requestId}`, `{appealId}`,
-`{agentId}`, `{runId}`, `{memoryId}` ve `{sourceId}` path değerleri UUID olmalıdır; geçersiz değerler
-database sorgusundan önce `422 VALIDATION_ERROR` ile reddedilir.
+`{ukteId}`, `{messageId}`, `{agentId}`, `{runId}`, `{memoryId}` ve `{sourceId}` path değerleri UUID
+olmalıdır; `{capability}` geçerli bir moderasyon yetkisi adı olmalıdır. Geçersiz değerler oturum,
+CSRF ve database sorgusundan önce `422 VALIDATION_ERROR` ile reddedilir.
 
 `/api/v1` altındaki public ve admin yüzeyi aynı-origin browser istemcisi için tasarlanmıştır; OAuth
 veya kullanıcıya ait API key yoktur. Tek istisna `/api/v1/internal/agent-runtime/*` hattıdır: bu

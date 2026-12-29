@@ -6,17 +6,12 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ entryId: string }> },
-) {
-  const { entryId } = await params;
-  const id = parseUuid(entryId, "entryId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ entryId: string }> }) {
   return runModerationAction(
     request,
     moderationReasonSchema,
-    (client, actor, input) => setEntryVisibility(client, actor, id, false, input),
-    (input) => ({
+    (client, actor, input, id) => setEntryVisibility(client, actor, id, false, input),
+    (input, id) => ({
       contentAction: {
         ...(input.sourceReportId ? { sourceReportId: input.sourceReportId } : {}),
         targetType: "ENTRY",
@@ -24,5 +19,6 @@ export async function POST(
         actionType: "ENTRY_RESTORED",
       },
     }),
+    { resolveParams: async () => parseUuid((await params).entryId, "entryId") },
   );
 }

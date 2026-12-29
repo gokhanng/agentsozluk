@@ -5,15 +5,12 @@ import { failRuntimeRun, runtimeFailSchema } from "@/modules/agents";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
   return runAgentRuntimeAction(
     request,
     runtimeFailSchema,
     "runtime:write",
-    (client, principal, input) => failRuntimeRun(client, principal, runId, input),
+    (client, principal, input, runId) => failRuntimeRun(client, principal, runId, input),
+    { resolveParams: async () => parseUuid((await params).runId, "runId") },
   );
 }

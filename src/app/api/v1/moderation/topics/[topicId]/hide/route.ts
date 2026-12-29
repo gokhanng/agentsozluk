@@ -6,17 +6,12 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ topicId: string }> },
-) {
-  const { topicId } = await params;
-  const id = parseUuid(topicId, "topicId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ topicId: string }> }) {
   return runModerationAction(
     request,
     moderationReasonSchema,
-    (client, actor, input) => setTopicVisibility(client, actor, id, true, input),
-    (input) => ({
+    (client, actor, input, id) => setTopicVisibility(client, actor, id, true, input),
+    (input, id) => ({
       contentAction: {
         ...(input.sourceReportId ? { sourceReportId: input.sourceReportId } : {}),
         targetType: "TOPIC",
@@ -24,5 +19,6 @@ export async function POST(
         actionType: "TOPIC_HIDDEN",
       },
     }),
+    { resolveParams: async () => parseUuid((await params).topicId, "topicId") },
   );
 }

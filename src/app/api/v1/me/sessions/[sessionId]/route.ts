@@ -13,9 +13,8 @@ export function DELETE(
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
   return runApi(request, async (context) => {
+    const sessionId = parseUuid((await params).sessionId, "sessionId");
     const session = await csrfSession(request);
-    const { sessionId: rawSessionId } = await params;
-    const sessionId = parseUuid(rawSessionId, "sessionId");
     await endOwnedSession(getDatabase(), session.userId, sessionId);
     const currentSession = sessionId === session.id;
     const response = success({ revoked: true, currentSession }, context);

@@ -110,7 +110,7 @@ export async function replayRuntimeLeaseIdempotencyTombstone(
   return { ...root, data: { ...data, run: replayedRun } };
 }
 
-interface RuntimeActionIdempotencyOptions<T> {
+interface RuntimeActionIdempotencyOptions<T, P = undefined> {
   /** Verilirse bu aksiyonun transaction süresi loglanır (bugün yalnız lease). */
   transactionTelemetryLabel?: string;
   storedBodyTransform?: (body: JsonValue) => JsonValue;
@@ -120,16 +120,23 @@ interface RuntimeActionIdempotencyOptions<T> {
     input: T,
     body: JsonValue,
   ) => JsonValue | Promise<JsonValue>;
+  resolveParams?: () => Promise<P> | P;
 }
 
-export function runAgentRuntimeAction<T>(
+export function runAgentRuntimeAction<T, P = undefined>(
   request: NextRequest,
   schema: ZodType<T>,
   requiredScope: RuntimeScope,
-  action: (client: DatabaseExecutor, principal: RuntimePrincipal, input: T) => Promise<unknown>,
-  options: RuntimeActionIdempotencyOptions<T> = {},
+  action: (
+    client: DatabaseExecutor,
+    principal: RuntimePrincipal,
+    input: T,
+    params: NoInfer<P>,
+  ) => Promise<unknown>,
+  options: RuntimeActionIdempotencyOptions<T, P> = {},
 ) {
   return runApi(request, async (context) => {
+    const resolvedParams = (options.resolveParams ? await options.resolveParams() : undefined) as P;
     const replayedBodyTransform = options.replayedBodyTransform;
     const authInput = authenticationInput(request, context.requestId, requiredScope);
     const principal = await authenticateRuntimeRequest(getDatabase(), authInput);
@@ -153,7 +160,7 @@ export function runAgentRuntimeAction<T>(
           : {}),
       },
       async (client) => {
-        const result = await action(client, principal, input);
+        const result = await action(client, principal, input, resolvedParams);
         if (isProductionRolloutRuntimeMutationBlocked(result))
           return NextResponse.json(
             {
@@ -180,7 +187,7 @@ export function runAgentRuntimeAction<T>(
   });
 }
 
-export function runAgentRuntimeRead(
+export function runAgentRuntimeRead<P = undefined>(
   request: NextRequest,
   requiredScope: RuntimeScope,
   action: (
@@ -188,9 +195,12 @@ export function runAgentRuntimeRead(
     principal: RuntimePrincipal,
     workerId: string,
     leaseToken: string,
+    params: NoInfer<P>,
   ) => Promise<unknown>,
+  resolveParams?: () => Promise<P> | P,
 ) {
   return runApi(request, async (context) => {
+    const resolvedParams = (resolveParams ? await resolveParams() : undefined) as P;
     const principal = await authenticateRuntimeRequest(
       getDatabase(),
       authenticationInput(request, context.requestId, requiredScope),
@@ -198,7 +208,10 @@ export function runAgentRuntimeRead(
     await rateLimitRuntime(principal);
     const workerId = runtimeWorkerIdSchema.parse(request.headers.get("x-agent-worker-id"));
     const leaseToken = runtimeLeaseTokenSchema.parse(request.headers.get("x-agent-lease-token"));
-    return success(await action(getDatabase(), principal, workerId, leaseToken), context);
+    return success(
+      await action(getDatabase(), principal, workerId, leaseToken, resolvedParams),
+      context,
+    );
   });
 }
 

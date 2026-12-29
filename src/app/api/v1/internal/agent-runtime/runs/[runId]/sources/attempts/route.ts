@@ -5,15 +5,13 @@ import { recordRuntimeSourceAttempt, runtimeSourceAttemptSchema } from "@/module
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ runId: string }> },
-) {
-  const runId = parseUuid((await params).runId, "runId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ runId: string }> }) {
   return runAgentRuntimeAction(
     request,
     runtimeSourceAttemptSchema,
     "runtime:write",
-    (client, principal, input) => recordRuntimeSourceAttempt(client, principal, runId, input),
+    (client, principal, input, runId) =>
+      recordRuntimeSourceAttempt(client, principal, runId, input),
+    { resolveParams: async () => parseUuid((await params).runId, "runId") },
   );
 }

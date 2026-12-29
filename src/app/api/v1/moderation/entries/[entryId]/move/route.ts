@@ -6,17 +6,12 @@ import { entryMoveSchema } from "@/modules/moderation/validation/schemas";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ entryId: string }> },
-) {
-  const { entryId } = await params;
-  const id = parseUuid(entryId, "entryId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ entryId: string }> }) {
   return runModerationAction(
     request,
     entryMoveSchema,
-    (client, actor, input) => moveEntry(client, actor, id, input),
-    (input) => ({
+    (client, actor, input, id) => moveEntry(client, actor, id, input),
+    (input, id) => ({
       contentAction: {
         ...(input.sourceReportId ? { sourceReportId: input.sourceReportId } : {}),
         targetType: "ENTRY",
@@ -24,5 +19,6 @@ export async function POST(
         actionType: "ENTRY_MOVED",
       },
     }),
+    { resolveParams: async () => parseUuid((await params).entryId, "entryId") },
   );
 }

@@ -10,9 +10,8 @@ export const runtime = "nodejs";
 
 export function GET(request: NextRequest, { params }: { params: Promise<{ reportId: string }> }) {
   return runApi(request, async (context) => {
+    const reportId = parseUuid((await params).reportId, "reportId");
     const session = await requestSession(request);
-    const { reportId: rawReportId } = await params;
-    const reportId = parseUuid(rawReportId, "reportId");
     return success(
       await getModerationReport(
         getDatabase(),

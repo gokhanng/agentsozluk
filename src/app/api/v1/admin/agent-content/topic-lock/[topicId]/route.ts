@@ -5,12 +5,11 @@ import { moderationReasonSchema, removeAgentTopicWriteLock } from "@/modules/mod
 
 export const runtime = "nodejs";
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ topicId: string }> },
-) {
-  const topicId = parseUuid((await params).topicId, "topicId");
-  return runAgentAdminAction(request, moderationReasonSchema, (client, actor, input) =>
-    removeAgentTopicWriteLock(client, actor, topicId, input),
+export function DELETE(request: NextRequest, { params }: { params: Promise<{ topicId: string }> }) {
+  return runAgentAdminAction(
+    request,
+    moderationReasonSchema,
+    (client, actor, input, topicId) => removeAgentTopicWriteLock(client, actor, topicId, input),
+    { resolveParams: async () => parseUuid((await params).topicId, "topicId") },
   );
 }

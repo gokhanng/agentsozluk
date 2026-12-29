@@ -6,16 +6,12 @@ import { reportDecisionSchema } from "@/modules/moderation/validation/schemas";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ reportId: string }> },
-) {
-  const { reportId } = await params;
-  const id = parseUuid(reportId, "reportId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ reportId: string }> }) {
   return runModerationAction(
     request,
     reportDecisionSchema,
-    (client, actor, input) => decideReport(client, actor, id, "ACCEPTED", input),
-    { reportDecisionId: id },
+    (client, actor, input, id) => decideReport(client, actor, id, "ACCEPTED", input),
+    (_input, id) => ({ reportDecisionId: id }),
+    { resolveParams: async () => parseUuid((await params).reportId, "reportId") },
   );
 }

@@ -6,20 +6,19 @@ import { redactCreationCredential } from "@/modules/agents/domain/credential";
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ agentId: string }> },
-) {
-  const agentId = parseUuid((await params).agentId, "agentId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ agentId: string }> }) {
   return runAgentAdminAction(
     request,
     runtimeCredentialRotationSchema,
-    async (client, actor, input) => {
+    async (client, actor, input, agentId) => {
       const result = await rotateAgentCredential(client, actor, agentId, input);
       return result.runtimeEnrollmentManaged
         ? { ...result, credential: null, credentialShownOnce: false }
         : result;
     },
-    { storedBodyTransform: redactCreationCredential },
+    {
+      storedBodyTransform: redactCreationCredential,
+      resolveParams: async () => parseUuid((await params).agentId, "agentId"),
+    },
   );
 }

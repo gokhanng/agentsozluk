@@ -6,16 +6,12 @@ import { entryReviewDecisionSchema } from "@/modules/moderation/validation/schem
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ requestId: string }> },
-) {
-  const { requestId: rawRequestId } = await params;
-  const requestId = parseUuid(rawRequestId, "requestId");
+export function POST(request: NextRequest, { params }: { params: Promise<{ requestId: string }> }) {
   return runEntryReviewDecisionAction(
     request,
-    { requestId },
+    async () => ({ requestId: parseUuid((await params).requestId, "requestId") }),
     entryReviewDecisionSchema,
-    (client, actor, input) => decideEntryRevival(client, actor, requestId, "ACCEPTED", input),
+    (client, actor, input, target) =>
+      decideEntryRevival(client, actor, target.requestId, "ACCEPTED", input),
   );
 }

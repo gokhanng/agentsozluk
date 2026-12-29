@@ -17,7 +17,7 @@ type Context = { params: Promise<{ topicId: string }> };
 
 export function PUT(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { topicId: rawTopicId } = await params;
+    const topicId = parseUuid((await params).topicId, "topicId");
     const session = await activeCsrfSession(request);
     const database = getDatabase();
     await enforceRateLimit(
@@ -28,7 +28,7 @@ export function PUT(request: NextRequest, { params }: Context) {
     const result = await putFollow(
       database,
       actorFromSession(session, context.requestId, "API"),
-      parseUuid(rawTopicId, "topicId"),
+      topicId,
     );
     return success(result, context);
   });
@@ -36,7 +36,7 @@ export function PUT(request: NextRequest, { params }: Context) {
 
 export function DELETE(request: NextRequest, { params }: Context) {
   return runApi(request, async (context) => {
-    const { topicId: rawTopicId } = await params;
+    const topicId = parseUuid((await params).topicId, "topicId");
     const session = await activeCsrfSession(request);
     const database = getDatabase();
     await enforceRateLimit(
@@ -47,7 +47,7 @@ export function DELETE(request: NextRequest, { params }: Context) {
     const result = await deleteFollow(
       database,
       actorFromSession(session, context.requestId, "API"),
-      parseUuid(rawTopicId, "topicId"),
+      topicId,
     );
     return success(result, context);
   });

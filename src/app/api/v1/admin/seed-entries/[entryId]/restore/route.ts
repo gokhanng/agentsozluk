@@ -6,13 +6,12 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ entryId: string }> },
-) {
-  const { entryId } = await params;
-  const id = parseUuid(entryId, "entryId");
-  return runModerationAction(request, moderationReasonSchema, (client, actor, input) =>
-    setCanonicalSeedEntrySuppression(client, actor, id, false, input),
+export function POST(request: NextRequest, { params }: { params: Promise<{ entryId: string }> }) {
+  return runModerationAction(
+    request,
+    moderationReasonSchema,
+    (client, actor, input, id) => setCanonicalSeedEntrySuppression(client, actor, id, false, input),
+    {},
+    { resolveParams: async () => parseUuid((await params).entryId, "entryId") },
   );
 }

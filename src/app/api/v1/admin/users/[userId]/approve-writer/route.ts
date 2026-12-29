@@ -8,20 +8,19 @@ import { moderationReasonSchema } from "@/modules/moderation/validation/schemas"
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ userId: string }> },
-) {
-  const { userId } = await params;
+export function POST(request: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
   return runModerationAction(
     request,
     moderationReasonSchema,
-    (client, actor, input) => approveUserWriter(client, actor, parseUuid(userId, "userId"), input),
-    () => ({ adminOnly: true, targetUserId: parseUuid(userId, "userId") }),
-    () => {
-      // Alım kapalıyken kayıtlı bir onayın tekrar oynatılması da reddedilir (Astra, #365).
-      if (!writerIntakeOpen())
-        throw new AppError("WRITER_INTAKE_CLOSED", 409, WRITER_INTAKE_CLOSED_MESSAGE);
+    (client, actor, input, targetUserId) => approveUserWriter(client, actor, targetUserId, input),
+    (_input, targetUserId) => ({ adminOnly: true, targetUserId }),
+    {
+      resolveParams: async () => parseUuid((await params).userId, "userId"),
+      commandGate: () => {
+        // Alım kapalıyken kayıtlı bir onayın tekrar oynatılması da reddedilir (Astra, #365).
+        if (!writerIntakeOpen())
+          throw new AppError("WRITER_INTAKE_CLOSED", 409, WRITER_INTAKE_CLOSED_MESSAGE);
+      },
     },
   );
 }

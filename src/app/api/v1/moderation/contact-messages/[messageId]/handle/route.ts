@@ -6,13 +6,12 @@ import { contactMessageHandleSchema } from "@/modules/contact/validation/schemas
 
 export const runtime = "nodejs";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ messageId: string }> },
-) {
-  const { messageId } = await params;
-  const id = parseUuid(messageId, "messageId");
-  return runModerationAction(request, contactMessageHandleSchema, (client, actor, input) =>
-    resolveContactMessage(client, actor, id, input),
+export function POST(request: NextRequest, { params }: { params: Promise<{ messageId: string }> }) {
+  return runModerationAction(
+    request,
+    contactMessageHandleSchema,
+    (client, actor, input, id) => resolveContactMessage(client, actor, id, input),
+    {},
+    { resolveParams: async () => parseUuid((await params).messageId, "messageId") },
   );
 }

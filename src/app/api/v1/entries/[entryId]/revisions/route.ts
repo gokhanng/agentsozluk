@@ -10,12 +10,12 @@ export const runtime = "nodejs";
 
 export function GET(request: NextRequest, { params }: { params: Promise<{ entryId: string }> }) {
   return runApi(request, async (context) => {
-    const { entryId: rawEntryId } = await params;
+    const entryId = parseUuid((await params).entryId, "entryId");
     const session = await requestSession(request);
     const pagination = paginationFrom(new URL(request.url));
     const result = await getEntryRevisions(
       getDatabase(),
-      parseUuid(rawEntryId, "entryId"),
+      entryId,
       {
         userId: session.userId,
         role: session.user.role,
