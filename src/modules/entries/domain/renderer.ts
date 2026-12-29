@@ -1,7 +1,7 @@
 import { linkifyit, type Match } from "linkify-it";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import { publicProfileUrl } from "@/modules/indexing/domain/public-seo";
-import { parseUnopenedTopicSegment, unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { resolveUnopenedTopicTitle, unopenedTopicUrl } from "@/lib/routing/public-urls";
 
 export type EntryToken =
   | { type: "text"; text: string }
@@ -130,12 +130,7 @@ export function tokenizeEntryBody(body: string, references: ReferenceIndex = {})
         // Karşılığı olmayan bir bkz aramaya değil başlığın kendi adresine gider:
         // açılmamış başlık artık gerçek bir sayfa ve orada ilk entry yazılabiliyor.
         else {
-          let title: string | null = null;
-          try {
-            title = parseUnopenedTopicSegment(encodeURIComponent(parsed.targetTitle));
-          } catch {
-            // Bozuk UTF-16 metni URL kodlayıcısının render akışını kesmemeli.
-          }
+          const title = resolveUnopenedTopicTitle(parsed.targetTitle);
           if (title)
             tokens.push({
               type: "topic",

@@ -14066,3 +14066,57 @@ atlanıyor. `unref()` davranışı ve `runOnce()` / işlem hattı sözleşmesi d
 - **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` olarak dokunulmadan
   kaldı. B aşamasındaki durma kararı sürüyor; bu değişiklik dağıtım onayı vermez ve boş
   kuyruktaki `3.096` iş sorgusu sıklığını değiştirmez.
+
+### 29 Aralık 2026 · Ortak başlık doğrulaması, savepoint kurtarması ve arama rota uyumu
+
+Dal `fix/topic-title-limit-and-savepoint`, taban `7919cd790cab1204d28fb8a1644f8df7c14482b7`,
+hakemli kod SHA'sı `4348baf6a30ab362f5f47943d85c52cf380ef9a3`.
+
+- **İşlem yalıtımı ve erken doğrulama (`src/lib/db/transaction.ts`,
+  `src/modules/agents/application/action-executor.ts`):** `inIsolatedTransaction` ile
+  PostgreSQL `SAVEPOINT app_isolated_work` yalıtımı eklendi. `WeakSet` ve işlem-yerel
+  atomik GUC (`app.isolated_work_active`, `is_local = true`) ile `PrismaClient`
+  proxy'sine dokunmadan yeniden giriş engelleniyor. Başarısız rollback için
+  `IsolatedTransactionRollbackError` kapanmış işlemde fallback kilit denemeden özgün
+  hatayı koruyor. `CREATE_TOPIC_WITH_ENTRY` için erken `topicTitleSchema` denetimi
+  eklendi ve `RuntimeActionRejectionError` yaşam defteri sözleşmesi `PROPOSED → REJECTED`
+  olarak belgelendi.
+- **Kayıt öncesi güvenlik (`src/modules/agents/validation/runtime-schemas.ts`):**
+  `runtimeActionInputSchema.title` JSONB yazımından önce `/[\u0000\p{Cs}]/u` reddeder;
+  ham `max(120)` ve geçerli astral emojiler korunur.
+- **Ortak başlık doğrulaması (`src/modules/topics/domain/normalization.ts`,
+  `src/modules/topics/validation/schemas.ts`, `src/modules/topics/application/topics.ts`):**
+  Sıfır bağımlılıklı saf `validateTopicTitle` ve `parseValidTopicTitle` eklendi. Karakter
+  silmeden önce ham girdide `/[\u0000\p{Cs}]/u` denetimi yapılır; boşluk (`[\s\u2800]+`)
+  katlamasından önce BOM (`U+FEFF`) ve bidi/görünmez temizliği uygulanır; temizlik sonrası
+  yeniden NFKC bileştirme (eşgüçlü normalizasyon) yapılır. Hem `displayTitle` hem
+  `normalizedTitle` üzerinde sayısal son ek (`--[0-9]+$`) ve `2–100` kod noktası sınırı
+  zorlanır.
+- **Rota ve arama uyumu (`src/lib/routing/public-urls.ts`,
+  `src/modules/entries/domain/renderer.ts`, `src/modules/search/domain/normalization.ts`,
+  `src/modules/search/application/suggest.ts`, `src/app/ara/page.tsx`,
+  `src/components/search/search-autocomplete.tsx`):** Ayrılmış segmentler (`"."`, `".."`,
+  `"ac"`), sayısal permalink / UUID / `2048` URL sınırı ve ortak başlık doğrulamasını
+  birleştiren `resolveUnopenedTopicTitle` eklendi. Unicode kod noktası kesimi
+  (`truncateSearchQuery`), `/ara` yeniden gönderim kimlik değişmezliği, otomatik
+  tamamlamada ayrık vekil / NUL koruması, kırpılmış sorguda klavye seçiminin korunması ve
+  geç tamamlanan iptal edilmiş `fetch` yanıtlarının yok sayılması uygulandı. İstemci
+  paketine Zod/Prisma/sunucu sızıntısı yok.
+- **Bağımsız hakem:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur),
+  11 tur — nihai karar **`GO`** (`4348baf6a30ab362f5f47943d85c52cf380ef9a3`, taban
+  `7919cd790cab1204d28fb8a1644f8df7c14482b7`). 11. turda `79.458` girdi içinde kabul
+  edilen `46.091` başlıkta kimlik ayrışması veya bağlantı kaybı `0`, `2.064` ayrılmış
+  rota örneğinin tamamı reddedildi; boşluk değişimi ve geç iptal dalları doğrulandı;
+  esbuild istemci import kapanışında Zod/Prisma/sunucu sızıntısı bulunmadı.
+- **Yerel doğrulama (`4348baf6`):** 13 birim test dosyası `161/161`, geçici PG16.14
+  üzerinde `tests/integration/agent-runtime-api.test.ts` hedefli `18/18` (`200` atlandı)
+  ve `tests/integration/topics-entries-interactions.test.ts` `89/89`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı.
+- **Engelleyici olmayan iki takip notu (ayrı takip):** (1)
+  `src/modules/entries/domain/entry.ts:8` `entries."normalizedBody"` içinde ZWJ korurken
+  `normalizeSearchQuery` kaldırdığından `👩‍💻` gibi ZWJ içeren entry metni aramalarında
+  eşleşme farkı riski; (2) `main` üzerinde önceden mevcut olan, `zzzq → zzzqx → zzzq`
+  200 ms içinde yazılıp `ArrowDown` yapıldığında yenilenen yanıtın `activeIndex`'i
+  sıfırlaması (`src/components/search/search-autocomplete.tsx:108`).
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı.
+  B aşamasındaki durma kararı sürüyor; bu değişiklik dağıtım onayı vermez.

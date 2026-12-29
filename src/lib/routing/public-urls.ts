@@ -1,3 +1,8 @@
+import {
+  TOPIC_TITLE_BIDI_CONTROL_PATTERN,
+  validateTopicTitle,
+} from "@/modules/topics/domain/normalization";
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const PUBLIC_ID_PATTERN = /^[1-9]\d*$/u;
 
@@ -39,6 +44,7 @@ export function parseTopicRouteReference(segment: string): TopicRouteReference |
  * yüzden geçerli hiçbir başlığa değmeyecek kadar geniş tutuldu.
  */
 const UNOPENED_TOPIC_SEGMENT_MAX_LENGTH = 2048;
+const RESERVED_UNOPENED_TOPIC_SEGMENTS = new Set([".", "..", "ac"]);
 
 /**
  * Henüz açılmamış başlığın adresi. `slug--id` şeması ancak başlık yazıldıktan
@@ -71,9 +77,57 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
   } catch {
     return null;
   }
-  if (/\p{Cc}/u.test(decoded)) return null;
-  const title = decoded.normalize("NFKC").trim().replaceAll(/\s+/gu, " ");
-  return title.length === 0 ? null : title;
+  if (/[\p{Cc}\p{Cs}]/u.test(decoded)) return null;
+  const title = decoded
+    .normalize("NFKC")
+    .replaceAll(TOPIC_TITLE_BIDI_CONTROL_PATTERN, "")
+    .replaceAll(/\ufeff/gu, "")
+    .normalize("NFKC")
+    .replaceAll(/[\s\u2800]+/gu, " ")
+    .trim();
+  const encodedTitle = encodeURIComponent(title);
+  if (
+    title.length === 0 ||
+    RESERVED_UNOPENED_TOPIC_SEGMENTS.has(title) ||
+    encodedTitle.length > UNOPENED_TOPIC_SEGMENT_MAX_LENGTH ||
+    parseTopicRouteReference(title) !== null ||
+    parseTopicRouteReference(encodedTitle) !== null ||
+    /--[0-9]+$/u.test(title)
+  ) {
+    return null;
+  }
+  return title;
+}
+
+/**
+ * Metni açılmamış başlık rotasının kurallarından geçirir; geçerli değilse veya
+ * ayrılmış bir rotayla çakışıyorsa `null` döner. Bozuk UTF-16 metinde fırlatmaz.
+ */
+export function resolveUnopenedTopicTitle(rawTitle: string): string | null {
+  let segmentTitle: string | null;
+  try {
+    segmentTitle = parseUnopenedTopicSegment(encodeURIComponent(rawTitle));
+  } catch {
+    return null;
+  }
+  if (!segmentTitle) return null;
+  const validated = validateTopicTitle(segmentTitle);
+  if (validated.issues.length > 0) return null;
+  const { displayTitle: validTitle, normalizedTitle } = validated;
+  if (
+    RESERVED_UNOPENED_TOPIC_SEGMENTS.has(normalizedTitle) ||
+    parseTopicRouteReference(normalizedTitle) !== null ||
+    parseTopicRouteReference(encodeURIComponent(normalizedTitle)) !== null
+  ) {
+    return null;
+  }
+  try {
+    return parseUnopenedTopicSegment(encodeURIComponent(validTitle)) === validTitle
+      ? validTitle
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export type EntryRouteReference =

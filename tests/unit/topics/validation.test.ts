@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
-import { parseProposedTopicTitle, topicCreateSchema } from "@/modules/topics/validation/schemas";
+import { createTopicSlug, normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import {
+  parseProposedTopicTitle,
+  topicCreateSchema,
+  topicTitleSchema,
+} from "@/modules/topics/validation/schemas";
 
 describe("topic validation", () => {
   it("rejects titles that collide with numeric permalink syntax after normalization", () => {
-    for (const title of ["kimlik--123", "  kimlik--１２３  "])
+    for (const title of [
+      "kimlik--123",
+      "  kimlik--１２３  ",
+      "deneme--12\u200b",
+      "deneme--1\u200d2",
+      "deneme--1\u034f2",
+      "deneme--12\ufe0f",
+      "deneme--1\ufeff2",
+    ]) {
+      expect(topicTitleSchema.safeParse(title).success).toBe(false);
       expect(parseProposedTopicTitle(title)).toBeNull();
+    }
     expect(parseProposedTopicTitle("kimlik-123")).toBe("kimlik-123");
   });
   it("preserves a cleaned display title while validating its normalized form", () => {
@@ -96,9 +110,39 @@ describe("topic validation", () => {
     const shown = parseProposedTopicTitle("gürültü\u200d");
     expect(shown).toBe("gürültü\u200d");
     expect(normalizeTopicTitle(shown ?? "")).toBe(normalizeTopicTitle("gürültü"));
+    expect(parseProposedTopicTitle("kalp \u2764\ufe0f")).toBe("kalp \u2764\ufe0f");
   });
 
   it("still rejects a title that is only invisible characters", () => {
-    expect(parseProposedTopicTitle("\u202e\u200b")).toBeNull();
+    for (const invisible of ["\u202e\u200b", "\u034f\u034f", "\ufe0f\ufe0f", "\u3164\u3164"]) {
+      expect(topicTitleSchema.safeParse(invisible).success).toBe(false);
+      expect(parseProposedTopicTitle(invisible)).toBeNull();
+    }
+  });
+
+  it("rejects control characters, Braille blank evasions, and single recomposed letters while folding interior Braille blanks", () => {
+    for (const invalid of [
+      "\u0001\u0002",
+      "deneme--12\u0001",
+      "deneme--12\u0085",
+      "\u2800\u2800",
+      "deneme--12\u2800",
+      "u\u034f\u0308",
+      "u\ufe0f\u0308",
+      "u\ufeff\u0308",
+      "\ufeff\ufeff",
+      "ab\ud800\ufeff\udc00",
+      "ab\ud800\u202e\udc00",
+    ]) {
+      expect(topicTitleSchema.safeParse(invalid).success).toBe(false);
+      expect(parseProposedTopicTitle(invalid)).toBeNull();
+    }
+    expect(parseProposedTopicTitle("🌊 dalga boyu")).toBe("🌊 dalga boyu");
+    expect(parseProposedTopicTitle("a\u2800b")).toBe("a b");
+    for (const bomTitle of ["T\ufeffürkiye", "Tu\ufeff\u0308rkiye"]) {
+      expect(parseProposedTopicTitle(bomTitle)).toBe("Türkiye");
+      expect(normalizeTopicTitle(bomTitle)).toBe("türkiye");
+      expect(createTopicSlug(bomTitle)).toBe("turkiye");
+    }
   });
 });

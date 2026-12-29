@@ -3,15 +3,31 @@ import {
   escapeLikePattern,
   normalizeSearchQuery,
   shouldSearchDatabase,
+  truncateSearchQuery,
 } from "@/modules/search/domain/normalization";
 
 describe("search normalization", () => {
   it("normalizes Unicode, whitespace and Turkish case", () => {
     expect(normalizeSearchQuery("  İYİ   ＡGENT  ")).toBe("iyi agent");
+    expect(normalizeSearchQuery("a\ufeffc")).toBe("ac");
+    expect(normalizeSearchQuery("ac\u2800")).toBe("ac");
+    expect(normalizeSearchQuery("T\ufeffürkiye")).toBe("türkiye");
+    expect(normalizeSearchQuery("I\u202e\u0307zzzq")).toBe("izzzq");
+    expect(normalizeSearchQuery("I\u200d\u0307zzzq")).toBe("izzzq");
+    expect(normalizeSearchQuery(`${"❤️".repeat(49)}ﬃ`)).toBe(`${"❤".repeat(49)}ffi`);
+    expect([...normalizeSearchQuery(`${"❤️".repeat(49)}ﬃ`)]).toHaveLength(52);
+    expect(normalizeSearchQuery(`${"a".repeat(99)}${"\u200b".repeat(50)}b`)).toBe(
+      `${"a".repeat(99)}b`,
+    );
+    expect([...normalizeSearchQuery(`${"a".repeat(99)}${"\u200b".repeat(50)}b`)]).toHaveLength(100);
+    const emojiEdge = truncateSearchQuery(normalizeSearchQuery(`\u2800${"bir ".repeat(24)}ﬃ😀`));
+    expect(emojiEdge).not.toMatch(/\p{Cs}/u);
+    expect(() => encodeURIComponent(emojiEdge)).not.toThrow();
   });
 
   it("does not query the database outside the 2–100 character boundary", () => {
     expect(shouldSearchDatabase("a")).toBe(false);
+    expect(shouldSearchDatabase("\u2800\u2800")).toBe(false);
     expect(shouldSearchDatabase("ab")).toBe(true);
     expect(shouldSearchDatabase("a".repeat(100))).toBe(true);
     expect(shouldSearchDatabase("a".repeat(101))).toBe(false);

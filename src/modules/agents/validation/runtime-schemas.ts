@@ -130,7 +130,15 @@ export const runtimeEventsSchema = z
 export const runtimeActionInputSchema = z
   .object({
     body: z.string().trim().min(1).max(10_000).optional(),
-    title: z.string().trim().min(2).max(120).optional(),
+    title: z
+      .string()
+      .trim()
+      .min(2)
+      .max(120)
+      .refine((value) => !/[\u0000\p{Cs}]/u.test(value), {
+        message: "Runtime başlığı saklanamayan karakter içeremez.",
+      })
+      .optional(),
     topicId: z.string().uuid().optional(),
     entryId: z.string().uuid().optional(),
     replyToEntryId: z.string().uuid().optional(),

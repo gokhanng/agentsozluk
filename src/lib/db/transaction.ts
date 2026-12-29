@@ -69,3 +69,86 @@ export function inLockConflictRetryingTransaction<T>(
 ): Promise<T> {
   return inTransaction(client, work, { retryOnLockConflict: true });
 }
+
+/**
+ * Savepoint geri alımı başarısız olduğunda dış transaction güvenilir değildir;
+ * çağıran aynı transaction üzerinde kurtarma veya fallback denememelidir.
+ */
+export class IsolatedTransactionRollbackError extends Error {
+  constructor(
+    override readonly cause: unknown,
+    readonly rollbackError: unknown,
+  ) {
+    super("Isolated transaction savepoint rollback failed.", { cause });
+    this.name = "IsolatedTransactionRollbackError";
+  }
+}
+
+// Aynı transaction'da yardımcı yalnız sıralı kullanılabilir; iç içe/paralel giriş reddedilir.
+const activeIsolatedSavepoints = new WeakSet<TransactionClient>();
+
+/**
+ * Zaten açık bir transaction içindeyken alt işi PostgreSQL `SAVEPOINT` ile yalıtır;
+ * beklenmeyen SQL hataları dış transaction'ı `25P02` durumuna düşürmez.
+ */
+export async function inIsolatedTransaction<T>(
+  client: DatabaseExecutor,
+  work: (transaction: TransactionClient) => Promise<T>,
+): Promise<T> {
+  if ("$transaction" in client && typeof client.$transaction === "function") {
+    return inTransaction(client, work);
+  }
+  const transaction = client as TransactionClient;
+  if (activeIsolatedSavepoints.has(transaction)) {
+    throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
+  }
+  activeIsolatedSavepoints.add(transaction);
+  let acquiredOnDb = false;
+  try {
+    // Proxy veya sarmalayıcıları da aynı fiziksel PG transaction'ında yakalar; istemciye özellik yazılmaz.
+    const acquiredRows = await transaction.$queryRaw<Array<{ acquired: boolean }>>`
+      SELECT CASE
+        WHEN current_setting('app.isolated_work_active', true) = '1' THEN false
+        ELSE set_config('app.isolated_work_active', '1', true) = '1'
+      END AS acquired
+    `;
+    if (!acquiredRows[0]?.acquired) {
+      throw new Error("ISOLATED_TRANSACTION_SAVEPOINT_REENTRY");
+    }
+    acquiredOnDb = true;
+    await transaction.$executeRaw`SAVEPOINT app_isolated_work`;
+    let result: T;
+    try {
+      result = await work(transaction);
+      await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+    } catch (error) {
+      try {
+        await transaction.$executeRaw`ROLLBACK TO SAVEPOINT app_isolated_work`;
+        await transaction.$executeRaw`RELEASE SAVEPOINT app_isolated_work`;
+        await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+        acquiredOnDb = false;
+      } catch (rollbackError) {
+        throw new IsolatedTransactionRollbackError(error, rollbackError);
+      }
+      throw error;
+    }
+    try {
+      await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+      acquiredOnDb = false;
+    } catch (cleanupError) {
+      throw new IsolatedTransactionRollbackError(cleanupError, cleanupError);
+    }
+    return result;
+  } catch (error) {
+    if (acquiredOnDb && !(error instanceof IsolatedTransactionRollbackError)) {
+      try {
+        await transaction.$queryRaw`SELECT set_config('app.isolated_work_active', '0', true)`;
+      } catch {
+        // SAVEPOINT kurulumu başarısız olduysa özgün hatayı koru.
+      }
+    }
+    throw error;
+  } finally {
+    activeIsolatedSavepoints.delete(transaction);
+  }
+}

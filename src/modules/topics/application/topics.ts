@@ -36,6 +36,7 @@ import {
 } from "@/modules/indexing";
 import {
   parseProposedTopicTitle,
+  topicTitleSchema,
   type TopicCreateInput,
 } from "@/modules/topics/validation/schemas";
 
@@ -287,8 +288,15 @@ export async function createTopicWithFirstEntry(
     createdAt?: Date;
   } = {},
 ) {
-  const normalizedTitle = normalizeTopicTitle(input.title);
-  const title = input.title.normalize("NFKC").trim().replaceAll(/\s+/gu, " ");
+  const parsedTitle = topicTitleSchema.safeParse(input.title);
+  if (!parsedTitle.success)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      422,
+      parsedTitle.error.issues[0]?.message ?? "Başlık geçerli sınırlar içinde değil.",
+    );
+  const title = parsedTitle.data;
+  const normalizedTitle = normalizeTopicTitle(title);
   const canonicalCandidates = topicCanonicalSearchCandidates(title);
   return inTransaction(client, async (transaction) => {
     await requireApprovedWriter(transaction, actor.actorId);

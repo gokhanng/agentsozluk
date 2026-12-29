@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { resolveUnopenedTopicTitle, unopenedTopicUrl } from "@/lib/routing/public-urls";
 import { useAppRouter } from "@/lib/navigation/app-navigation";
 
 /**
@@ -66,10 +66,21 @@ export function SearchAutocomplete({
     setEnhanced(true);
   }, []);
 
+  const trimmedQuery = query.trim();
+
   useEffect(() => {
-    const term = query.trim();
-    if (characterLength(term) < MIN_QUERY_LENGTH) {
-      // 2 karakter altı: istek yok, açık liste varsa kapanır.
+    if (characterLength(trimmedQuery) < MIN_QUERY_LENGTH || /[\u0000\p{Cs}]/u.test(trimmedQuery)) {
+      // 2 karakter altı veya saklanamayan karakter: istek yok, açık liste varsa kapanır.
+      setSuggestions(null);
+      setSuggestedFor("");
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
+    let encodedTerm: string;
+    try {
+      encodedTerm = encodeURIComponent(trimmedQuery);
+    } catch {
       setSuggestions(null);
       setSuggestedFor("");
       setOpen(false);
@@ -77,26 +88,29 @@ export function SearchAutocomplete({
       return;
     }
     // `site-shell.tsx`'teki indeks yükleme deseni: her yeni istekten önce
-    // öncekini iptal et, `AbortError`'ı sessizce yut.
+    // öncekini iptal et, `AbortError`'ı ve geç çözülen eski yanıtları sessizce yut.
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void fetch(`/api/v1/search/suggest?q=${encodeURIComponent(term)}`, {
+      void fetch(`/api/v1/search/suggest?q=${encodedTerm}`, {
         signal: controller.signal,
       })
         .then(async (response) => {
+          if (controller.signal.aborted) return null;
           // 429 dâhil her başarısız yanıt aynı yola gider: öneri katmanı
           // sessizce kapanır, kullanıcıya hata basılmaz, form submit'i çalışır.
           if (!response.ok) throw new Error("SEARCH_SUGGEST_FAILED");
           return (await response.json()) as SuggestResponse;
         })
         .then((response) => {
+          if (controller.signal.aborted || response === null) return;
           setSuggestions({ topics: response.topics ?? [], users: response.users ?? [] });
-          setSuggestedFor(term);
+          setSuggestedFor(trimmedQuery);
           setActiveIndex(-1);
           // Sonuç gelene kadar focus başka yere gitmişse liste açılmaz.
           setOpen(inputElement.current === document.activeElement);
         })
         .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
           if (error instanceof DOMException && error.name === "AbortError") return;
           setSuggestions(null);
           setSuggestedFor("");
@@ -108,11 +122,12 @@ export function SearchAutocomplete({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [trimmedQuery]);
 
-  const topics = suggestions?.topics ?? [];
-  const users = suggestions?.users ?? [];
-  const noMatch = suggestions !== null && topics.length === 0 && users.length === 0;
+  const suggestionsAreCurrent = suggestions !== null && suggestedFor === trimmedQuery;
+  const topics = suggestionsAreCurrent ? suggestions.topics : [];
+  const users = suggestionsAreCurrent ? suggestions.users : [];
+  const noMatch = suggestionsAreCurrent && topics.length === 0 && users.length === 0;
   const topicOptions: Option[] = topics.map((topic, index) => ({
     id: `${inputId}-baslik-${index}`,
     label: topic.title,
@@ -123,15 +138,16 @@ export function SearchAutocomplete({
     label: user.username,
     url: user.url,
   }));
-  // Eşleşme yoksa keşif çıkmaza girmesin: aramadan doğrudan başlık açmaya geçiş.
-  const createOption: Option | null =
-    noMatch && suggestedFor.length > 0
-      ? {
-          id: `${inputId}-baslik-ac`,
-          label: `«${suggestedFor}» başlığını aç`,
-          url: unopenedTopicUrl(suggestedFor),
-        }
-      : null;
+  // Eşleşme yoksa keşif çıkmaza girmesin: yalnız rota sözleşmesinden geçen ifade için başlık açma.
+  const unopenedTitle =
+    noMatch && suggestedFor.length > 0 ? resolveUnopenedTopicTitle(suggestedFor) : null;
+  const createOption: Option | null = unopenedTitle
+    ? {
+        id: `${inputId}-baslik-ac`,
+        label: `«${unopenedTitle}» başlığını aç`,
+        url: unopenedTopicUrl(unopenedTitle),
+      }
+    : null;
   const options: Option[] = [
     ...topicOptions,
     ...userOptions,
@@ -261,7 +277,11 @@ export function SearchAutocomplete({
             : {})}
           {...(activeOption ? { "aria-activedescendant": activeOption.id } : {})}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const nextValue = event.target.value;
+            setQuery(nextValue);
+            if (nextValue.trim() !== trimmedQuery) setActiveIndex(-1);
+          }}
           onKeyDown={onKeyDown}
           onFocus={() => {
             if (options.length > 0) setOpen(true);

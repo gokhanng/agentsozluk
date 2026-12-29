@@ -26,9 +26,36 @@ describe("topic normalization", () => {
       ["mulligan", "mul\u00adligan"], // yumuşak tire
       ["anbean", "\ufeffanbean"], // BOM
       ["kritik yük", "kritik\u200c yük"], // ZWNJ
+      ["deneme--12", "deneme--1\u034f2"], // CGJ (Default_Ignorable_Code_Point)
+      ["deneme--12", "deneme--12\ufe0f"], // varyasyon seçicisi (VS16)
+      ["Türkiye", "T\u034fürkiye"], // CGJ
+      ["\u2764", "\u2764\ufe0f"], // kalp emojisi varyasyon seçicisi
+      ["Türkiye", "Tu\ufe0f\u0308rkiye"], // görünmez karakter sonrası NFKC yeniden bileştirme
+      ["Türkiye", "Tu\u034f\u0308rkiye"],
+      ["ü", "u\u034f\u0308"],
     ];
     for (const [plain, invisible] of cases)
       expect(normalizeTopicTitle(invisible)).toBe(normalizeTopicTitle(plain));
+  });
+
+  it("recomposes Unicode, folds Braille blank, keeps slugs aligned and is idempotent", () => {
+    expect([...normalizeTopicTitle("u\u034f\u0308")]).toEqual(["ü"]);
+    expect(normalizeTopicTitle("Tu\ufe0f\u0308rkiye")).toBe("türkiye");
+    expect(createTopicSlug("Tu\ufe0f\u0308rkiye")).toBe("turkiye");
+    expect(createTopicSlug("T\u200bürkiye")).toBe("turkiye");
+    expect(normalizeTopicTitle("\u2800\u2800")).toBe("");
+    expect(normalizeTopicTitle("deneme--12\u2800")).toBe("deneme--12");
+    expect(normalizeTopicTitle("a\u2800b")).toBe("a b");
+    for (const sample of [
+      "Tu\ufe0f\u0308rkiye",
+      "u\u034f\u0308",
+      "I\u0307stanbul",
+      "\u2800a\u2800b\u2800",
+      "kalp \u2764\ufe0f",
+    ]) {
+      const once = normalizeTopicTitle(sample);
+      expect(normalizeTopicTitle(once)).toBe(once);
+    }
   });
 
   it("keeps genuinely different titles apart after the invisible-character strip", () => {

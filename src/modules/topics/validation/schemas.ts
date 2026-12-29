@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { entryBodySchema } from "@/modules/entries/validation/schemas";
-import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { validateTopicTitle } from "@/modules/topics/domain/normalization";
 
 /*
   Yön denetimleri: gömme, geçersiz kılma ve yalıtım işaretleri (U+202A-202E,
@@ -13,26 +13,9 @@ import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
   gösterilen başlıkta korunur; onların kopya üretmesi `normalizeTopicTitle`
   içinde karşılaştırma anahtarından atılarak engellenir.
 */
-const bidiControlPattern = /[‎‏‪-‮⁦-⁩]/gu;
-
 export const topicTitleSchema = z.string().transform((input, context) => {
-  const displayTitle = input
-    .normalize("NFKC")
-    .replaceAll(bidiControlPattern, "")
-    .trim()
-    .replaceAll(/\r\n?|\n/gu, " ")
-    .replaceAll(/\s+/gu, " ");
-  const normalizedTitle = normalizeTopicTitle(displayTitle);
-  const length = [...normalizedTitle].length;
-  if (length < 2)
-    context.addIssue({ code: "custom", message: "Başlık en az 2 karakter olmalıdır." });
-  if (length > 100)
-    context.addIssue({ code: "custom", message: "Başlık en fazla 100 karakter olabilir." });
-  if (/--[0-9]+$/u.test(displayTitle))
-    context.addIssue({
-      code: "custom",
-      message: "Başlık sayısal içerik adresiyle aynı biçimde bitemez.",
-    });
+  const { displayTitle, issues } = validateTopicTitle(input);
+  for (const message of issues) context.addIssue({ code: "custom", message });
   return displayTitle;
 });
 

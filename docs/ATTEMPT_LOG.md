@@ -15978,3 +15978,45 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
 - **Tekrarlama:** Dinleyici sızıntısı testlerinde iç uygulama casusu (`removeEventListener`)
   yerine doğrudan `getEventListeners(signal, "abort")` ölç; tur ortası kapatma testlerinde
   ikinci asenkron işi bekleyen promise ile tutmadan kapanışı kanıtlanmış sayma.
+
+### 29 Aralık 2026 · Başlık sınırı, savepoint yalıtımı ve arama rota uyumu (11 tur Astra high GO)
+
+- **Dal / taban / incelenen SHA:** `fix/topic-title-limit-and-savepoint`, taban
+  `7919cd790cab1204d28fb8a1644f8df7c14482b7`, hakemli kod SHA'sı
+  `4348baf6a30ab362f5f47943d85c52cf380ef9a3`.
+- **11 tur hakem özeti (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - Tur 1 (`229aba31` → `1c90eb37`, `NO-GO`): başarısız savepoint rollback sonrası ölü
+    işlemde fallback kilit denemesi (`IsolatedTransactionRollbackError` ile kapatıldı),
+    `RuntimeActionRejectionError` yaşam defteri doküman uyuşmazlığı (`PROPOSED → REJECTED`),
+    gerçek HTTP `/actions/execute` `23514` + replay testi eksikliği, sabit savepoint yeniden
+    girişi ve görünmez karakterle `--[0-9]+$` kaçışı.
+  - Tur 2–3 (`1c90eb37` → `9b27ca9d` → `3456c87b`, `NO-GO`): Proxy yeniden girişi için
+    eklenen `Symbol` katmanının Prisma `6.19.3` paylaşılan `PrismaClient`'a sızıp eşzamanlı
+    bağımsız `$transaction` çağrılarını `ISOLATED_TRANSACTION_SAVEPOINT_REENTRY` ile
+    düşürmesi yakalandı → `Symbol` kaldırıldı, `WeakSet` + işlem-yerel PostgreSQL GUC
+    (`app.isolated_work_active`, `is_local = true`) ve gerçek PG16 eşzamanlı 2-transaction
+    bariyer testiyle çözüldü; temizlik sonrası NFKC bileştirme, `Cc` ve `U+2800` kapatıldı.
+  - Tur 4–6 (`3456c87b` → `6dfe05d2` → `00daa7f8` → `f299ae1d`, `NO-GO`):
+    `runtimeActionInputSchema.title` NUL/tekil vekil JSONB yazım riski, `U+FEFF` (BOM) ile
+    JS `\s` kesişimi, temizlik sırasında ayrık vekil birleşmesi (`ab\ud800\ufeff\udc00`),
+    `/baslik/ac` / `..` / `--12` rota çakışmaları ve NFKC `2048` taşması kapatıldı.
+  - Tur 7–11 (`f299ae1d` → `b0398ac5` → `a7400894` → `48b55d07` → `4348baf6`, 11. tur
+    **`GO`**): sıfır bağımlılıklı ortak `validateTopicTitle` +
+    `resolveUnopenedTopicTitle`, `truncateSearchQuery` (UTF-16 emoji kırılması `URIError`
+    engeli), `/ara` yeniden gönderim değişmezliği, otomatik tamamlamada ayrık vekil /
+    boşluk / geç iptal koruması doğrulandı.
+- **Yerel doğrulama ve kapsam:** `161/161` birim, PG16 `18/18` + `89/89`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` temiz; iki engelleyici olmayan takip
+  notu `STATUS.md`'ye işlendi; üretimde değişiklik yapılmadı.
+- **Tekrarlama:**
+  - Prisma `6.19.3` interactive `$transaction` proxy'sine `Reflect.defineProperty` /
+    `Symbol` yazma; paylaşılan `PrismaClient`'a sızıp bağımsız eşzamanlı işlemleri
+    engeller. Nesne kimliği için `WeakSet`, fiziksel işlem ayrımı için işlem-yerel GUC
+    (`set_config(..., ..., true)`) kullan ve iki eşzamanlı `$transaction` bariyer testi
+    ekle.
+  - Başlık/URL normalleştirmesinde `/[\u0000\p{Cs}]/u` denetimini karakter silmeden önce
+    ham girdide yap; JS `\s` ile kesişen tek görünmez karakter `U+FEFF` (BOM) olduğu için
+    boşluk katlamasından önce sil; görünmez karakter temizliğinden sonra yeniden NFKC
+    uygula.
+  - Arama ve otomatik tamamlama adaylarını küçük harfe/kesilmiş sorguya değil ortak
+    `resolveUnopenedTopicTitle` ve Unicode kod noktası kesimine (`Array.from`) bağla.

@@ -3,6 +3,7 @@ import {
   entryPublicUrl,
   parseEntryRouteReference,
   parseTopicRouteReference,
+  resolveUnopenedTopicTitle,
   topicEntryAnchorUrl,
   parseUnopenedTopicSegment,
   topicPublicUrl,
@@ -45,6 +46,51 @@ describe("public content URLs", () => {
     // Bozuk yüzde dizisi başlık değil, geçersiz adrestir.
     expect(parseUnopenedTopicSegment("100% pamuk")).toBeNull();
     expect(parseUnopenedTopicSegment("Büyük Harfli Başlık")).toBe("Büyük Harfli Başlık");
+    expect(parseUnopenedTopicSegment("T%EF%BB%BF%C3%BCrkiye")).toBe("Türkiye");
+    expect(parseUnopenedTopicSegment("deneme--1%EF%BB%BF2")).toBeNull();
+    expect(parseUnopenedTopicSegment("deneme--12%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("deneme--12")).toBeNull();
+    expect(parseUnopenedTopicSegment(".%EF%BB%BF.")).toBeNull();
+    expect(parseUnopenedTopicSegment(".")).toBeNull();
+    expect(parseUnopenedTopicSegment("..")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%EF%BB%BFc")).toBeNull();
+    expect(parseUnopenedTopicSegment("ac%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("ac")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%E2%80%AEc")).toBeNull();
+    expect(parseUnopenedTopicSegment("masum%E2%80%AEk%C3%B6t%C3%BC")).toBe("masumkötü");
+    for (const rejected of [
+      "ac",
+      "ac\u2800",
+      "a\ufeffc",
+      "a\u202ec",
+      "ab\ud800",
+      "a\u2800",
+      "a\u0301",
+      "a\u200b",
+      "deneme--1\u200d2",
+      "a".repeat(101),
+      "a\u200bc",
+      "AC",
+      ".\u200d.",
+      "00000000\u200b-0000-4000-8000-000000000101",
+    ]) {
+      expect(resolveUnopenedTopicTitle(rejected)).toBeNull();
+    }
+    expect(resolveUnopenedTopicTitle("T\ufeffürkiye")).toBe("Türkiye");
+    expect(resolveUnopenedTopicTitle("I\u202e\u0307zzzq")).toBe("İzzzq");
+    expect(
+      parseUnopenedTopicSegment(encodeURIComponent("\u200d".repeat(226) + "\ufdfa")),
+    ).toBeNull();
+    expect(parseUnopenedTopicSegment("00000000%EF%BB%BF-0000-4000-8000-000000000101")).toBeNull();
+    expect(parseTopicRouteReference("deneme--12")).toEqual({
+      kind: "public",
+      publicId: 12,
+      slug: "deneme",
+    });
+    expect(parseUnopenedTopicSegment("u%EF%BB%BF%CC%88")).toBe("ü");
+    expect(parseUnopenedTopicSegment("%EF%BB%BF%EF%BB%BF")).toBeNull();
+    expect(parseUnopenedTopicSegment("%E2%A0%80%E2%A0%80")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%E2%A0%80b")).toBe("a b");
   });
 
   it("refuses segments that cannot be a title", () => {
