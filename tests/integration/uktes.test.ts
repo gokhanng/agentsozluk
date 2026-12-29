@@ -249,16 +249,37 @@ describe("explicit human ukte requests with PostgreSQL", () => {
     const f = await fixture();
     const request = await createUkte(db, f.ownerActor, { title: "yeni bir kavram" });
     expect((await listPublicUktes(db, { viewerId: f.owner.id })).items[0]?.canWithdraw).toBe(true);
+    expect((await listPublicUktes(db, {})).items[0]).not.toHaveProperty("targetAvailable");
+    expect((await listAdminUktes(db, f.adminActor, { status: "OPEN" })).items[0]).toMatchObject({
+      id: request.id,
+      status: "OPEN",
+      targetAvailable: true,
+    });
     const topic = await f.topic("yeni bir kavram");
     expect((await listPublicUktes(db, {})).items).toEqual([]);
+    expect((await listAdminUktes(db, f.adminActor, { status: "OPEN" })).items[0]).toMatchObject({
+      id: request.id,
+      status: "OPEN",
+      targetAvailable: false,
+    });
     await db.topic.update({ where: { id: topic.id }, data: { status: "HIDDEN" } });
     expect((await listPublicUktes(db, {})).items).toEqual([]);
     expect(await db.ukteRequest.findUnique({ where: { id: request.id } })).toMatchObject({
       status: "OPEN",
       version: 1,
     });
-    // GET/list içerik veya durum değiştirmez; tarihçe admin görünümünde kalır.
-    expect((await listAdminUktes(db, f.adminActor, { status: "OPEN" })).items).toHaveLength(1);
+    // GET/list içerik veya durum değiştirmez; tarihçe admin görünümünde targetAvailable=false kalır.
+    expect((await listAdminUktes(db, f.adminActor, { status: "OPEN" })).items).toMatchObject([
+      { id: request.id, status: "OPEN", targetAvailable: false },
+    ]);
+    // Slug eşleşmesiyle karşılanan ukte de moderasyonda yazılabilir görünmez.
+    const slugUkte = await createUkte(db, f.ownerActor, { title: "j cut" });
+    await f.topic("j-cut");
+    const adminOpen = (await listAdminUktes(db, f.adminActor, { status: "OPEN" })).items;
+    expect(adminOpen.find((item) => item.id === slugUkte.id)).toMatchObject({
+      status: "OPEN",
+      targetAvailable: false,
+    });
   });
   it("hides and restores with fresh HUMAN ADMIN authority, CAS and an immutable audit trail", async () => {
     const f = await fixture();

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { SESSION_COOKIE_NAME } from "@/config/app";
 import { getDatabase } from "@/lib/db/client";
 import { AppError } from "@/lib/http/errors";
+import { authRouteWithNext, safeAuthReturnPath } from "@/lib/security/redirect";
 import { authenticateSession } from "@/modules/auth/application/sessions";
 
 export async function currentPageSession() {
@@ -14,14 +15,17 @@ export async function currentPageSession() {
   });
 }
 
-export async function requirePageSession() {
+export async function requirePageSession(returnPath?: string | null) {
   const session = await currentPageSession();
-  if (!session) redirect("/giris?next=/");
+  if (!session) {
+    const safeReturn = safeAuthReturnPath(returnPath);
+    redirect(safeReturn ? authRouteWithNext("/giris", safeReturn) : "/giris?next=/");
+  }
   return session;
 }
 
-export async function requireModerationPage() {
-  const session = await requirePageSession();
+export async function requireModerationPage(returnPath?: string | null) {
+  const session = await requirePageSession(returnPath);
   if (
     session.user.status !== "ACTIVE" ||
     (session.user.role !== "MODERATOR" && session.user.role !== "ADMIN")
@@ -56,8 +60,8 @@ export async function withModerationCapability<T>(load: () => Promise<T> | T): P
   }
 }
 
-export async function requireAgentAdminPage() {
-  const session = await requirePageSession();
+export async function requireAgentAdminPage(returnPath?: string | null) {
+  const session = await requirePageSession(returnPath);
   if (
     session.user.status !== "ACTIVE" ||
     session.user.kind !== "HUMAN" ||

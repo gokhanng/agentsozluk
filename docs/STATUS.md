@@ -14932,3 +14932,65 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 aktif sırasındaki engellenen
   yazar maddesi bu makbuzla kapandı; kapsam dışı mevcut takip notu: arama özetleri
   (`src/modules/search/repository/search.ts:132`, `src/app/ara/page.tsx:141`).
+
+## 29 Aralık 2026 — Kapalı yazar alımında ukte, hesap menüsü ve oturum dönüşü
+
+- **Kapsam ve sürüm:** dal `fix/closed-writer-intake-and-session-return`, taban
+  `cca89d49eb2131a3c4789ce6f018d80015391571`, 1. tur
+  `51d832fdbc2789153d3739b72771f266105ef903`, 2. tur
+  `68f548adfc9de7fc95733311c73f8b87584a9413` (20 dosya, `+775/−75`).
+- **Değişiklikler:**
+  - **Yetki ve hesap menüsü:** Prisma import'u olmayan `src/lib/auth/viewer.ts`
+    (`canWriteAsHuman`, `shellViewerFromSession`) eklendi; `src/app/layout.tsx`,
+    `src/app/ukteler/page.tsx` ve `src/app/moderasyon/ukteler/page.tsx` bu yardımcıyı
+    kullanır. `SiteShell` ve `AccountMenu` içinde `"Yeni başlık aç"` (`/baslik/ac`)
+    öğesi yalnız `viewer.canWrite` `true` iken render edilir (fail-closed gizli).
+  - **Ukte satırı ve hedef uygunluğu:** `src/modules/uktes/repository/uktes.ts` ortak
+    `ukteTargetAvailable` SQL koşulunu `openPublicUkte` ve `listUkteRecords` `SELECT`
+    projeksiyonunda yeniden kullanır (`WHERE` değişmedi; admin görünümü karşılanmış
+    `OPEN` tarihçesini korur). `src/modules/uktes/application/uktes.ts`
+    `targetAvailable: Boolean(row.targetAvailable)` alanını yalnız `admin` görünümüne
+    ekler; kamu `listPublicUktes` JSON şekli değişmez. `UkteList` `status` tipini
+    gerçek Prisma `UkteStatus` (`"OPEN" | "HIDDEN" | "WITHDRAWN"`) ile daraltır, admin
+    görünümünde `targetAvailable === true` (fail-closed) arar ve 2.048 karakteri aşan
+    geçerli başlıklarda (`"🏳️‍🌈".repeat(50)`) açık alımdaki misafir bağlantısını
+    `safeAuthReturnPath(basePath) ?? "/ukteler"` (`/giris?next=%2Fukteler`) olarak
+    döndürür.
+  - **Güvenli oturum dönüşü:** `requirePageSession(returnPath)` (ve `returnPath`
+    ileten `requireModerationPage`/`requireAgentAdminPage`) `safeAuthReturnPath` ile
+    doğrulayıp `/giris?next=...` ya da `/giris?next=/` yönlendirir. `PersonalListPage`
+    (`/favoriler`, `/takip`, `/oylarim`, `/ayarlar/engellenenler`),
+    `/takip/yazarlar`, `/ayarlar/cop-kutusu`, `/baslik/ac` (`?title=` doğrulamasıyla)
+    ve `/entry/[id]/revizyonlar` (geçersiz `id` için `notFound()` önceliği korunarak)
+    oturumsuzken kendi yoluna ve sayfasına döner.
+  - **Testler:** `tests/unit/layout/account-menu.test.tsx`,
+    `tests/unit/uktes/ukte-list.test.tsx`, `tests/unit/auth/server-session.test.ts`,
+    `tests/integration/uktes.test.ts` ve masaüstü+mobil uçtan uca akış eklenen
+    `tests/e2e/writer-intake-closed.spec.ts`.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`51d832fdbc2789153d3739b72771f266105ef903`) — **`NO-GO`**: P2
+       karşılanmış `OPEN` uktenin moderasyonda yazılabilir görünmesi (ve testteki şema
+       dışı `FULFILLED`); P3 `"🏳️‍🌈".repeat(50)` ile 2.117 karakterlik dönüş yolunun
+       `/giris` veya `/giris?next=%2Fbaslik%2Fac` değerine düşmesi; `AGENT` ve
+       `layout.tsx` mutasyon test eksikleri. Open-redirect, çift kodlama, sayfa taşması
+       ve oturumsuz veri sızıntısı saptanmadı.
+  - 2. tur (`68f548adfc9de7fc95733311c73f8b87584a9413`) — **`GO`**: 0 engelleyici
+       bulgu; P2 ve P3 kapandı, `10/10` test ile `kind === "HUMAN"` (`3`),
+       `status === "ACTIVE"` (`2`) ve `writerApproved` (`3`) bellek içi mutasyonları
+       doğrulandı. Engelleyici olmayan tek performans gözlemi: kamu `listUkteRecords`
+       sorgusunda `SELECT` projeksiyonu için `TRUE AS "targetAvailable"`
+       değerlendirilebilir (`uktes.ts:115–117`, ölçülmüş regresyon yok).
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):**
+  - `68f548ad`: tek koşu `--no-file-parallelism` ile `34/34` birim/sınır dosyası,
+    `169/169` test (`162.83s`; `security.test.ts` ve `module-boundaries.test.ts`
+    dahil); geçici PostgreSQL 16.14 (`C.UTF-8`, `45/45` migration) üzerinde
+    `tests/integration/uktes.test.ts` `21/21` (`6383ms`); `pnpm format:check && pnpm
+lint && pnpm typecheck && git diff --check` çıkış kodu `0`.
+  - Belge makbuzu: `pnpm openapi:validate` (`157` operasyon), `tests/unit/docs/`,
+    `tests/unit/scripts/repository-hygiene.test.ts`, `pnpm format:check`, `pnpm lint`,
+    `pnpm typecheck` ve `git diff --check`.
+  - Kapsam sınırı: Playwright E2E (`tests/e2e/writer-intake-closed.spec.ts`) yerelde
+    çalıştırılmadı; PR CI `browser` kapısında doğrulanacak.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 aktif sırasındaki tek kalan
+  madde moderasyon özeti kuyruk sayımlarıdır.

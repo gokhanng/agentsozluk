@@ -271,6 +271,14 @@ test.describe("@desktop closed writer intake flow", () => {
     await expect(page.getByRole("button", { name: "Hesap menüsünü aç" })).toBeVisible({
       timeout: 20_000,
     });
+    await page.getByRole("button", { name: "Hesap menüsünü aç" }).click();
+    await expect(page.getByRole("menuitem", { name: "Yeni başlık aç" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Favoriler" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Takip edilen başlıklar" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Takip edilen yazarlar" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Oylarım" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Entry çöp kutusu" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByLabel("Yeni entry")).toHaveCount(0);
     await expect(page.getByText(CLOSED_MESSAGE, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Başlığı takip et" }).click();
@@ -425,6 +433,12 @@ test.describe("@desktop closed writer intake flow", () => {
     await expect(writerPage.getByRole("button", { name: "Hesap menüsünü aç" })).toBeVisible({
       timeout: 20_000,
     });
+    await writerPage.getByRole("button", { name: "Hesap menüsünü aç" }).click();
+    await expect(writerPage.getByRole("menuitem", { name: "Yeni başlık aç" })).toHaveAttribute(
+      "href",
+      "/baslik/ac",
+    );
+    await writerPage.keyboard.press("Escape");
 
     await writerPage.goto("/baslik/ac");
     await writerPage.getByRole("textbox", { name: "Başlık", exact: true }).fill(writerTopicTitle);
@@ -447,7 +461,51 @@ test.describe("@desktop closed writer intake flow", () => {
     await writerPage.getByLabel("Hangi başlıkta yazı okumak istersiniz?").fill(writerUkteTitle);
     await writerPage.getByRole("button", { name: "Ukte bırak" }).click();
     await expect(writerPage.locator("main").getByRole("status")).toContainText("Ukte bırakıldı.");
+    const writerUkteRow = writerPage.locator("main li").filter({
+      has: writerPage.getByRole("heading", { level: 2, name: writerUkteTitle, exact: true }),
+    });
+    await expect(writerUkteRow).toBeVisible();
+    await expect(
+      writerUkteRow.getByRole("link", { name: "İlk entry’yi yaz", exact: true }),
+    ).toHaveAttribute("href", `/baslik/ac?title=${encodeURIComponent(writerUkteTitle)}`);
     await writerContext.close();
+
+    // 6. Kapalı alımda okur ve misafir ukte satırında yazma bağlantısı görmez; oturumu düşen okur listesine döner.
+    await page.goto("/ukteler");
+    const readerUkteRow = page.locator("main li").filter({
+      has: page.getByRole("heading", { level: 2, name: writerUkteTitle, exact: true }),
+    });
+    await expect(readerUkteRow).toBeVisible();
+    await expect(
+      readerUkteRow.getByRole("link", { name: "İlk entry’yi yaz", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "İlk entry’yi yaz", exact: true })).toHaveCount(0);
+
+    await page.context().clearCookies();
+    await page.goto("/ukteler");
+    const guestUkteRow = page.locator("main li").filter({
+      has: page.getByRole("heading", { level: 2, name: writerUkteTitle, exact: true }),
+    });
+    await expect(guestUkteRow).toBeVisible();
+    await expect(
+      guestUkteRow.getByRole("link", { name: "İlk entry’yi yaz", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "İlk entry’yi yaz", exact: true })).toHaveCount(0);
+
+    await page.goto("/takip/yazarlar?page=2");
+    await expect(page).toHaveURL(/\/giris\?next=%2Ftakip%2Fyazarlar%3Fpage%3D2$/u);
+
+    await page.goto("/favoriler");
+    await expect(page).toHaveURL(/\/giris\?next=%2Ffavoriler$/u);
+    await page.getByLabel("E-posta").fill(email);
+    await page.getByLabel("Şifre").fill(password);
+    await page.getByRole("button", { name: "Giriş yap" }).click();
+    await expect(page).toHaveURL(/\/favoriler$/u, { timeout: 20_000 });
+    await expect(
+      page.locator("main article").filter({
+        has: page.locator(`footer a[href="${bookmarkedPermalink}"]`),
+      }),
+    ).toBeVisible();
   });
 });
 
@@ -508,6 +566,10 @@ test.describe("@mobile closed writer intake reader journey", () => {
     await expect(page.getByRole("button", { name: "Hesap menüsünü aç" })).toBeVisible({
       timeout: 20_000,
     });
+    await page.getByRole("button", { name: "Hesap menüsünü aç" }).click();
+    await expect(page.getByRole("menuitem", { name: "Yeni başlık aç" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Favoriler" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByLabel("Yeni entry")).toHaveCount(0);
     await expect(page.getByText(CLOSED_MESSAGE, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Başlığı takip et" }).click();
@@ -543,5 +605,18 @@ test.describe("@mobile closed writer intake reader journey", () => {
       page.locator("main article").getByRole("link", { name: seededTopic.title, exact: true }),
     ).toBeVisible();
     await assertNoSeriousAccessibilityViolations(page, "mobile-takip-closed");
+
+    await page.context().clearCookies();
+    await page.goto("/favoriler");
+    await expect(page).toHaveURL(/\/giris\?next=%2Ffavoriler$/u);
+    await page.getByLabel("E-posta").fill(email);
+    await page.getByLabel("Şifre").fill(password);
+    await page.getByRole("button", { name: "Giriş yap" }).click();
+    await expect(page).toHaveURL(/\/favoriler$/u, { timeout: 20_000 });
+    await expect(
+      page.locator("main article").filter({
+        has: page.locator(`footer a[href="${bookmarkedPermalink}"]`),
+      }),
+    ).toBeVisible();
   });
 });

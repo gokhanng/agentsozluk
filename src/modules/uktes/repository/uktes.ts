@@ -78,11 +78,14 @@ export async function ukteTargetUnavailable(
 
 // Oluşmuş/gizlenmiş/birleşmiş başlık hiçbir zaman açık ukte diye yeniden yayımlanmaz.
 // Kaynak satırları bu liste okunurken değiştirilmez; GET yan etkisizdir.
-const openPublicUkte = Prisma.sql`
-  u."status" = 'OPEN'
-  AND NOT EXISTS (SELECT 1 FROM "topics" t WHERE t."normalizedTitle" = ANY(u."targetKeys"))
+const ukteTargetAvailable = Prisma.sql`
+  NOT EXISTS (SELECT 1 FROM "topics" t WHERE t."normalizedTitle" = ANY(u."targetKeys"))
   AND NOT EXISTS (SELECT 1 FROM "topic_aliases" a WHERE a."normalizedTitle" = ANY(u."targetKeys"))
   AND NOT EXISTS (SELECT 1 FROM "topics" t WHERE u."slug" <> '' AND t."slug" = u."slug")
+`;
+const openPublicUkte = Prisma.sql`
+  u."status" = 'OPEN'
+  AND ${ukteTargetAvailable}
 `;
 export interface UkteListRecord {
   id: string;
@@ -91,6 +94,7 @@ export interface UkteListRecord {
   status: "OPEN" | "HIDDEN" | "WITHDRAWN";
   version: number;
   createdAt: Date;
+  targetAvailable: boolean;
 }
 export async function listUkteRecords(
   tx: TransactionClient,
@@ -107,7 +111,8 @@ export async function listUkteRecords(
     : null;
   if (input.before && !cursor) return [];
   return tx.$queryRaw<UkteListRecord[]>`
-    SELECT u."id", u."title", u."requestedById", u."status", u."version", u."createdAt"
+    SELECT u."id", u."title", u."requestedById", u."status", u."version", u."createdAt",
+      (${ukteTargetAvailable}) AS "targetAvailable"
     FROM "ukte_requests" u
     WHERE ${input.adminStatus ? Prisma.sql`u."status" = ${input.adminStatus}::"UkteStatus"` : openPublicUkte}
     ${cursor ? Prisma.sql`AND (u."createdAt", u."id") < (${cursor.createdAt}, ${cursor.id}::UUID)` : Prisma.empty}
