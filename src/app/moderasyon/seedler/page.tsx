@@ -6,9 +6,14 @@ import { ModerationLayout } from "@/components/moderation/moderation-nav";
 import { PaginationLinks } from "@/components/ui/pagination-links";
 import { requireAgentAdminPage } from "@/lib/auth/server-session";
 import { getDatabase } from "@/lib/db/client";
-import { pageFrom } from "@/lib/http/pagination";
+import { firstSearchParam, pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getCanonicalSeedEntries } from "@/modules/moderation";
+import {
+  compactModerationTopicFilterQuery,
+  compactSeedFilterQuery,
+  prepareFilterQuery,
+} from "@/modules/search/domain/normalization";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -19,16 +24,24 @@ export const metadata: Metadata = {
 export default async function SeedVisibilityPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string }>;
+  searchParams: Promise<{
+    page?: string | string[];
+    q?: string | string[];
+    scope?: string | string[];
+  }>;
 }) {
   const session = await requireAgentAdminPage();
   const params = await searchParams;
   const page = pageFrom(params.page);
   const pageSize = 20;
-  const query = params.q?.normalize("NFKC").trim().slice(0, 120);
+  const query = prepareFilterQuery(firstSearchParam(params.q) ?? "");
+  const topicOnly = firstSearchParam(params.scope) === "topic" && query.length > 0;
+  const paginationFilter = topicOnly
+    ? { query: compactModerationTopicFilterQuery(query), topicOnly: true }
+    : compactSeedFilterQuery(query);
   const actor = actorFromSession(session, randomUUID(), "WEB");
   const [entries, totalItems] = await getCanonicalSeedEntries(getDatabase(), actor, {
-    ...(query ? { query } : {}),
+    ...(query ? { query, ...(topicOnly ? { topicOnly: true } : {}) } : {}),
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
@@ -42,9 +55,9 @@ export default async function SeedVisibilityPage({
         <label className="min-w-64 flex-1 text-sm font-medium">
           Başlık, entry veya yazar ara
           <input
+            key={`${query}\0${page}`}
             name="q"
             defaultValue={query}
-            maxLength={120}
             className="mt-1 min-h-11 w-full rounded border bg-page px-3"
           />
         </label>
@@ -95,7 +108,13 @@ export default async function SeedVisibilityPage({
       <PaginationLinks
         page={page}
         totalPages={totalPages}
-        hrefFor={(next) => `?${query ? `q=${encodeURIComponent(query)}&` : ""}page=${next}`}
+        hrefFor={(next) => {
+          const nextParams = new URLSearchParams();
+          if (paginationFilter.query) nextParams.set("q", paginationFilter.query);
+          if (paginationFilter.topicOnly) nextParams.set("scope", "topic");
+          nextParams.set("page", String(next));
+          return `?${nextParams.toString()}`;
+        }}
       />
     </ModerationLayout>
   );

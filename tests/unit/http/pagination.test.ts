@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { successList } from "@/lib/http/api";
-import { MAX_PAGE, MAX_SKIP, pageFrom, paginationFrom } from "@/lib/http/pagination";
+import {
+  firstSearchParam,
+  MAX_PAGE,
+  MAX_SKIP,
+  pageFrom,
+  paginationFrom,
+} from "@/lib/http/pagination";
 import { parseDate, parseUuid, requestIdFrom } from "@/lib/http/request";
 
 describe("API pagination and request IDs", () => {
@@ -27,8 +33,18 @@ describe("API pagination and request IDs", () => {
     ["0", 1],
     ["42", 42],
     [String(MAX_PAGE + 1), MAX_PAGE],
+    [["2", "3"], 2],
+    [["", "2"], 1],
+    [[], 1],
   ])("normalizes page %s without producing an unsafe database offset", (input, expected) => {
     expect(pageFrom(input)).toBe(expected);
+  });
+
+  it("extracts the first search parameter value matching URLSearchParams.get", () => {
+    expect(firstSearchParam(undefined)).toBeUndefined();
+    expect(firstSearchParam("a")).toBe("a");
+    expect(firstSearchParam(["a", "b"])).toBe("a");
+    expect(firstSearchParam([])).toBeUndefined();
   });
 
   it("rejects unsafe page sizes before calculating skip", () => {

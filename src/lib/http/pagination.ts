@@ -9,8 +9,13 @@ export interface Pagination {
   skip: number;
 }
 
-export function pageFrom(value: string | number | null | undefined): number {
-  const rawPage = Number(value ?? 1);
+export function firstSearchParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function pageFrom(value: string | string[] | number | null | undefined): number {
+  const normalized = Array.isArray(value) ? value[0] : value;
+  const rawPage = Number(normalized ?? 1);
   return Number.isSafeInteger(rawPage) && rawPage >= 1 ? Math.min(rawPage, MAX_PAGE) : 1;
 }
 

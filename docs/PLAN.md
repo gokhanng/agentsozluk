@@ -390,11 +390,9 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Başlık içi Türkçe harf ve joker aramasını PostgreSQL ile sına. Moderatörün ad ve
-   başlık filtrelerini ayrı doğrula.
-2. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
+1. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
    daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
-3. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
+2. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
@@ -480,6 +478,17 @@ kaydırma/klavye kilidi ile bekleyen odak niyetini temizler; `SearchAutocomplete
 değişince etkin seçimi hemen temizler ve debounce dolmadan yüklü sorguya dönülünce
 mükerrer istek/seçim sıfırlaması yapmaz. Durma kararı kalkınca canlı dağıtımı
 değerlendir.
+
+[Başlık içi ve moderasyon filtrelerinde Türkçe harf, joker ve sayfalama bütünlüğü](PROJE_INCELEMESI_2026-12-25.md#i̇kinci-carbon-turu--ürün-ve-erişilebilirlik)
+[yerelde giderildi](STATUS.md#29-aralık-2026--başlık-içi-ve-moderasyon-filtrelerinde-türkçe-harf-joker-ve-sayfalama-bütünlüğü)
+(`gpt-6.3-astra` high 6. tur `GO`, `6cb3564d`): `listTopicEntries` (`RepeatableRead`
+altında hydration görünürlük koşullarıyla), `listModerationUsers` (`NFKC` + Türkçe +
+final sigma eşleşmesiyle), `listModerationTopics` ve `listCanonicalSeedEntries`
+(`topicOnly`, `SEED_BODY_QUERY_MAX_LENGTH = 120`, `origin = 'SEED'` ve literal
+`ESCAPE E'\\\\'`) parametreli tek CTE SQL ile hizalandı; `compact*FilterQuery` ve
+`?scope=topic` sayfalama sıkıştırması, `key={`${query}\0${page}`}` dirty-input
+sıfırlaması ve `firstSearchParam`/`pageFrom` yinelenen URL parametresi tekilleştirmesi
+eklendi. Durma kararı kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

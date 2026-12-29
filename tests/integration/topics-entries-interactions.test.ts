@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GET as selfResponse } from "@/app/api/v1/me/route";
 import { GET as ownTrashResponse } from "@/app/api/v1/me/trash/route";
 import { GET as moderatorUsers } from "@/app/api/v1/moderation/users/route";
+import { GET as listTopicEntriesRoute } from "@/app/api/v1/topics/[topicId]/entries/route";
 import { GET as suggestions } from "@/app/api/v1/search/suggest/route";
 import { GET as runtimeEvents } from "@/app/api/v1/admin/agent-runtime/events/route";
 import { GET as moderationReportsResponse } from "@/app/api/v1/moderation/reports/route";
@@ -80,6 +81,12 @@ import {
 } from "@/modules/topics";
 import { getEntryTopicPage } from "@/modules/entries/application/entries";
 import { resolveUnopenedTopicRoute } from "@/modules/topics/application/topics";
+import { listTopicEntries } from "@/modules/entries/repository/entries";
+import {
+  compactModerationTopicFilterQuery,
+  compactModerationUserFilterQuery,
+  compactSeedFilterQuery,
+} from "@/modules/search/domain/normalization";
 import { lockTopicState } from "@/modules/topics/repository/topics";
 import { searchAll } from "@/modules/search/application/search";
 import { buildSearchQuery } from "@/modules/search/repository/search";
@@ -129,7 +136,12 @@ import {
   getCanonicalSeedEntries,
   setCanonicalSeedEntrySuppression,
 } from "@/modules/moderation/application/seed-visibility";
-import { getAuditLogs, getModerationDashboard } from "@/modules/moderation/application/queries";
+import {
+  getAuditLogs,
+  getModerationDashboard,
+  getModerationTopics,
+  getModerationUsers,
+} from "@/modules/moderation/application/queries";
 import { evaluateReportDetailActions } from "@/modules/moderation/domain/constitutional-moderation";
 import { enforceRateLimit } from "@/modules/rate-limit/application/rate-limit";
 import {
@@ -7778,5 +7790,725 @@ describe("HTTP security and operational routes with PostgreSQL", () => {
     expect(responseText).not.toContain(passwordHash);
     expect(responseText).not.toContain("emailNormalized");
     expect(responseText).not.toContain("usernameNormalized");
+  });
+
+  it("filters in-topic entries with Turkish case folding and literal LIKE escaping", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const author = await createUser("entry_filter_author");
+    const admin = await createUser("entry_filter_admin");
+    await db.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+    const adminActor: ActorContext = { ...actor(admin.id), actorRole: "ADMIN" };
+    const topic = await createTopic(author.id, "Başlık içi Türkçe ve joker arama testi");
+    const topicId = topic.topic.id;
+    const slash = String.fromCharCode(92);
+
+    const isikEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "Gece ışık kirliliği artıyor.",
+    });
+    const asciiIsikEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "Bu eski isik kaydı farklı.",
+    });
+    const istanbulEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "İstanbul sabahı serin ve açık.",
+    });
+    const literalEntry = await createEntry(db, actor(author.id), topicId, {
+      body: `Yüzde %12 indirim, %_ kodu, e_i ve ${slash}test satırı.`,
+    });
+    await createEntry(db, actor(author.id), topicId, {
+      body: "Yeni veri metni 12.",
+    });
+    const trCharsEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "Şükrü ve Çiçek öğrenci notları.",
+    });
+    const hiddenEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "ışık gizli kayıt.",
+    });
+    await db.entry.update({
+      where: { id: hiddenEntry.id },
+      data: { status: "HIDDEN", hiddenAt: new Date() },
+    });
+    const deletedEntry = await createEntry(db, actor(author.id), topicId, {
+      body: "ışık silindi kayıt.",
+    });
+    await db.entry.update({
+      where: { id: deletedEntry.id },
+      data: { status: "DELETED", deletedAt: new Date() },
+    });
+    const suppressedSeed = await createEntry(db, { ...actor(author.id), origin: "SEED" }, topicId, {
+      body: "ışık bastırılmış seed metni.",
+    });
+    await setCanonicalSeedEntrySuppression(db, adminActor, suppressedSeed.id, true, {
+      reason: "Arama filtresi sınaması için bastırılmış seed entry.",
+    });
+
+    // Sıralama ve tarih penceresi doğrulaması için deterministik tarih/skor.
+    const oldDate = new Date("2026-07-01T10:00:00.000Z");
+    const midDate = new Date("2026-07-05T10:00:00.000Z");
+    const newDate = new Date("2026-07-10T10:00:00.000Z");
+    const newestDate = new Date("2026-07-11T10:00:00.000Z");
+    await db.entry.update({
+      where: { id: topic.entry.id },
+      data: { createdAt: midDate, score: 0, upvoteCount: 0 },
+    });
+    await db.entry.update({
+      where: { id: isikEntry.id },
+      data: { createdAt: oldDate, score: 1, upvoteCount: 1 },
+    });
+    await db.entry.update({
+      where: { id: literalEntry.id },
+      data: { createdAt: midDate, score: 2, upvoteCount: 2 },
+    });
+    await db.entry.update({
+      where: { id: trCharsEntry.id },
+      data: { createdAt: midDate, score: 3, upvoteCount: 3 },
+    });
+    await db.entry.update({
+      where: { id: asciiIsikEntry.id },
+      data: { createdAt: newDate, score: 10, upvoteCount: 10 },
+    });
+    await db.entry.update({
+      where: { id: istanbulEntry.id },
+      data: { createdAt: newestDate, score: 5, upvoteCount: 5 },
+    });
+
+    const queryTopic = (
+      query: string,
+      options?: {
+        sort?: "oldest" | "newest" | "top";
+        page?: number;
+        createdAtWindow?: { start: Date; end: Date };
+      },
+    ) => {
+      const page = options?.page ?? 1;
+      return getTopicEntries(db, {
+        topicId,
+        viewer: { userId: admin.id, role: "ADMIN", status: "ACTIVE" },
+        page,
+        pageSize: 20,
+        skip: (page - 1) * 20,
+        sort: options?.sort ?? "oldest",
+        query,
+        ...(options?.createdAtWindow ? { createdAtWindow: options.createdAtWindow } : {}),
+      });
+    };
+
+    for (const q of ["IŞIK", "ışık", "Işık"]) {
+      const result = await queryTopic(q);
+      expect(result.totalItems).toBe(1);
+      expect(result.entries.map((entry) => entry.id)).toEqual([isikEntry.id]);
+    }
+    for (const q of ["İSTANBUL", "İstanbul", "istanbul", "I\u0307STANBUL"]) {
+      const result = await queryTopic(q);
+      expect(result.totalItems).toBe(1);
+      expect(result.entries.map((entry) => entry.id)).toEqual([istanbulEntry.id]);
+    }
+    for (const q of ["ŞÜKRÜ", "ÇİÇEK", "ÖĞRENCİ"]) {
+      const result = await queryTopic(q);
+      expect(result.totalItems).toBe(1);
+      expect(result.entries.map((entry) => entry.id)).toEqual([trCharsEntry.id]);
+    }
+    for (const q of ["%_", "e_i", "%12", `${slash}test`, slash]) {
+      const result = await queryTopic(q);
+      expect(result.totalItems).toBe(1);
+      expect(result.entries.map((entry) => entry.id)).toEqual([literalEntry.id]);
+    }
+
+    // sort, createdAtWindow ve sayfa dışı toplam.
+    const outOfPage = await queryTopic("IŞIK", { page: 2 });
+    expect(outOfPage).toEqual({ entries: [], totalItems: 1 });
+    const inWindow = await queryTopic("IŞIK", {
+      createdAtWindow: {
+        start: new Date("2026-07-01T00:00:00.000Z"),
+        end: new Date("2026-07-02T00:00:00.000Z"),
+      },
+    });
+    expect(inWindow.totalItems).toBe(1);
+    const outWindow = await queryTopic("IŞIK", {
+      createdAtWindow: {
+        start: new Date("2026-07-05T00:00:00.000Z"),
+        end: new Date("2026-07-12T00:00:00.000Z"),
+      },
+    });
+    expect(outWindow).toEqual({ entries: [], totalItems: 0 });
+    const topOrdered = await queryTopic("a", { sort: "top" });
+    expect(topOrdered.entries[0]?.id).toBe(asciiIsikEntry.id);
+    const newestOrdered = await queryTopic("a", { sort: "newest" });
+    expect(newestOrdered.entries[0]?.id).toBe(istanbulEntry.id);
+    const oldestOrdered = await queryTopic("a", { sort: "oldest" });
+    expect(oldestOrdered.entries[0]?.id).toBe(isikEntry.id);
+
+    // HTTP uçta Türkçe sorgu, joker kaçışı ve NUL güvenliği.
+    const origin = applicationOrigin();
+    for (const [encoded, expectedId] of [
+      ["I%C5%9EIK", isikEntry.id],
+      ["%25_", literalEntry.id],
+      ["e_i", literalEntry.id],
+    ] as const) {
+      const response = await listTopicEntriesRoute(
+        new NextRequest(`${origin}/api/v1/topics/${topicId}/entries?q=${encoded}`),
+        { params: Promise.resolve({ topicId }) },
+      );
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        data: { id: string }[];
+        meta: { totalItems: number };
+      };
+      expect(body.meta.totalItems).toBe(1);
+      expect(body.data.map((entry) => entry.id)).toEqual([expectedId]);
+    }
+    const nulResponse = await listTopicEntriesRoute(
+      new NextRequest(`${origin}/api/v1/topics/${topicId}/entries?q=%C4%B1%C5%9F%00%C4%B1k`),
+      { params: Promise.resolve({ topicId }) },
+    );
+    expect(nulResponse.status).toBe(200);
+    const nulBody = (await nulResponse.json()) as {
+      data: { id: string }[];
+      meta: { totalItems: number };
+    };
+    expect(nulBody.meta.totalItems).toBe(1);
+    expect(nulBody.data.map((entry) => entry.id)).toEqual([isikEntry.id]);
+  });
+
+  it("filters moderation users, topics and canonical seed entries with Turkish rules and wildcard escaping", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const slash = String.fromCharCode(92);
+    const admin = await createUser("mod_filter_admin");
+    await db.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN", displayName: "Yönetici Hesabı" },
+    });
+    const adminActor: ActorContext = { ...actor(admin.id), actorRole: "ADMIN" };
+    const formatMod = await createUser("mod_filter_reviewer");
+    await db.user.update({
+      where: { id: formatMod.id },
+      data: { role: "MODERATOR", displayName: "Format İnceleyici" },
+    });
+    await grantReviewCapability(admin.id, "FORMAT_MODERATOR");
+    await grantReviewCapability(admin.id, "LEGAL_REVIEWER");
+    await grantReviewCapability(formatMod.id, "FORMAT_MODERATOR", admin.id);
+
+    const isikYazar = await createUser("isik_yazar");
+    await db.user.update({ where: { id: isikYazar.id }, data: { displayName: "Işık Yılmaz" } });
+    const isikOther = await createUser("isik_other");
+    await db.user.update({ where: { id: isikOther.id }, data: { displayName: "Ahmet Demir" } });
+    const istanbulOkur = await createUser("istanbul_okur");
+    await db.user.update({
+      where: { id: istanbulOkur.id },
+      data: { displayName: "İstanbul Okuru" },
+    });
+    const eiHesap = await createUser("e_i_hesap");
+    await db.user.update({ where: { id: eiHesap.id }, data: { displayName: "Normal Ad" } });
+    const deniHesap = await createUser("deni_hesap");
+    await db.user.update({ where: { id: deniHesap.id }, data: { displayName: "Veli Demir" } });
+    const yuzdeUser = await createUser("yuzde_user");
+    await db.user.update({
+      where: { id: yuzdeUser.id },
+      data: { displayName: `Yüzde %_ ve ${slash} kullanıcı` },
+    });
+
+    await grantGammazCapability(isikYazar.id, admin.id);
+    const reportTargetTopic = await createTopic(deniHesap.id, "Reddedilen bildirim hedefi");
+    const formatReport = await createReport(db, actor(isikYazar.id), {
+      targetType: "ENTRY",
+      targetId: reportTargetTopic.entry.id,
+      reason: "GAMMAZ_1_NOT_DICTIONARY_FUNCTION",
+      details: "Format kuyruğu deneme bildirimi.",
+      evidence: {},
+    });
+    await decideReport(db, actor(admin.id), formatReport.id, "REJECTED", {
+      resolutionNote: "Format kuyruğu reddi.",
+    });
+    const legalReport = await createReport(db, actor(isikYazar.id), {
+      targetType: "TOPIC",
+      targetId: reportTargetTopic.topic.id,
+      reason: "GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK",
+      details: "Hukuk kuyruğu deneme bildirimi.",
+      evidence: { legalRiskCategory: "COMMERCIAL_RISK" },
+    });
+    await decideReport(db, actor(admin.id), legalReport.id, "REJECTED", {
+      resolutionNote: "Hukuk kuyruğu reddi.",
+    });
+
+    const expectUserIds = async (query: string, expectedIds: string[], skip = 0) => {
+      const [rows, total] = await getModerationUsers(db, adminActor, { query, skip, take: 20 });
+      expect(total).toBe(expectedIds.length);
+      expect(rows.map((row) => row.id).sort()).toEqual(skip === 0 ? [...expectedIds].sort() : []);
+    };
+    await expectUserIds("IŞIK", [isikYazar.id]);
+    await expectUserIds("ışık", [isikYazar.id]);
+    await expectUserIds("ISIK", [isikYazar.id, isikOther.id]);
+    await expectUserIds("İSİK", [isikYazar.id, isikOther.id]);
+    await expectUserIds("İSTANBUL", [istanbulOkur.id]);
+    await expectUserIds("istanbul", [istanbulOkur.id]);
+    await expectUserIds("e_i", [eiHesap.id]);
+    await expectUserIds("%_", [yuzdeUser.id]);
+    await expectUserIds(slash, [yuzdeUser.id]);
+    await expectUserIds("IŞIK", [isikYazar.id], 20);
+
+    // HTTP /api/v1/moderation/users?q=... ve yetkiye bağlı _count.reportsCreated korunumu.
+    const modSession = await createPersistedSession(formatMod.id);
+    const origin = applicationOrigin();
+    const modIsikResponse = await moderatorUsers(
+      new NextRequest(`${origin}/api/v1/moderation/users?q=I%C5%9EIK`, {
+        headers: { cookie: sessionCookie(modSession.token, modSession.csrfToken) },
+      }),
+    );
+    expect(modIsikResponse.status).toBe(200);
+    const modIsikBody = (await modIsikResponse.json()) as {
+      data: { id: string; _count: { reportsCreated: number } }[];
+      meta: { totalItems: number };
+    };
+    expect(modIsikBody.meta.totalItems).toBe(1);
+    expect(modIsikBody.data[0]).toMatchObject({
+      id: isikYazar.id,
+      _count: { reportsCreated: 1 },
+    });
+    const [adminIsikRows, adminIsikTotal] = await getModerationUsers(db, adminActor, {
+      query: "IŞIK",
+      skip: 0,
+      take: 20,
+    });
+    expect(adminIsikTotal).toBe(1);
+    expect(adminIsikRows[0]).toMatchObject({
+      id: isikYazar.id,
+      _count: { reportsCreated: 2 },
+    });
+
+    const modEiResponse = await moderatorUsers(
+      new NextRequest(`${origin}/api/v1/moderation/users?q=e_i`, {
+        headers: { cookie: sessionCookie(modSession.token, modSession.csrfToken) },
+      }),
+    );
+    expect(modEiResponse.status).toBe(200);
+    const modEiBody = (await modEiResponse.json()) as {
+      data: { id: string }[];
+      meta: { totalItems: number };
+    };
+    expect(modEiBody.meta.totalItems).toBe(1);
+    expect(modEiBody.data.map((row) => row.id)).toEqual([eiHesap.id]);
+
+    // Moderatör başlık filtreleri (ACTIVE + HIDDEN dahil, görünmez karakter sızıntısı yok).
+    const isikTopic = await createTopic(admin.id, "Işık Kirliliği");
+    const isikHiddenTopic = await createTopic(admin.id, "Işık Gizli Başlık");
+    await db.topic.update({
+      where: { id: isikHiddenTopic.topic.id },
+      data: { status: "HIDDEN" },
+    });
+    await createTopic(admin.id, "isik kaydı");
+    const istanbulTopic = await createTopic(admin.id, "İstanbul Geceleri");
+    const literalTopic = await createTopic(admin.id, `Yüzde %_ ve e_i ${slash} başlığı`);
+    await createTopic(admin.id, "Yeni veri başlığı");
+
+    const expectTopicIds = async (query: string, expectedIds: string[], skip = 0) => {
+      const [rows, total] = await getModerationTopics(db, adminActor, { query, skip, take: 20 });
+      expect(total).toBe(expectedIds.length);
+      expect(rows.map((row) => row.id).sort()).toEqual(skip === 0 ? [...expectedIds].sort() : []);
+    };
+    await expectTopicIds("IŞIK", [isikTopic.topic.id, isikHiddenTopic.topic.id]);
+    await expectTopicIds("ışık", [isikTopic.topic.id, isikHiddenTopic.topic.id]);
+    await expectTopicIds("İSTANBUL", [istanbulTopic.topic.id]);
+    await expectTopicIds("%_", [literalTopic.topic.id]);
+    await expectTopicIds("e_i", [literalTopic.topic.id]);
+    await expectTopicIds(slash, [literalTopic.topic.id]);
+    await expectTopicIds("\u200b", []);
+    await expectTopicIds("IŞIK", [isikTopic.topic.id, isikHiddenTopic.topic.id], 20);
+
+    // Seed görünürlüğü filtresi (Türkçe gövde + başlık + joker kaçışı + görünmez karakter).
+    const isikSeed = await createEntry(
+      db,
+      { ...actor(isikOther.id), origin: "SEED" },
+      istanbulTopic.topic.id,
+      { body: "Kanonik ışık gözlemi kaydı." },
+    );
+    const literalSeed = await createEntry(
+      db,
+      { ...actor(eiHesap.id), origin: "SEED" },
+      literalTopic.topic.id,
+      { body: `Seed içinde %_ ve e_i ile ${slash} işareti.` },
+    );
+    await createEntry(db, { ...actor(deniHesap.id), origin: "SEED" }, reportTargetTopic.topic.id, {
+      body: "Sıradan isik seed metni.",
+    });
+
+    const expectSeedIds = async (query: string, expectedIds: string[]) => {
+      const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
+        query,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(expectedIds.length);
+      expect(rows.map((row) => row.id).sort()).toEqual([...expectedIds].sort());
+    };
+    await expectSeedIds("IŞIK", [isikSeed.id]);
+    await expectSeedIds("İSTANBUL", [isikSeed.id]);
+    await expectSeedIds("%_", [literalSeed.id]);
+    await expectSeedIds("e_i", [literalSeed.id]);
+    await expectSeedIds(slash, [literalSeed.id]);
+    await expectSeedIds("\u200b", []);
+  });
+
+  it("enforces snapshot/hydration visibility under concurrent hide, trims leading whitespace before truncating, and matches Unicode final sigma", async () => {
+    assertRouteDatabaseIsIntegrationDatabase();
+    const db = integrationDatabase;
+    const admin = await createUser("search_r2_admin");
+    await db.user.update({
+      where: { id: admin.id },
+      data: { role: "ADMIN", displayName: "Yönetici" },
+    });
+    const adminActor: ActorContext = { ...actor(admin.id), actorRole: "ADMIN" };
+    const author = await createUser("search_r2_author");
+    await db.user.update({
+      where: { id: author.id },
+      data: { displayName: "Işık P2 Yazar" },
+    });
+    const osUser = await createUser("greek_os_user");
+    await db.user.update({ where: { id: osUser.id }, data: { displayName: "ΟΣ" } });
+    const odysseusUser = await createUser("greek_odysseus_user");
+    await db.user.update({ where: { id: odysseusUser.id }, data: { displayName: "ΟΔΥΣΣΕΥΣ" } });
+
+    // P3 — PostgreSQL final sigma / Unicode displayName normalizasyonu iki tarafta aynı.
+    const expectDisplayNameUsers = async (query: string, expectedIds: string[]) => {
+      const [rows, total] = await getModerationUsers(db, adminActor, { query, skip: 0, take: 20 });
+      expect(total).toBe(expectedIds.length);
+      expect(rows.map((row) => row.id).sort()).toEqual([...expectedIds].sort());
+    };
+    await expectDisplayNameUsers("ΟΣ", [osUser.id]);
+    await expectDisplayNameUsers("ος", [osUser.id]);
+    await expectDisplayNameUsers("οσ", [osUser.id]);
+    await expectDisplayNameUsers("ΟΔΥΣΣΕΥΣ", [odysseusUser.id]);
+    await expectDisplayNameUsers("οδυσσευς", [odysseusUser.id]);
+    await expectDisplayNameUsers("οδυσσευσ", [odysseusUser.id]);
+
+    // P2 — baştaki boşluk / NBSP uzunluk kesiminden önce kırpılır.
+    const p2Topic = await createTopic(author.id, "Işık P2 Başlık");
+    await createTopic(author.id, "Alakasız P2 Başlık");
+    const p2Entry = await createEntry(db, actor(author.id), p2Topic.topic.id, {
+      body: "Işık P2 tekil entry metni.",
+    });
+    await createEntry(db, actor(author.id), p2Topic.topic.id, {
+      body: "Alakasız ikinci entry metni.",
+    });
+    const p2Seed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      p2Topic.topic.id,
+      { body: "Işık P2 kanonik seed metni." },
+    );
+    const otherTopic = await createTopic(author.id, "Alakasız Seed Başlık");
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, otherTopic.topic.id, {
+      body: "Alakasız seed gövdesi.",
+    });
+
+    const leadingSpaces100 = `${" ".repeat(100)}IŞIK`;
+    const leadingNbsp100 = `${"\u00a0".repeat(100)}IŞIK`;
+    const leadingSpaces120 = `${" ".repeat(120)}IŞIK`;
+    const origin = applicationOrigin();
+
+    for (const q of [leadingSpaces100, leadingNbsp100]) {
+      const entriesRes = await getTopicEntries(db, {
+        topicId: p2Topic.topic.id,
+        viewer: null,
+        page: 1,
+        pageSize: 20,
+        skip: 0,
+        sort: "oldest",
+        query: q,
+      });
+      expect(entriesRes.totalItems).toBe(2);
+      expect(entriesRes.entries.map((entry) => entry.id).sort()).toEqual(
+        [p2Entry.id, p2Seed.id].sort(),
+      );
+
+      const httpRes = await listTopicEntriesRoute(
+        new NextRequest(
+          `${origin}/api/v1/topics/${p2Topic.topic.id}/entries?q=${encodeURIComponent(q)}`,
+        ),
+        { params: Promise.resolve({ topicId: p2Topic.topic.id }) },
+      );
+      expect(httpRes.status).toBe(200);
+      const httpBody = (await httpRes.json()) as {
+        data: { id: string }[];
+        meta: { totalItems: number };
+      };
+      expect(httpBody.meta.totalItems).toBe(2);
+      expect(httpBody.data.map((entry) => entry.id).sort()).toEqual([p2Entry.id, p2Seed.id].sort());
+
+      const [modUsers, modUsersTotal] = await getModerationUsers(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(modUsersTotal).toBe(1);
+      expect(modUsers.map((user) => user.id)).toEqual([author.id]);
+
+      const [modTopics, modTopicsTotal] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(modTopicsTotal).toBe(1);
+      expect(modTopics.map((topic) => topic.id)).toEqual([p2Topic.topic.id]);
+    }
+
+    const [seedRows, seedTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: leadingSpaces120,
+      skip: 0,
+      take: 20,
+    });
+    expect(seedTotal).toBe(1);
+    expect(seedRows.map((entry) => entry.id)).toEqual([p2Seed.id]);
+
+    // P1a — READ COMMITTED altında iki okuma arasında gizleme ve seed bastırma sızmaz.
+    let rcMutated = false;
+    const rcResult = await db.$transaction(
+      async (transaction) => {
+        const proxied = new Proxy(transaction, {
+          get(target, prop, receiver) {
+            if (prop === "$queryRaw") {
+              const originalQueryRaw = target.$queryRaw.bind(target) as (
+                ...args: unknown[]
+              ) => Promise<unknown>;
+              return async (...args: unknown[]) => {
+                const rows = await originalQueryRaw(...args);
+                if (!rcMutated) {
+                  rcMutated = true;
+                  await db.entry.update({
+                    where: { id: p2Entry.id },
+                    data: { status: "HIDDEN", hiddenAt: new Date() },
+                  });
+                  await setCanonicalSeedEntrySuppression(db, adminActor, p2Seed.id, true, {
+                    reason: "P1 READ COMMITTED yarış testi seed bastırma.",
+                  });
+                }
+                return rows;
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+        return listTopicEntries(proxied, {
+          topicId: p2Topic.topic.id,
+          includeAllHidden: false,
+          skip: 0,
+          take: 20,
+          sort: "oldest",
+          query: "IŞIK",
+        });
+      },
+      { isolationLevel: "ReadCommitted" },
+    );
+    expect(rcMutated).toBe(true);
+    expect(rcResult[0]).toEqual([]);
+    expect(rcResult[1]).toBe(2);
+
+    // P1b — getTopicEntries (RepeatableRead) tek snapshot tutarlılığını korur.
+    const rrEntry = await createEntry(db, actor(author.id), otherTopic.topic.id, {
+      body: "Işık snapshot koruma entry metni.",
+    });
+    let rrMutated = false;
+    const proxiedDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "$transaction") {
+          return (
+            work: (tx: Prisma.TransactionClient) => Promise<unknown>,
+            options?: { isolationLevel?: Prisma.TransactionIsolationLevel },
+          ) => {
+            expect(options).toEqual({ isolationLevel: "RepeatableRead" });
+            return target.$transaction(async (transaction) => {
+              const proxiedTx = new Proxy(transaction, {
+                get(txTarget, txProp, txReceiver) {
+                  if (txProp === "$queryRaw") {
+                    const originalQueryRaw = txTarget.$queryRaw.bind(txTarget) as (
+                      ...args: unknown[]
+                    ) => Promise<unknown>;
+                    return async (...args: unknown[]) => {
+                      const rows = await originalQueryRaw(...args);
+                      if (!rrMutated) {
+                        rrMutated = true;
+                        await db.entry.update({
+                          where: { id: rrEntry.id },
+                          data: { status: "HIDDEN", hiddenAt: new Date() },
+                        });
+                      }
+                      return rows;
+                    };
+                  }
+                  return Reflect.get(txTarget, txProp, txReceiver);
+                },
+              });
+              return work(proxiedTx);
+            }, options);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const rrResult = await getTopicEntries(proxiedDb, {
+      topicId: otherTopic.topic.id,
+      viewer: null,
+      page: 1,
+      pageSize: 20,
+      skip: 0,
+      sort: "oldest",
+      query: "IŞIK",
+    });
+    expect(rrMutated).toBe(true);
+    expect(rrResult.totalItems).toBe(1);
+    expect(rrResult.entries).toHaveLength(1);
+    expect(rrResult.entries[0]).toMatchObject({ id: rrEntry.id, status: "ACTIVE" });
+
+    // P2 (tur 2) — başlık ve seed filtreleri normalizeTopicTitle öncesinde erken kesilmez.
+    const irmakTopic = await createTopic(author.id, "Irmak");
+    const irmakSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      irmakTopic.topic.id,
+      { body: "Irmak seed gövdesi." },
+    );
+    const zwjTitleB = `👨‍👩‍👧${"a".repeat(96)}b`;
+    const zwjTitleC = `👨‍👩‍👧${"a".repeat(96)}c`;
+    const zwjTopicB = await createTopic(author.id, zwjTitleB);
+    const zwjTopicC = await createTopicWithFirstEntry(db, actor(author.id), {
+      title: zwjTitleC,
+      entryBody: "İkinci ZWJ başlık ilk entry.",
+      canonicalOverride: true,
+    });
+    const zwjSeedB = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      zwjTopicB.topic.id,
+      { body: "Birinci ZWJ seed." },
+    );
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, zwjTopicC.topic.id, {
+      body: "İkinci ZWJ seed.",
+    });
+
+    for (const q of [`${"\u2800".repeat(99)}IŞIK`, `${"\u2800".repeat(100)}IŞIK`]) {
+      const [rows, total] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((topic) => topic.id)).toEqual([p2Topic.topic.id]);
+    }
+    const [zwjTopics, zwjTopicsTotal] = await getModerationTopics(db, adminActor, {
+      query: zwjTitleB,
+      skip: 0,
+      take: 20,
+    });
+    expect(zwjTopicsTotal).toBe(1);
+    expect(zwjTopics.map((topic) => topic.id)).toEqual([zwjTopicB.topic.id]);
+    const [overLimitTopics, overLimitTopicsTotal] = await getModerationTopics(db, adminActor, {
+      query: `${zwjTitleB}x`,
+      skip: 0,
+      take: 20,
+    });
+    expect([overLimitTopics, overLimitTopicsTotal]).toEqual([[], 0]);
+
+    for (const q of [`${"\u2800".repeat(119)}IŞIK`, `${"\u2800".repeat(120)}IŞIK`]) {
+      const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((entry) => entry.id)).toEqual([p2Seed.id]);
+      expect(rows.map((entry) => entry.id)).not.toContain(irmakSeed.id);
+    }
+    const [zwjSeeds, zwjSeedsTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: zwjTitleB,
+      skip: 0,
+      take: 20,
+    });
+    expect(zwjSeedsTotal).toBe(1);
+    expect(zwjSeeds.map((entry) => entry.id)).toEqual([zwjSeedB.id]);
+
+    // P2 (tur 3) — NFKC sonrası >120 karakterlik seed gövdesi kesilerek ilgisiz kayıt eşlemez.
+    const unrelatedFfiTopic = await createTopic(author.id, "Alakasız Başlık");
+    await createEntry(db, { ...actor(author.id), origin: "SEED" }, unrelatedFfiTopic.topic.id, {
+      body: "ffi içeren ilgisiz seed gövdesi.",
+    });
+    const ffiBTopic = await createTopic(author.id, "ffi b başlığı");
+    const ffiBSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      ffiBTopic.topic.id,
+      { body: "Başka seed metni." },
+    );
+    const ffiBcSeed = await createEntry(
+      db,
+      { ...actor(author.id), origin: "SEED" },
+      unrelatedFfiTopic.topic.id,
+      { body: "ffi bc içeren gövde." },
+    );
+    const expandedFfiQuery = `ﬃ${" ".repeat(117)}b`;
+    const compactExpandedFfi = compactSeedFilterQuery(expandedFfiQuery);
+    expect(compactExpandedFfi).toEqual({ query: "ffi b", topicOnly: true });
+    for (const input of [{ query: expandedFfiQuery }, compactExpandedFfi]) {
+      const [rows, total] = await getCanonicalSeedEntries(db, adminActor, {
+        ...input,
+        skip: 0,
+        take: 20,
+      });
+      expect(total).toBe(1);
+      expect(rows.map((entry) => entry.id)).toEqual([ffiBSeed.id]);
+    }
+    const [ffiBcRows, ffiBcTotal] = await getCanonicalSeedEntries(db, adminActor, {
+      query: "ffi bc",
+      skip: 0,
+      take: 20,
+    });
+    expect(ffiBcTotal).toBe(1);
+    expect(ffiBcRows.map((entry) => entry.id)).toEqual([ffiBcSeed.id]);
+
+    // P3 (tur 4) — 101. karakter boşluksa sıkıştırılmış sorgu 100 karakterlik kaydı eşlemez.
+    const hundredATitle = "a".repeat(100);
+    const hundredATopic = await createTopicWithFirstEntry(db, actor(author.id), {
+      title: hundredATitle,
+      entryBody: "Yüz karakterlik başlık ilk entry.",
+      canonicalOverride: true,
+    });
+    const [matchedHundredTopics, matchedHundredTopicsTotal] = await getModerationTopics(
+      db,
+      adminActor,
+      { query: hundredATitle, skip: 0, take: 20 },
+    );
+    expect(matchedHundredTopicsTotal).toBe(1);
+    expect(matchedHundredTopics.map((topic) => topic.id)).toEqual([hundredATopic.topic.id]);
+    const spacedOverflow = `${hundredATitle} b`;
+    for (const q of [spacedOverflow, compactModerationTopicFilterQuery(spacedOverflow)]) {
+      const [rows, total] = await getModerationTopics(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect([rows, total]).toEqual([[], 0]);
+    }
+    const nfkcHundredDisplayName = `${"ﬃ".repeat(33)}a`;
+    const nfkcHundredQuery = `${"ffi".repeat(33)}a`;
+    const hundredAUser = await createUser("hundred_a_user");
+    await db.user.update({
+      where: { id: hundredAUser.id },
+      data: { displayName: nfkcHundredDisplayName },
+    });
+    const [matchedHundredUsers, matchedHundredUsersTotal] = await getModerationUsers(
+      db,
+      adminActor,
+      { query: nfkcHundredQuery, skip: 0, take: 20 },
+    );
+    expect(matchedHundredUsersTotal).toBe(1);
+    expect(matchedHundredUsers.map((user) => user.id)).toEqual([hundredAUser.id]);
+    const spacedOverflowUser = `${nfkcHundredQuery} b`;
+    for (const q of [spacedOverflowUser, compactModerationUserFilterQuery(spacedOverflowUser)]) {
+      const [rows, total] = await getModerationUsers(db, adminActor, {
+        query: q,
+        skip: 0,
+        take: 20,
+      });
+      expect([rows, total]).toEqual([[], 0]);
+    }
   });
 });

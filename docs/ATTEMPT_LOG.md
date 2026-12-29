@@ -16324,3 +16324,50 @@ Diğer iki ret [başlık takibinde](STATUS.md#28-aralık-2026--yazma-dışındak
   döndürme; `pendingDrawerFocusRef`'i `feed` + `controller` + `completed` ile bağla;
   jsdom `SiteShell` testlerinde `matchMedia` stub'ını medya sorgusuna göre ayır ve
   çekmece içi sorguları `within(dialog)` ile kapsamla.
+
+### 29 Aralık 2026 · Başlık içi Türkçe/joker araması, moderasyon filtreleri ve Astra high 6. tur GO
+
+- **Dal / taban / hakemli SHA'lar:** `fix/turkish-wildcard-entry-and-moderation-filters`,
+  taban `380251ecd0fbdc15fc8e63c2e4e157b24dc40003`, 1. tur
+  `13edeaca9a9cd8e3a4e834e812b77014f19fff28`, 2. tur
+  `9a41bc69c6a2c58f33ee19b73ed87f3869992836`, 3. tur
+  `0745d78d91ab8f8065d9450c797501b64291ec89`, 4. tur
+  `c1f62d3c590f4f8178edef661d1b323f5d2a83ae`, 5. tur
+  `be3a4d83ec31f0e1068b19672bc698d83ffbe119`, 6. tur
+  `6cb3564d76d80b651b96c763c9be34ba0859d78a`.
+- **Hakem ve karar:** Codex `gpt-6.3-astra` (`reasoningEffort: "high"`, salt okunur).
+  1.–5. turlar **`NO-GO`** (1: P1 `READ COMMITTED` görünürlük yarışı, P2 erken kesim,
+  P3 final sigma; 2: P2 `\u2800`/ZWJ erken kesimi; 3: `maxLength={120}`, gövde
+  genişlemesi, sayfalama URL taşması; 4: P2 sentetik `\u200b`, P3 101. karakter boşluk
+  taşması; 5: P2 dirty `defaultValue` form durumu, P3 yinelenen URL parametreleri). 6. tur **`GO`** (0 engelleyici bulgu; 2 engelleyici olmayan P3 test-kapsamı notu:
+  tek eksen `key` mutasyonu ve `TopicPage` kalıcı yinelenen parametre testi; Node
+  `v22.23.1` `7/7` dosya `77/77`, `release-artifact`, `runtime-import-boundary`,
+  bellekte `2/2` karşı örnek). Ayrıntılar
+  [STATUS.md](STATUS.md#29-aralık-2026--başlık-içi-ve-moderasyon-filtrelerinde-türkçe-harf-joker-ve-sayfalama-bütünlüğü)
+  bölümüne kaydedildi.
+- **Yerel doğrulama ve karşılaşılan hatalar (Node `v24.24.0`):**
+  - R1: entegrasyon fixture'larında `createTopic` ilk entry çakışması,
+    `reports_entry_gammaz_target_check` / `reports_gammaz_evidence_required_check`
+    (`GAMMAZ_7_LEGAL_OR_COMMERCIAL_RISK`), `formatReport` `evidence: {}` ve olmayan
+    `hiddenAt` alanı düzeltildi; `as const` boş dizi dönüşleri `readonly []` ile
+    `typecheck` kırdı (açık `Promise<[Row[], number]>` kullanıldı).
+  - R2: `edit_file` `entries.ts` içinde 5 `client.$transaction` satırını birden
+    değiştirdi; `git diff` ile yakalanıp yalnız `getTopicEntries` `RepeatableRead`
+    bırakıldı.
+  - R3/R5: `zwjTopicC` ve `hundredATopic` benzerlik önerisine takıldı
+    (`canonicalOverride: true` eklendi); `hundredAUser` için `displayName: "a".repeat(100)`
+    `users_display_name_length_check` (2..50) kısıtına takıldı (NFKC sonrası tam 100
+    karakter olan `` `${"ﬃ".repeat(33)}a` `` fixture'ına geçildi). `be3a4d83`: `68/68`
+    birim `587/587`, PG16.14 (`45` migration) `3/3` `104/104`,
+    `format:check && lint && typecheck` `0`.
+  - R6: `task-3078` içinde `78/78` birim `657/657`, `format:check` ve `lint` geçti;
+    `typecheck` `src/app/baslik/[topic]/page.tsx:546,604` `acikSiralama(query.sort, sort)`
+    `TS2345` hatasını yakaladı. `rawSort` ile düzeltildi; `task-3089` `3/3` dosya `46/46`
+    ve `format:check && lint && typecheck` + `git diff --check` `0`. Üretimde değişiklik
+    yapılmadı.
+- **Tekrarlama:** `listModerationUsers`/`listModerationTopics`/`listCanonicalSeedEntries`
+  `ReadCommitted` kalır (aktör kilidi nedeniyle); yalnız salt okunur `getTopicEntries`
+  `RepeatableRead` kullanır; `ESCAPE E'\\\\'` yazımını ve `firstSearchParam` +
+  `key={`${query}\0${page}`}` desenini koru; `users_display_name_length_check` (2..50)
+  kısıtını unutma; `searchParams` tipini `string | string[]` yaptığında `acikSiralama`
+  gibi yardımcılara da `firstSearchParam` sonucunu geçir.

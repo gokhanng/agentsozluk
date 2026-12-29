@@ -1,7 +1,11 @@
 import { publicIdBigInt, publicIds, type PublicIds } from "@/lib/db/public-ids";
-import type { ContentOrigin, Prisma } from "@prisma/client";
+import { Prisma, type ContentOrigin } from "@prisma/client";
 import { normalizeEntrySearchText } from "@/modules/entries/domain/entry";
-import { publiclyVisibleEntryWhere } from "@/modules/entries/repository/public-visibility";
+import {
+  publiclyVisibleEntrySql,
+  publiclyVisibleEntryWhere,
+} from "@/modules/entries/repository/public-visibility";
+import { escapeLikePattern, sanitizeFilterQuery } from "@/modules/search/domain/normalization";
 
 export const entryDetailSelect = {
   id: true,
@@ -216,7 +220,7 @@ export async function getEntryTopicPageNumber(
   return Math.floor(before / Math.max(1, pageSize)) + 1;
 }
 
-export function listTopicEntries(
+export async function listTopicEntries(
   transaction: Prisma.TransactionClient,
   input: {
     topicId: string;
@@ -228,25 +232,90 @@ export function listTopicEntries(
     query?: string;
     createdAtWindow?: { start: Date; end: Date };
   },
-) {
+): Promise<[EntryDetailRecord[], number]> {
+  const normalizedQuery = input.query
+    ? normalizeEntrySearchText(sanitizeFilterQuery(input.query))
+    : "";
+  if (normalizedQuery.length > 0) {
+    const likePattern = `%${escapeLikePattern(normalizedQuery)}%`;
+    const orderBySql =
+      input.sort === "newest"
+        ? Prisma.sql`matched."createdAt" DESC, matched.id DESC`
+        : input.sort === "top"
+          ? Prisma.sql`matched.score DESC, matched."upvoteCount" DESC, matched."createdAt" ASC, matched.id ASC`
+          : Prisma.sql`matched."createdAt" ASC, matched.id ASC`;
+    const windowSql = input.createdAtWindow
+      ? Prisma.sql`AND e."createdAt" >= ${input.createdAtWindow.start} AND e."createdAt" <= ${input.createdAtWindow.end}`
+      : Prisma.empty;
+    const rows = await transaction.$queryRaw<Array<{ id: string | null; totalItems: number }>>`
+      WITH matched AS (
+        SELECT e.id, e."createdAt", e.score, e."upvoteCount"
+        FROM "entries" AS e
+        WHERE e."topicId" = ${input.topicId}::uuid
+          AND e.status = 'ACTIVE'
+          AND ${publiclyVisibleEntrySql(Prisma.raw("e"))}
+          ${windowSql}
+          AND e."normalizedBody" LIKE ${likePattern} ESCAPE E'\\\\'
+      ),
+      totals AS (
+        SELECT count(*)::integer AS "totalItems"
+        FROM matched
+      ),
+      paged AS (
+        SELECT
+          matched.id,
+          row_number() OVER (ORDER BY ${orderBySql}) AS pos
+        FROM matched
+        ORDER BY ${orderBySql}
+        OFFSET ${input.skip}
+        LIMIT ${input.take}
+      )
+      SELECT paged.id, totals."totalItems"
+      FROM totals
+      LEFT JOIN paged ON true
+      ORDER BY paged.pos ASC NULLS LAST
+    `;
+    const totalItems = rows[0]?.totalItems ?? 0;
+    const ids = rows.flatMap((row) => (row.id ? [row.id] : []));
+    if (ids.length === 0) return [[], totalItems];
+    const entries = await publicIds(
+      transaction.entry.findMany({
+        where: {
+          id: { in: ids },
+          topicId: input.topicId,
+          status: "ACTIVE",
+          ...publiclyVisibleEntryWhere,
+          ...(input.createdAtWindow
+            ? {
+                createdAt: {
+                  gte: input.createdAtWindow.start,
+                  lte: input.createdAtWindow.end,
+                },
+              }
+            : {}),
+        },
+        select: entryDetailSelect,
+      }),
+    );
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    return [ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), totalItems];
+  }
   const orderBy: Prisma.EntryOrderByWithRelationInput[] =
     input.sort === "newest"
       ? [{ createdAt: "desc" }, { id: "desc" }]
       : input.sort === "top"
         ? [{ score: "desc" }, { upvoteCount: "desc" }, { createdAt: "asc" }, { id: "asc" }]
         : [{ createdAt: "asc" }, { id: "asc" }];
-  const visibleStatus: Prisma.EntryWhereInput = input.query
-    ? { status: "ACTIVE" }
-    : input.includeAllHidden
-      ? { status: { in: ["ACTIVE", "DELETED", "HIDDEN"] } }
-      : input.hiddenAuthorId
-        ? {
-            OR: [
-              { status: { in: ["ACTIVE", "DELETED"] } },
-              { status: "HIDDEN", authorId: input.hiddenAuthorId },
-            ],
-          }
-        : { status: { in: ["ACTIVE", "DELETED"] } };
+  const visibleStatus: Prisma.EntryWhereInput = input.includeAllHidden
+    ? { status: { in: ["ACTIVE", "DELETED", "HIDDEN"] } }
+    : input.hiddenAuthorId
+      ? {
+          OR: [
+            { status: { in: ["ACTIVE", "DELETED"] } },
+            { status: "HIDDEN", authorId: input.hiddenAuthorId },
+          ],
+        }
+      : { status: { in: ["ACTIVE", "DELETED"] } };
   const where: Prisma.EntryWhereInput = {
     topicId: input.topicId,
     ...publiclyVisibleEntryWhere,
@@ -254,7 +323,6 @@ export function listTopicEntries(
     ...(input.createdAtWindow
       ? { createdAt: { gte: input.createdAtWindow.start, lte: input.createdAtWindow.end } }
       : {}),
-    ...(input.query ? { normalizedBody: { contains: input.query, mode: "insensitive" } } : {}),
   };
   return Promise.all([
     publicIds(

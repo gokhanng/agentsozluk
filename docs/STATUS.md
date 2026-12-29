@@ -14786,3 +14786,81 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1'in mobil çekmece ve
   arama seçimi bölümü kapandı; başlık içi PG16 Türkçe/joker araması ve moderatör
   ad/başlık filtreleri aktif sırada kaldı.
+
+## 29 Aralık 2026 — Başlık içi ve moderasyon filtrelerinde Türkçe harf, joker ve sayfalama bütünlüğü
+
+- **Kapsam ve sürüm:** dal `fix/turkish-wildcard-entry-and-moderation-filters`, taban
+  `380251ecd0fbdc15fc8e63c2e4e157b24dc40003`, 1. tur
+  `13edeaca9a9cd8e3a4e834e812b77014f19fff28`, 2. tur
+  `9a41bc69c6a2c58f33ee19b73ed87f3869992836`, 3. tur
+  `0745d78d91ab8f8065d9450c797501b64291ec89`, 4. tur
+  `c1f62d3c590f4f8178edef661d1b323f5d2a83ae`, 5. tur
+  `be3a4d83ec31f0e1068b19672bc698d83ffbe119`, 6. tur
+  `6cb3564d76d80b651b96c763c9be34ba0859d78a`.
+- **Değişiklikler:**
+  - `src/modules/search/domain/normalization.ts`: `prepareFilterQuery`,
+    `sanitizeFilterQuery`, `normalizeUsernameFilterQuery`, `SEED_BODY_QUERY_MAX_LENGTH = 120`,
+    `compactModerationTopicFilterQuery`, `compactModerationUserFilterQuery` (taşmada
+    `"a".repeat(SEARCH_QUERY_MAX_LENGTH + 1)`) ve `{ query, topicOnly }` döndüren
+    `compactSeedFilterQuery` (sentetik `\u200b` yok).
+  - `src/lib/http/pagination.ts`: ilk değer semantiğiyle `firstSearchParam` ve dizi
+    destekli `pageFrom`.
+  - `src/modules/entries/application/entries.ts` ve `repository/entries.ts`:
+    `getTopicEntries` `{ isolationLevel: "RepeatableRead" }` altında; `listTopicEntries`
+    parametreli tek CTE `LIKE ... ESCAPE E'\\\\'` + `topicId`, `status: "ACTIVE"`,
+    `publiclyVisibleEntryWhere` ve `createdAtWindow` ile güvenli hydration.
+  - `src/modules/moderation/application/queries.ts` ve `repository/queries.ts`:
+    `listModerationUsers` (`NFKC` + Türkçe + final sigma
+    `lower(translate(normalize(..., NFKC), 'IİÇĞÖŞÜÂÎÛς', 'ıiçğöşüâîûσ'))` iki taraflı
+    karşılaştırma) ve `listModerationTopics` (`ReadCommitted` korunur).
+  - `src/modules/moderation/application/seed-visibility.ts` ve
+    `repository/seed-visibility.ts`: `topicOnly?: boolean` desteği, `> 120` gövde
+    sorgusunun kesilerek genişletilmemesi, `origin = 'SEED'` ve literal `ESCAPE E'\\\\'`
+    hydration güvenliği.
+  - `src/app/baslik/[topic]/page.tsx`, `src/app/moderasyon/basliklar/page.tsx`,
+    `src/app/moderasyon/kullanicilar/page.tsx`, `src/app/moderasyon/seedler/page.tsx`,
+    `src/app/api/v1/topics/[topicId]/entries/route.ts` ve
+    `src/app/api/v1/moderation/users/route.ts`: `prepareFilterQuery` geçişi, seed
+    formunda `maxLength` kaldırılması, `?scope=topic` sayfalama bağlantısı (formda gizli
+    `scope` alanı yok), `key={`${query}\0${page}`}` (ve `TopicPage`'de
+    `key={`${entryQuery}\0${page}`}`) ile dirty input sıfırlaması ve `firstSearchParam`
+    - `rawSort` (`acikSiralama` ve `permanentRedirect`) tekilleştirmesi.
+  - Testler: `tests/unit/search/normalization.test.ts`,
+    `tests/unit/http/pagination.test.ts`,
+    `tests/unit/entries/topic-entries-filter-visibility.test.ts`,
+    `tests/unit/moderation/moderation-filter-pages.test.tsx` ve
+    `tests/integration/topics-entries-interactions.test.ts`.
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`13edeaca`) — **`NO-GO`**: P1 `READ COMMITTED` altında gizli/bastırılmış
+       entry sızıntısı; P2 baştaki boşluğun `trim()` öncesi kesilmesi; P3 final sigma
+       uyumsuzluğu.
+  - 2. tur (`9a41bc69`) — **`NO-GO`**: P1 ve P3 kapandı; kalan P2 `normalizeTopicTitle`
+       öncesi `\u2800`/ZWJ erken kesimi.
+  - 3. tur (`0745d78d`) — **`NO-GO`**: `seedler/page.tsx` `maxLength={120}`,
+       `seed-visibility.ts` kesilen `bodyQuery` genişlemesi ve uzun sayfalama bağlantısı
+       `HPE_HEADER_OVERFLOW` riski.
+  - 4. tur (`c1f62d3c`) — **`NO-GO`**: P2 sayfalama sentetik `\u200b` sızıntısı; P3
+    5. karakter boşluk taşmasının 100 karakterlik kaydı eşlemesi.
+  - 5. tur (`be3a4d83`) — **`NO-GO`**: P2 dirty `defaultValue` form alanında görünmez
+       karakter kalması; P3 yinelenen URL parametrelerinin `scope` kapsamını bozması veya
+       `TypeError` üretmesi (`69.828` sayfalama/normalizasyon karşılaştırmasında ayrışma yok).
+  - 6. tur (`6cb3564d76d80b651b96c763c9be34ba0859d78a`) — **`GO`**: 0 engelleyici
+       bulgu. İki engelleyici olmayan P3 test-kapsamı notu: `moderation-filter-pages.test.tsx`
+       tek eksen `key` mutasyonu (sorgu ve sayfa ayrı ayrı) ve `TopicPage` kalıcı yinelenen
+       parametre testi. Hakem bağımsız doğrulaması: Node `v22.23.1`, pnpm `10.34.5`, `7/7`
+       odaklı test dosyası (`77/77`), `release-artifact`, `runtime-import-boundary`,
+       bellekte `2/2` karşı örnek ve `git diff --check` temiz.
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):**
+  - `be3a4d83` (son SQL/PG16 SHA'sı): `68/68` birim/kapanış dosyası `587/587`, geçici
+    PG16.14 (`C.UTF-8`, `45` migration) üzerinde `3/3` dosya (`topics-entries-interactions`,
+    `public-ids-bigint`, `public-metadata-serialization`) `104/104`,
+    `pnpm format:check && pnpm lint && pnpm typecheck` `0`.
+  - `6cb3564d` (son sayfa/parametre SHA'sı): `task-3078` içinde `78/78` birim/kapanış
+    dosyası `657/657`, `pnpm format:check` ve `pnpm lint` geçti; `acikSiralama(rawSort, sort)`
+    düzeltmesi sonrası `task-3089` içinde `3/3` başlık test dosyası `46/46`,
+    `pnpm format:check && pnpm lint && pnpm typecheck` ve `git diff --check` `0`.
+  - Belge makbuzu: `pnpm openapi:validate` (`156` operasyon), `tests/unit/docs/`,
+    `tests/unit/scripts/repository-hygiene.test.ts`, `pnpm format:check` ve
+    `git diff --check`.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1 bu makbuzla kapandı.

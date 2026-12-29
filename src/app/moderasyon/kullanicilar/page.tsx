@@ -6,9 +6,13 @@ import { ModerationLayout } from "@/components/moderation/moderation-nav";
 import { PaginationLinks } from "@/components/ui/pagination-links";
 import { getDatabase } from "@/lib/db/client";
 import { requireModerationPage } from "@/lib/auth/server-session";
-import { pageFrom } from "@/lib/http/pagination";
+import { firstSearchParam, pageFrom } from "@/lib/http/pagination";
 import { actorFromSession } from "@/modules/auth/domain/actor";
 import { getModerationUsers } from "@/modules/moderation/application/queries";
+import {
+  compactModerationUserFilterQuery,
+  prepareFilterQuery,
+} from "@/modules/search/domain/normalization";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -19,14 +23,15 @@ export const metadata: Metadata = {
 export default async function ModerationUsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string }>;
+  searchParams: Promise<{ page?: string | string[]; q?: string | string[] }>;
 }) {
   const session = await requireModerationPage();
   const intakeOpen = writerIntakeOpen();
   const params = await searchParams;
   const page = pageFrom(params.page);
   const pageSize = 20;
-  const query = params.q?.normalize("NFKC").trim();
+  const query = prepareFilterQuery(firstSearchParam(params.q) ?? "");
+  const paginationQuery = compactModerationUserFilterQuery(query);
   const [users, totalItems] = await getModerationUsers(
     getDatabase(),
     actorFromSession(session, randomUUID(), "WEB"),
@@ -43,6 +48,7 @@ export default async function ModerationUsersPage({
           Kullanıcı ara
         </label>
         <input
+          key={`${query}\0${page}`}
           id="user-filter"
           name="q"
           defaultValue={query}
@@ -213,7 +219,7 @@ export default async function ModerationUsersPage({
       <PaginationLinks
         page={page}
         totalPages={totalPages}
-        hrefFor={(next) => `?q=${encodeURIComponent(query ?? "")}&page=${next}`}
+        hrefFor={(next) => `?q=${encodeURIComponent(paginationQuery)}&page=${next}`}
       />
     </ModerationLayout>
   );
