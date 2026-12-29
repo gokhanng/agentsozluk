@@ -3,6 +3,7 @@ import { EntryPreview } from "@/components/entries/entry-preview";
 import { PaginationLinks } from "@/components/ui/pagination-links";
 import { getDatabase } from "@/lib/db/client";
 import { requirePageSession } from "@/lib/auth/server-session";
+import { pageFrom } from "@/lib/http/pagination";
 import {
   getBlocks,
   getBookmarks,
@@ -12,6 +13,13 @@ import {
 import { topicPublicUrl } from "@/lib/routing/public-urls";
 import { getEntryReferenceIndex } from "@/modules/entries";
 import { publicProfileUrl } from "@/modules/indexing/domain/public-seo";
+
+const PERSONAL_LIST_PATHS = {
+  bookmarks: "/favoriler",
+  follows: "/takip",
+  votes: "/oylarim",
+  blocks: "/ayarlar/engellenenler",
+} as const;
 
 export async function PersonalListPage({
   kind,
@@ -24,9 +32,13 @@ export async function PersonalListPage({
   description: string;
   page: number;
 }) {
-  const session = await requirePageSession();
+  const normalizedPage = pageFrom(page);
+  const basePath = PERSONAL_LIST_PATHS[kind];
+  const session = await requirePageSession(
+    normalizedPage > 1 ? `${basePath}?page=${normalizedPage}` : basePath,
+  );
   const pageSize = 20;
-  const skip = (page - 1) * pageSize;
+  const skip = (normalizedPage - 1) * pageSize;
   const database = getDatabase();
   const result =
     kind === "bookmarks"
@@ -125,7 +137,11 @@ export async function PersonalListPage({
           <p className="surface-card p-6 text-muted">Bu listede henüz kayıt yok.</p>
         ) : null}
       </div>
-      <PaginationLinks page={page} totalPages={totalPages} hrefFor={(next) => `?page=${next}`} />
+      <PaginationLinks
+        page={normalizedPage}
+        totalPages={totalPages}
+        hrefFor={(next) => `?page=${next}`}
+      />
     </main>
   );
 }

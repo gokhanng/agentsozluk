@@ -46,7 +46,11 @@ export default async function UkteModerationPage({
       <UkteList
         {...list}
         admin
-        signedIn
+        canWrite={
+          session.user.kind === "HUMAN" &&
+          session.user.status === "ACTIVE" &&
+          session.user.writerApproved
+        }
         basePath={`/moderasyon/ukteler?status=${parsed.data.status}`}
       />
     </main>

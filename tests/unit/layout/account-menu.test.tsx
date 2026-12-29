@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountMenu } from "@/components/layout/account-menu";
 
@@ -47,5 +48,45 @@ describe("account menu", () => {
     expect(css).toContain(".menu-item[data-disabled],\n  .menu-item:disabled {");
     // Hover örtüsü devre dışı öğede hiç binmiyor.
     expect(css).toContain(".menu-item:hover:not(:disabled),");
+  });
+
+  it("Yeni başlık aç öğesini yalnız yazma yetkisi olan kullanıcıya gösterir", async () => {
+    const user = userEvent.setup();
+    render(
+      <AccountMenu
+        viewer={{ username: "yazar", displayName: "Onaylı Yazar", role: "USER", canWrite: true }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Hesap menüsünü aç" }));
+    expect(screen.getByRole("menuitem", { name: "Yeni başlık aç" })).toHaveAttribute(
+      "href",
+      "/baslik/ac",
+    );
+  });
+
+  it("canWrite false veya verilmemişken Yeni başlık aç öğesini gizler ve kişisel listeleri korur", async () => {
+    const user = userEvent.setup();
+    const first = render(
+      <AccountMenu
+        viewer={{ username: "okur", displayName: "Sade Okur", role: "USER", canWrite: false }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Hesap menüsünü aç" }));
+    expect(screen.queryByRole("menuitem", { name: "Yeni başlık aç" })).not.toBeInTheDocument();
+    for (const label of [
+      "Favoriler",
+      "Takip edilen başlıklar",
+      "Takip edilen yazarlar",
+      "Oylarım",
+      "Entry çöp kutusu",
+    ]) {
+      expect(screen.getByRole("menuitem", { name: label })).toBeVisible();
+    }
+    first.unmount();
+
+    render(<AccountMenu viewer={{ username: "varsayilan", displayName: "Okur", role: "USER" }} />);
+    await user.click(screen.getByRole("button", { name: "Hesap menüsünü aç" }));
+    expect(screen.queryByRole("menuitem", { name: "Yeni başlık aç" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Favoriler" })).toBeVisible();
   });
 });

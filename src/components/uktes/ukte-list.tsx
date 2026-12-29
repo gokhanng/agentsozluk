@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { UkteActions } from "@/components/uktes/ukte-actions";
+import { authRouteWithNext } from "@/lib/security/redirect";
 
 export function UkteList({
   items,
   nextCursor,
   basePath = "/ukteler",
   admin = false,
-  signedIn = false,
+  canWrite = false,
+  guestWritePrompt = false,
 }: {
   items: Array<{
     id: string;
@@ -20,7 +22,8 @@ export function UkteList({
   nextCursor: string | null;
   basePath?: string;
   admin?: boolean;
-  signedIn?: boolean;
+  canWrite?: boolean;
+  guestWritePrompt?: boolean;
 }) {
   return (
     <>
@@ -35,12 +38,10 @@ export function UkteList({
                   timeZone: "Europe/Istanbul",
                 }).format(new Date(item.createdAt))}
               </time>
-              {item.status === "OPEN" && (
+              {item.status === "OPEN" && (canWrite || guestWritePrompt) && (
                 <p className="mt-3">
                   <Link
-                    href={
-                      signedIn ? item.writeUrl : `/giris?next=${encodeURIComponent(item.writeUrl)}`
-                    }
+                    href={canWrite ? item.writeUrl : authRouteWithNext("/giris", item.writeUrl)}
                     className="link-strong"
                   >
                     İlk entry’yi yaz

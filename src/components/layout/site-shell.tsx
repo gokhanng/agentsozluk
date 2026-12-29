@@ -25,6 +25,7 @@ interface Viewer {
   username: string;
   displayName: string;
   role: "USER" | "MODERATOR" | "ADMIN";
+  canWrite?: boolean;
 }
 
 const topicIndexes = [

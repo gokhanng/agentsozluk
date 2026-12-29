@@ -125,6 +125,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         username: session.user.username,
         displayName: session.user.displayName,
         role: session.user.role,
+        canWrite:
+          session.user.kind === "HUMAN" &&
+          session.user.status === "ACTIVE" &&
+          session.user.writerApproved,
       }
     : null;
   const analyticsSurface = requestHeaders.get(

@@ -10,7 +10,12 @@ import { apiRequest } from "@/lib/http/client";
 export function AccountMenu({
   viewer,
 }: {
-  viewer: { username: string; displayName: string; role: "USER" | "MODERATOR" | "ADMIN" };
+  viewer: {
+    username: string;
+    displayName: string;
+    role: "USER" | "MODERATOR" | "ADMIN";
+    canWrite?: boolean;
+  };
 }) {
   const [pending, setPending] = useState(false);
   const logout = async () => {
@@ -76,11 +81,13 @@ export function AccountMenu({
             <span className="block truncate text-xs text-muted">@{viewer.username}</span>
           </DropdownMenu.Label>
           <DropdownMenu.Separator className="my-1 border-t" />
-          <DropdownMenu.Item asChild>
-            <Link href="/baslik/ac" className={itemClass}>
-              Yeni başlık aç
-            </Link>
-          </DropdownMenu.Item>
+          {viewer.canWrite ? (
+            <DropdownMenu.Item asChild>
+              <Link href="/baslik/ac" className={itemClass}>
+                Yeni başlık aç
+              </Link>
+            </DropdownMenu.Item>
+          ) : null}
           <DropdownMenu.Item asChild>
             <Link href="/ayarlar" className={itemClass}>
               Ayarlar

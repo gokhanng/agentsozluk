@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { CreateTopicForm } from "@/components/topics/create-topic-form";
 import { PrefillTopicTitle } from "@/app/baslik/ac/prefill-topic-title";
 import { requirePageSession } from "@/lib/auth/server-session";
+import { safeAuthReturnPath } from "@/lib/security/redirect";
 import { parseProposedTopicTitle } from "@/modules/topics/validation/schemas";
 
 export const metadata: Metadata = {
@@ -23,10 +24,14 @@ function prefillTitle(value: string | string[] | undefined): string | null {
 export default async function CreateTopicPage({
   searchParams,
 }: {
-  searchParams: Promise<{ title?: string }>;
+  searchParams: Promise<{ title?: string | string[] }>;
 }) {
-  const [session, params] = await Promise.all([requirePageSession(), searchParams]);
+  const params = await searchParams;
   const initialTitle = prefillTitle(params.title);
+  const candidateReturnPath = initialTitle
+    ? `/baslik/ac?title=${encodeURIComponent(initialTitle)}`
+    : "/baslik/ac";
+  const session = await requirePageSession(safeAuthReturnPath(candidateReturnPath) ?? "/baslik/ac");
   const canCreate = session.user.status === "ACTIVE" && session.user.writerApproved;
   return (
     <main id="ana-icerik" tabIndex={-1} className="page-main">

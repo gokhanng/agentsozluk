@@ -22,8 +22,10 @@ export default async function FollowedUsersPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const session = await requirePageSession();
   const page = pageFrom((await searchParams).page);
+  const session = await requirePageSession(
+    page > 1 ? `/takip/yazarlar?page=${page}` : "/takip/yazarlar",
+  );
   const pageSize = 20;
   const database = getDatabase();
   const [items, totalItems, blockSyncSnapshot] = await getFollowedUsers(

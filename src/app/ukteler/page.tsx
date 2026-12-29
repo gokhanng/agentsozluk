@@ -75,7 +75,11 @@ export default async function UktesPage({
         )}
       </div>
       <section aria-label="Açık ukteler" className="mt-8">
-        <UkteList {...list} signedIn={Boolean(session)} />
+        <UkteList
+          {...list}
+          canWrite={Boolean(canWrite)}
+          guestWritePrompt={!session && intakeOpen}
+        />
       </section>
       {parsed.data.before && (
         <p className="mt-6">

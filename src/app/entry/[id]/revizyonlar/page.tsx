@@ -29,8 +29,9 @@ export default async function EntryRevisionsPage({
   const { id: rawId } = await params;
   const reference = parseEntryRouteReference(rawId);
   if (!reference) notFound();
-  const session = await requirePageSession();
   const page = pageFrom((await searchParams).page);
+  const basePath = `/entry/${reference.kind === "public" ? reference.publicId : reference.id}/revizyonlar`;
+  const session = await requirePageSession(page > 1 ? `${basePath}?page=${page}` : basePath);
   const pageSize = 20;
   let result;
   try {

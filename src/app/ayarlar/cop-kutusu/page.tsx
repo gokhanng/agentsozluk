@@ -22,8 +22,10 @@ export default async function TrashPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const session = await requirePageSession();
   const page = pageFrom((await searchParams).page);
+  const session = await requirePageSession(
+    page > 1 ? `/ayarlar/cop-kutusu?page=${page}` : "/ayarlar/cop-kutusu",
+  );
   const pageSize = 20;
   const result = await listOwnEntryTrash(getDatabase(), session.userId, {
     skip: (page - 1) * pageSize,
