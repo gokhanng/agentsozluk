@@ -20,6 +20,7 @@ import {
   createEntryRevivalRequest,
   createEntryTrashCase,
   findEntryAppealForDecision,
+  findEntryForTrashReview,
   findEntryRevivalRequestForDecision,
   findEntryOwnerForReview,
   findRevivalRequester,
@@ -152,10 +153,20 @@ export function requestEntryRevival(
 ) {
   return inTransaction(client, async (transaction) => {
     await requireApprovedWriter(transaction, actor.actorId);
-    await lockEntryState(transaction, entryId);
-    const trashCase = await findOpenEntryTrashCase(transaction, entryId);
+    const initialEntry = await findEntryForTrashReview(transaction, entryId);
+    if (!initialEntry)
+      throw new AppError("TRASH_CASE_NOT_FOUND", 404, "Entry çöp kutusunda bulunamadı.");
+    await lockTopicState(transaction, initialEntry.topicId);
+    await lockEntryState(transaction, initialEntry.id);
+    const trashCase = await findOpenEntryTrashCase(transaction, initialEntry.id);
     if (!trashCase)
       throw new AppError("TRASH_CASE_NOT_FOUND", 404, "Entry çöp kutusunda bulunamadı.");
+    if (trashCase.entry.topicId !== initialEntry.topicId)
+      throw new AppError(
+        "TRASH_CASE_CONFLICT",
+        409,
+        "Entry başlığı işlem sırasında değişti; işlemi yeniden deneyin.",
+      );
     if (trashCase.authorId !== actor.actorId || trashCase.entry.authorId !== actor.actorId)
       throw new AppError("FORBIDDEN", 403, "Bu entry için canlandırma isteği veremezsiniz.");
     if (!["DELETED", "HIDDEN"].includes(trashCase.entry.status))
@@ -179,11 +190,11 @@ export function requestEntryRevival(
         "Canlandırma istemeden önce entry’de somut bir düzeltme yapın.",
       );
     const previousRevision = await createEntryRevision(transaction, {
-      entryId,
+      entryId: initialEntry.id,
       body: trashCase.entry.body,
       editedById: actor.actorId,
     });
-    const updated = await updateTrashEntryBody(transaction, entryId, input.body);
+    const updated = await updateTrashEntryBody(transaction, initialEntry.id, input.body);
     if (updated.count !== 1)
       throw new AppError(
         "ENTRY_NOT_EDITABLE",
@@ -192,7 +203,7 @@ export function requestEntryRevival(
       );
     const request = await createEntryRevivalRequest(transaction, {
       trashCaseId: trashCase.id,
-      entryId,
+      entryId: initialEntry.id,
       requestedById: actor.actorId,
       previousRevisionId: previousRevision.id,
       submittedBody: input.body,
@@ -202,7 +213,12 @@ export function requestEntryRevival(
       action: "entry.revival_requested",
       entityType: "EntryRevivalRequest",
       entityId: request.id,
-      payload: { entryId, trashCaseId: trashCase.id, topicId: trashCase.topicId },
+      payload: {
+        entryId: initialEntry.id,
+        trashCaseId: trashCase.id,
+        topicId: trashCase.topicId,
+        currentTopicId: trashCase.entry.topicId,
+      },
     });
     return request;
   });
@@ -216,10 +232,20 @@ export function submitEntryAppeal(
 ) {
   return inTransaction(client, async (transaction) => {
     await requireApprovedWriter(transaction, actor.actorId);
-    await lockEntryState(transaction, entryId);
-    const trashCase = await findOpenEntryTrashCase(transaction, entryId);
+    const initialEntry = await findEntryForTrashReview(transaction, entryId);
+    if (!initialEntry)
+      throw new AppError("TRASH_CASE_NOT_FOUND", 404, "Entry çöp kutusunda bulunamadı.");
+    await lockTopicState(transaction, initialEntry.topicId);
+    await lockEntryState(transaction, initialEntry.id);
+    const trashCase = await findOpenEntryTrashCase(transaction, initialEntry.id);
     if (!trashCase)
       throw new AppError("TRASH_CASE_NOT_FOUND", 404, "Entry çöp kutusunda bulunamadı.");
+    if (trashCase.entry.topicId !== initialEntry.topicId)
+      throw new AppError(
+        "TRASH_CASE_CONFLICT",
+        409,
+        "Entry başlığı işlem sırasında değişti; işlemi yeniden deneyin.",
+      );
     if (trashCase.authorId !== actor.actorId || trashCase.entry.authorId !== actor.actorId)
       throw new AppError("FORBIDDEN", 403, "Bu entry için itiraz veremezsiniz.");
     if (trashCase.appeals.length > 0)
@@ -242,7 +268,7 @@ export function submitEntryAppeal(
 
     const appeal = await createEntryAppeal(transaction, {
       trashCaseId: trashCase.id,
-      entryId,
+      entryId: initialEntry.id,
       topicId: trashCase.topicId,
       appellantId: actor.actorId,
       revivalRequestId: rejectedRequest.id,
@@ -257,7 +283,12 @@ export function submitEntryAppeal(
       action: "entry.appeal_submitted",
       entityType: "EntryAppeal",
       entityId: appeal.id,
-      payload: { entryId, trashCaseId: trashCase.id, topicId: trashCase.topicId },
+      payload: {
+        entryId: initialEntry.id,
+        trashCaseId: trashCase.id,
+        topicId: trashCase.topicId,
+        currentTopicId: trashCase.entry.topicId,
+      },
     });
     return appeal;
   });
@@ -367,6 +398,8 @@ export function decideEntryRevival(
         409,
         "Canlandırma isteğinin exact entry sürümü değişmiş.",
       );
+    if (outcome === "ACCEPTED" && request.entry.topic.status === "MERGED")
+      throw new AppError("TOPIC_MERGED", 409, "Birleşmiş başlık altında entry canlandırılamaz.");
 
     const decision = await createEntryRevivalDecision(transaction, {
       requestId,
@@ -394,6 +427,8 @@ export function decideEntryRevival(
         requestId,
         outcome,
         trashCaseId: request.trashCaseId,
+        historicalTopicId: request.trashCase.topicId,
+        currentTopicId: request.entry.topicId,
       },
     });
     return decision;
@@ -435,6 +470,8 @@ export function decideEntryAppeal(
         409,
         "İtirazın exact entry sürümü değişmiş.",
       );
+    if (outcome === "ACCEPTED" && appeal.entry.topic.status === "MERGED")
+      throw new AppError("TOPIC_MERGED", 409, "Birleşmiş başlık altında entry canlandırılamaz.");
 
     const decision = await createEntryAppealDecision(transaction, {
       appealId,
@@ -462,6 +499,8 @@ export function decideEntryAppeal(
         entryId: appeal.entryId,
         outcome,
         trashCaseId: appeal.trashCaseId,
+        historicalTopicId: appeal.topicId,
+        currentTopicId: appeal.entry.topicId,
       },
     });
     return decision;

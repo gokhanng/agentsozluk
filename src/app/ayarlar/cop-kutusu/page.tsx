@@ -9,6 +9,7 @@ import { formatIstanbulDate } from "@/lib/format/time";
 import { pageFrom } from "@/lib/http/pagination";
 import { entryPublicUrl, topicPublicUrl } from "@/lib/routing/public-urls";
 import { listOwnEntryTrash } from "@/modules/moderation/application/trash-appeal";
+import { describeReviewTopicContext } from "@/modules/moderation/domain/trash-appeal";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -41,13 +42,33 @@ export default async function TrashPage({
           );
           const latestRequest = trashCase.revivalRequests[0];
           const appeal = trashCase.appeals[0];
+          const topicContext = describeReviewTopicContext({
+            currentTopic: trashCase.entry.topic,
+            historicalTopic: trashCase.topic,
+          });
+          const destinationStatusSuffix =
+            topicContext.destinationTopic.status === "HIDDEN"
+              ? " (gizli)"
+              : topicContext.destinationTopic.status === "MERGED"
+                ? " (birleşmiş)"
+                : "";
           return (
             <article key={trashCase.id} className="surface-card p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="title-item">
-                  <Link className="link-strong" href={topicPublicUrl(trashCase.topic)}>
-                    {trashCase.topic.title}
-                  </Link>
+                  {topicContext.canAuthorLinkDestinationTopic ? (
+                    <Link
+                      className="link-strong"
+                      href={topicPublicUrl(topicContext.destinationTopic)}
+                    >
+                      {topicContext.destinationTopic.title}
+                    </Link>
+                  ) : (
+                    <span>
+                      {topicContext.destinationTopic.title}
+                      {destinationStatusSuffix}
+                    </span>
+                  )}
                 </h2>
                 <span className="text-xs font-medium text-muted">
                   {trashCase.closedAt ? "KAPANDI" : "ÇÖPTE"}
@@ -59,6 +80,36 @@ export default async function TrashPage({
                 </Link>{" "}
                 · {formatIstanbulDate(trashCase.openedAt)}
               </p>
+              {topicContext.hasTopicDivergence ? (
+                <div className="mt-3 rounded-lg border bg-page p-3 text-sm">
+                  <p>
+                    <strong>Güncel başlık:</strong>{" "}
+                    {topicContext.canAuthorLinkDestinationTopic ? (
+                      <Link
+                        href={topicPublicUrl(topicContext.destinationTopic)}
+                        className="underline"
+                      >
+                        {topicContext.destinationTopic.title}
+                      </Link>
+                    ) : (
+                      <span>
+                        {topicContext.destinationTopic.title}
+                        {destinationStatusSuffix}
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-1">
+                    <strong>İlk vaka başlığı (tarihsel kayıt):</strong>{" "}
+                    {topicContext.historicalTitle}
+                    {topicContext.historicalTopic.status === "MERGED" ? " (birleşmiş)" : ""}
+                  </p>
+                </div>
+              ) : null}
+              {!trashCase.closedAt && topicContext.destinationStatusNotice ? (
+                <p className="mt-3 rounded-lg border bg-page p-3 text-sm">
+                  {topicContext.destinationStatusNotice}
+                </p>
+              ) : null}
               <div className="mt-4 rounded-lg border bg-page p-4">
                 <p className="eyebrow text-muted">Exact gerekçe</p>
                 <p className="mt-2 leading-7">{trashCase.sourceReason}</p>

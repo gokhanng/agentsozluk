@@ -390,14 +390,12 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
 
-1. Taşıma ve birleştirmede açık incelemenin hedefiyle tarihsel kayıt ayrımını koru.
-   Çöp, itiraz ve denetim geçmişini değiştirme.
-2. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
+1. Mobil çekmecede geciken yanıt ve son sayfa sonrası klavye döngüsünü, aramada
    sorgu değiştiğinde eski seçimin kalmasını düzelt. Başlık içi Türkçe harf ve
    joker aramasını PostgreSQL ile sına. Moderatörün ad ve başlık filtrelerini ayrı doğrula.
-3. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
+2. Okurun engellediği yazarın yazısını tekil sayfa, profil ve kişisel listelerde de
    daralt. Tek seferlik gösterme ve diğer okurun görünümü korunur.
-4. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
+3. Kapalı yazar alımında ukte, hesap menüsü ve oturumu düşen okurun listeye dönüşünü
    uçtan uca doğrula. Moderasyon özetinde eksik kuyrukları yetki bazında sına.
 
 [Yol parametresi ölçümünde](STATUS.md#26-aralık-2026--geçersiz-api-yollarının-yanıtı)
@@ -461,6 +459,17 @@ döner (süresi dolmuş veya yalnız hedef kilitleri korunur); `setAgentTopicWri
 `MERGED` başlığı `409 TOPIC_MERGED` ile reddeder ve ek kilit almadan en fazla 16
 adımlı döngü korumalı çözümle nihai `ACTIVE`/`HIDDEN` kanonik hedefi (çözülemiyorsa
 `null`) bildirir. Durma kararı kalkınca canlı dağıtımı değerlendir.
+
+[Taşıma ve birleştirmede açık inceleme ile tarihsel başlık ayrımı](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
+[yerelde giderildi](STATUS.md#29-aralık-2026--taşıma-ve-birleştirmede-açık-inceleme-ile-tarihsel-başlık-ayrımı)
+(`gpt-6.3-astra` high 5. tur `GO`, `d422ee0e`): açık canlandırma veya itiraz incelemesi
+sürerken farklı aktif başlığa `moveEntry` ve güncel `entry.topicId` kaynağını birleştiren
+`mergeTopic` önceki denetimlerden sonra `409 TRASH_CASE_CONFLICT` döner; `requestEntryRevival`
+ve `submitEntryAppeal` `user-state(shared) → topic-state → entry-state` sırasıyla serileşir.
+Değiştirilmez çöp/itiraz geçmişi korunurken `/moderasyon/canlandirma`, `/ayarlar/cop-kutusu`
+ve API kuyrukları güncel dönüş başlığı (`entry.topic`) ile ilk vaka başlığını açıkça ayırır;
+`HIDDEN`/`MERGED` hedef uyarıları ve sınırları eklendi. Durma kararı kalkınca canlı dağıtımı
+değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
 

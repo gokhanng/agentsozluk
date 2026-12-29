@@ -1,6 +1,66 @@
 export const REVIVAL_CONSTITUTIONAL_ARTICLES = [37, 38, 41] as const;
 export const APPEAL_CONSTITUTIONAL_ARTICLES = [39, 40, 41, 42] as const;
 
+export interface ReviewTopicSummary {
+  id: string;
+  publicId: number;
+  title: string;
+  slug: string;
+  status?: string;
+}
+
+export interface ReviewTopicContext {
+  destinationTopic: ReviewTopicSummary;
+  historicalTopic: ReviewTopicSummary;
+  historicalTitle: string;
+  hasTopicDivergence: boolean;
+  hasHistoricalTitleChange: boolean;
+  canAccept: boolean;
+  canAuthorLinkDestinationTopic: boolean;
+  canModeratorLinkDestinationTopic: boolean;
+  acceptDescription: string;
+  destinationStatusNotice: string | null;
+}
+
+export function describeReviewTopicContext(input: {
+  currentTopic: ReviewTopicSummary;
+  historicalTopic: ReviewTopicSummary;
+  historicalTitleSnapshot?: string | null;
+}): ReviewTopicContext {
+  const historicalTitle = input.historicalTitleSnapshot ?? input.historicalTopic.title;
+  const hasTopicDivergence = input.currentTopic.id !== input.historicalTopic.id;
+  const hasHistoricalTitleChange =
+    !hasTopicDivergence && historicalTitle !== input.currentTopic.title;
+  const status = input.currentTopic.status;
+  const canAccept = status !== "MERGED";
+  const canAuthorLinkDestinationTopic = status !== "HIDDEN" && status !== "MERGED";
+  const canModeratorLinkDestinationTopic = status !== "MERGED";
+  let destinationStatusNotice: string | null = null;
+  let acceptDescription = `Entry “${input.currentTopic.title}” başlığındaki public akışa döner ve çöp vakası kapanır.`;
+  if (status === "HIDDEN") {
+    destinationStatusNotice =
+      "Dönüş başlığı şu an gizli; kabul edilirse entry bu gizli başlık altında etkinleşir, ancak başlık yeniden açılana kadar herkese açık akışta görünmez.";
+    acceptDescription = `Entry “${input.currentTopic.title}” başlığında etkinleşir ve çöp vakası kapanır; başlık gizli kaldığı sürece herkese açık akışta görünmez.`;
+  } else if (status === "MERGED") {
+    destinationStatusNotice =
+      "Dönüş başlığı birleşmiş durumda; kabul kararı uygulanamaz, yalnızca ret kararı verilebilir.";
+    acceptDescription =
+      "Dönüş başlığı birleşmiş durumda olduğundan kabul uygulanamaz; yalnızca ret kararı verilebilir.";
+  }
+  return {
+    destinationTopic: input.currentTopic,
+    historicalTopic: input.historicalTopic,
+    historicalTitle,
+    hasTopicDivergence,
+    hasHistoricalTitleChange,
+    canAccept,
+    canAuthorLinkDestinationTopic,
+    canModeratorLinkDestinationTopic,
+    acceptDescription,
+    destinationStatusNotice,
+  };
+}
+
 /*
   `containsModerationDiscussion` KALDIRILDI (18 Eylül 2026, Gökhan kararı).
 

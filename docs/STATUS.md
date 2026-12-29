@@ -14662,3 +14662,82 @@ olarak izlendi (`agent_runs."perceptionSummary"->'readTopics'`).
   B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1'in kalan kısmı
   (taşıma ve birleştirmede açık incelemenin hedefiyle tarihsel kayıt ayrımı) ayrı açık
   iştir.
+
+## 29 Aralık 2026 — taşıma ve birleştirmede açık inceleme ile tarihsel başlık ayrımı
+
+- **Kapsam:** [Üçüncü Carbon turundaki](PROJE_INCELEMESI_2026-12-25.md#üçüncü-carbon-turu--işletim-yetki-ve-veri-bütünlüğü)
+  E3 madde 1c (E3 madde 1'in son parçası): `moveEntry` ve `mergeTopic` işlemlerinde açık
+  canlandırma/itiraz incelemesi sürerken hedef kaymasının önlenmesi; inceleme öncesinde
+  taşınmış/birleşmiş vakalarda değiştirilmez tarihsel kayıt (`entry_trash_cases.topicId`,
+  `entry_appeals.topicId`, `entry_appeals.topicTitleSnapshot`) ile güncel dönüş başlığı
+  (`entry.topic`) ayrımının korunması. Migration eklenmedi, geçmiş kayıtlar değiştirilmedi.
+- **Değişiklik özeti (`9bee85bb` → `d422ee0e`, taban `ffaf4613`):**
+  - `src/modules/entries/repository/entries.ts`: `lockEntryState` içinde
+    `entryId.toLowerCase()` kanonikleştirildi.
+  - `src/modules/moderation/domain/trash-appeal.ts`: `describeReviewTopicContext` saf
+    yardımcısı eklendi (`destinationTopic`, `historicalTopic`, `historicalTitle`,
+    `hasTopicDivergence`, `hasHistoricalTitleChange`, `canAccept`,
+    `canAuthorLinkDestinationTopic`, `canModeratorLinkDestinationTopic`,
+    `acceptDescription`, `destinationStatusNotice`).
+  - `src/modules/moderation/repository/trash-appeal.ts`: `findEntryForTrashReview`,
+    `entryHasOpenTrashReview` ve güncel `entry: { topicId }` üzerinden sorgulayan
+    `topicHasOpenTrashReview` eklendi; `listEntryTrashCasesForAuthor`,
+    `listOpenEntryRevivalRequests`, `listOpenEntryAppeals`,
+    `findEntryRevivalRequestForDecision`, `findEntryAppealForDecision`,
+    `createEntryRevivalRequest` ve `createEntryAppeal` sorguları geriye uyumlu ek
+    `entry.topic` / `trashCase.topic` alanlarıyla genişletildi.
+  - `src/modules/moderation/application/actions.ts`: `mergeTopic`
+    (`topicHasOpenTrashReview`) ve `moveEntry` (`entryHasOpenTrashReview`) içinde önceki
+    yetki, varlık, durum, seed ve etkin yazma kilidi denetimlerinin ardından açık inceleme
+    varken `409 TRASH_CASE_CONFLICT` reddi eklendi (aynı aktif başlıkta taşınabilir entry
+    no-op, hedef başlıkta açık inceleme ve kapalı/reddedilmiş vakalar korunur).
+  - `src/modules/moderation/application/trash-appeal.ts`: `requestEntryRevival` ve
+    `submitEntryAppeal` `user-state(shared) → topic-state → entry-state` kilit sırasına
+    alındı (`trashCase.entry.topicId !== initialEntry.topicId` çakışmasında
+    `409 TRASH_CASE_CONFLICT`); `decideEntryRevival` ve `decideEntryAppeal` kabulde
+    `entry.topic.status === "MERGED"` için `409 TOPIC_MERGED` döner (`REJECTED` ve `HIDDEN`
+    korunur); başvuru olayları `topicId`/`currentTopicId`, karar olayları
+    `historicalTopicId`/`currentTopicId` taşır.
+  - `src/app/moderasyon/canlandirma/page.tsx` ve `src/app/ayarlar/cop-kutusu/page.tsx`:
+    güncel dönüş başlığı ile ilk vaka başlığı (tarihsel kayıt) ayrıştırıldı; `HIDDEN`
+    hedefte kabul onayı başlığın gizli kalacağını bildirir ve yazar ekranında 404 verecek
+    gizli başlık bağlantısı düz metne çevrilir (entry bağlantısı korunur); `MERGED` hedefte
+    kabul düğmesi gizlenip ret korunur.
+  - `docs/openapi.yaml` ve `docs/API.md`: `move`/`merge` hata önceliği ve aynı aktif
+    başlık no-op sınırı, kilit sırası, değişmez `topicId`/`topicTitleSnapshot` ile güncel
+    `entry.topic` ayrımı ve olay alanları hizalandı.
+  - Testler: `tests/unit/moderation/trash-appeal.test.ts`,
+    `tests/unit/moderation/entry-review-page.test.tsx` (yeni),
+    `tests/unit/moderation/trash-page.test.tsx` (yeni) ve
+    `tests/integration/topics-entries-interactions.test.ts` (açık canlandırma/itiraz
+    engelleri, doğrudan restore sonrası taşımadan birleştirme, inceleme öncesi taşınmış
+    vakada tarihsel/güncel ayrım ve PG trigger değişmezliği, manuel ön kilitsiz `pg_locks`
+    `topic-state` + `entry-state` `ExclusiveLock` yarış testleri ve HTTP `move`
+    `Idempotency-Key` 409→200 deneyi).
+- **Bağımsız hakemlik (`gpt-6.3-astra`, `reasoningEffort: "high"`, salt okunur):**
+  - 1. tur (`9bee85bbe9ff02fdd5feab7c1879a75c12873e48`) — **`NO-GO`**: P2 gizli/birleşmiş
+       hedefte onay metni ve kabul düğmesi; P3 yazar gizli hedef 404 bağlantısı; P3 tarihsel
+       sözleşme/kilit/olay ifadesi; P3 yarış testlerinde elle alınan ön kilitler ve taşımadan
+       doğrudan merge boşluğu.
+  - 2. tur (`ae9213a88fb54383f964cc336e0d7eebe6c0de15`) — **`NO-GO`**: P2 ayrışma
+       kutusundaki yanlış yayım metni; P3 `lockEntryState` regresyon kanıtı; P3 aynı başlığa
+       taşıma no-op istisnası.
+  - 3. tur (`31204b46260cfbf3d9e6ac125b2a6faa736b7a77`) — **`NO-GO`**: P3 `moveEntry`
+       aynı başlık istisnasında korunan `SEED` (`409 ENTRY_NOT_EDITABLE`) notu (P2 ve tüm
+       kod/test bulguları kapandı).
+  - 4. tur (`d1b8f195f4f171a1139415adef4aa791c4c7f7e9`) — **`NO-GO`**: P3
+       `docs/API.md:547–550` hata önceliği genellemesi (`404 TOPIC_NOT_FOUND` ve
+       `409 TOPIC_WRITE_LOCKED` önceliği).
+  - 5. tur (`d422ee0e0e8a7e986866965580dc7a7b2cffb73c`) — **`GO`**: 0 P1/P2/P3 bulgu;
+       `moveEntry`/`mergeTopic` hata öncelikleri ve `docs/API.md`/`docs/openapi.yaml`
+       hizalaması doğrulandı.
+- **Yerel doğrulama (Node `v24.24.0` ortam uyarısıyla):** `31204b46` (son kod/test
+  SHA'sı): `25` birim/belge/kapanış dosyası `180/180`, `pnpm openapi:validate` (`156`
+  operasyon), geçici PG16.14 üzerinde `45` migration ve
+  `tests/integration/topics-entries-interactions.test.ts` `98/98`,
+  `pnpm format:check && pnpm lint && pnpm typecheck` `0` hata/uyarı. `d422ee0e` (belge
+  ince ayarı): `pnpm openapi:validate` (`156`), `tests/unit/docs/` ve
+  `repository-hygiene.test.ts` `4` dosya `15/15`, `git diff --check` temiz.
+- **Sınır:** Canlı sürüm `7846647aa69d7c5557b721369531727769305456` dokunulmadan kaldı;
+  B aşaması durma kararı sürüyor, dağıtım onayı vermez. E3 madde 1 bu makbuzla tamamen
+  kapandı.

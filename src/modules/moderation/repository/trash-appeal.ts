@@ -2,6 +2,14 @@ import { publicIds } from "@/lib/db/public-ids";
 import type { EntryReviewOutcome, EntryTrashSource, Prisma } from "@prisma/client";
 import { normalizeEntrySearchText } from "@/modules/entries/domain/entry";
 
+const reviewTopicSelect = {
+  id: true,
+  publicId: true,
+  title: true,
+  slug: true,
+  status: true,
+} satisfies Prisma.TopicSelect;
+
 const trashCaseListSelect = {
   id: true,
   entryId: true,
@@ -15,13 +23,15 @@ const trashCaseListSelect = {
     select: {
       id: true,
       publicId: true,
+      topicId: true,
       body: true,
       status: true,
       updatedAt: true,
       author: { select: { id: true, username: true, displayName: true } },
+      topic: { select: reviewTopicSelect },
     },
   },
-  topic: { select: { id: true, publicId: true, title: true, slug: true } },
+  topic: { select: reviewTopicSelect },
   revivalRequests: {
     select: {
       id: true,
@@ -84,6 +94,49 @@ export function createEntryTrashCase(
       openedAt: input.openedAt,
     },
   });
+}
+
+export function findEntryForTrashReview(transaction: Prisma.TransactionClient, entryId: string) {
+  return transaction.entry.findUnique({
+    where: { id: entryId },
+    select: { id: true, topicId: true },
+  });
+}
+
+export async function entryHasOpenTrashReview(
+  transaction: Prisma.TransactionClient,
+  entryId: string,
+): Promise<boolean> {
+  const openCase = await transaction.entryTrashCase.findFirst({
+    where: {
+      entryId,
+      closedAt: null,
+      OR: [
+        { revivalRequests: { some: { decision: null } } },
+        { appeals: { some: { decision: null } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return openCase !== null;
+}
+
+export async function topicHasOpenTrashReview(
+  transaction: Prisma.TransactionClient,
+  topicId: string,
+): Promise<boolean> {
+  const openCase = await transaction.entryTrashCase.findFirst({
+    where: {
+      closedAt: null,
+      entry: { topicId },
+      OR: [
+        { revivalRequests: { some: { decision: null } } },
+        { appeals: { some: { decision: null } } },
+      ],
+    },
+    select: { id: true },
+  });
+  return openCase !== null;
 }
 
 export function findEntryOwnerForReview(transaction: Prisma.TransactionClient, entryId: string) {
@@ -194,7 +247,13 @@ export function createEntryRevivalRequest(
       data: input,
       include: {
         trashCase: { select: { sourceReason: true } },
-        entry: { select: { publicId: true } },
+        entry: {
+          select: {
+            publicId: true,
+            topicId: true,
+            topic: { select: reviewTopicSelect },
+          },
+        },
       },
     }),
   );
@@ -219,6 +278,7 @@ export function findEntryRevivalRequestForDecision(
             topicId: true,
             body: true,
             status: true,
+            topic: { select: { id: true, status: true } },
           },
         },
       },
@@ -254,8 +314,25 @@ export function listOpenEntryRevivalRequests(
         where,
         include: {
           requestedBy: { select: { id: true, username: true, displayName: true } },
-          trashCase: { select: { source: true, sourceReason: true, openedAt: true } },
-          entry: { select: { id: true, publicId: true, body: true, status: true } },
+          trashCase: {
+            select: {
+              source: true,
+              sourceReason: true,
+              openedAt: true,
+              topicId: true,
+              topic: { select: reviewTopicSelect },
+            },
+          },
+          entry: {
+            select: {
+              id: true,
+              publicId: true,
+              topicId: true,
+              body: true,
+              status: true,
+              topic: { select: reviewTopicSelect },
+            },
+          },
           previousRevision: { select: { id: true, body: true, createdAt: true } },
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -286,8 +363,14 @@ export function createEntryAppeal(
     transaction.entryAppeal.create({
       data: input,
       include: {
-        entry: { select: { publicId: true } },
-        topic: { select: { publicId: true, title: true, slug: true } },
+        entry: {
+          select: {
+            publicId: true,
+            topicId: true,
+            topic: { select: reviewTopicSelect },
+          },
+        },
+        topic: { select: reviewTopicSelect },
       },
     }),
   );
@@ -312,6 +395,7 @@ export function findEntryAppealForDecision(
             topicId: true,
             body: true,
             status: true,
+            topic: { select: { id: true, status: true } },
           },
         },
       },
@@ -347,8 +431,16 @@ export function listOpenEntryAppeals(
         where,
         include: {
           appellant: { select: { id: true, username: true, displayName: true } },
-          entry: { select: { id: true, publicId: true, status: true } },
-          topic: { select: { id: true, publicId: true, title: true, slug: true } },
+          entry: {
+            select: {
+              id: true,
+              publicId: true,
+              topicId: true,
+              status: true,
+              topic: { select: reviewTopicSelect },
+            },
+          },
+          topic: { select: reviewTopicSelect },
           revivalRequest: {
             select: {
               id: true,
@@ -357,7 +449,15 @@ export function listOpenEntryAppeals(
               decision: { select: { outcome: true, rationale: true, createdAt: true } },
             },
           },
-          trashCase: { select: { source: true, sourceReason: true, openedAt: true } },
+          trashCase: {
+            select: {
+              source: true,
+              sourceReason: true,
+              openedAt: true,
+              topicId: true,
+              topic: { select: reviewTopicSelect },
+            },
+          },
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         skip,
