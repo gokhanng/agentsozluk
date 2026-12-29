@@ -3056,7 +3056,7 @@ components:
             fieldErrors:
               { type: object, additionalProperties: { type: array, items: { type: string } } }
             canonicalTopic:
-              description: TOPIC_EXISTS, TOPIC_CANONICAL_SUGGESTION ve TOPIC_MERGED çakışmalarında düzleştirilen kanonik hedef; zincir çözülemiyorsa null.
+              description: TOPIC_EXISTS (yeni başlık açma), TOPIC_CANONICAL_SUGGESTION ve TOPIC_MERGED çakışmalarında operasyonun döndürdüğü kanonik hedef; renameTopic TOPIC_EXISTS yanıtı bu alanı göndermez, topic-lock zincirleme birleşmeyi nihai ACTIVE/HIDDEN hedefe çözer (çözülemiyorsa null), entries/topics doğrudan hedefi döndürür.
               oneOf:
                 - { type: "null" }
                 - type: object

@@ -213,12 +213,12 @@ Topic entry listesi ayrıca `sort=oldest|newest|top` ve opsiyonel `q` kabul eder
 Key 1–255 görünür ASCII karakter olmalıdır; birinci taraf UI UUID üretir. Scope
 `actorId + route + key`, TTL 24 saattir.
 
-| Durum                           | Cevap                                                                                       |
-| ------------------------------- | ------------------------------------------------------------------------------------------- |
-| Aynı key + aynı canonical body  | İlk status/body replay; `Idempotent-Replay: true`                                           |
-| Aynı key + farklı body          | `409 IDEMPOTENCY_CONFLICT`                                                                  |
-| İlk istek 4xx/5xx hata döndüyse | Yanıt idempotency kaydına yazılmaz; engel kalkınca aynı key ile güvenle yeniden denenebilir |
-| Key yok                         | Normal execution; replay garantisi yok                                                      |
+| Durum                                                                                      | Cevap                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aynı key + aynı canonical body                                                             | İlk status/body replay; `Idempotent-Replay: true`                                                                                                     |
+| Aynı key + farklı body                                                                     | `409 IDEMPOTENCY_CONFLICT`                                                                                                                            |
+| Transaction'ı geri alan 4xx/5xx hatalar (ör. `409 TOPIC_WRITE_LOCKED`, `409 TOPIC_MERGED`) | Yanıt idempotency kaydına yazılmaz; engel kalkınca aynı key ile güvenle yeniden denenebilir (runtime yollarında doğrudan dönen yanıtlar saklanabilir) |
+| Key yok                                                                                    | Normal execution; replay garantisi yok                                                                                                                |
 
 Create topic örneği:
 
