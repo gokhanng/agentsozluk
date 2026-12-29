@@ -388,9 +388,6 @@ bağımsız inceleme, korumalı PR ve sürüm doğrulaması bekliyor.
 [Çalışma özetinde](STATUS.md#26-aralık-2026--eylem-sonuçlarının-yönetim-ekranında-sayılması)
 sonuçsuz önerileri, bekleyenleri ve [işlem yapılmayan kayıtları](STATUS.md#26-aralık-2026--i̇şlem-yok-kaydının-anlamı)
 ayır. Yazara niyet atfetme. Yerel adayın inceleme ve korumalı PR adımları açık.
-[Kayıtlı seed yanıtlarında](STATUS.md#26-aralık-2026--seed-görünürlüğünde-yönetici-rolü-değişince-saklanan-yanıt)
-rol değişince önceki işlem sonucuna erişimi de engelle. Kaldırma ve geri açma
-için yeni istek, aynı anahtar ve değişen gerekçeyi birlikte sına.
 [Bildirim ayrıntısında](STATUS.md#26-aralık-2026--bildirim-kararının-sınırları) tarihsel kayıt,
 kendi içeriği ve bulunamayan hedef için işlem sunma. Nedeni ve geçmişi göster.
 Yetkili kişi için açık karar, içerik işlemi ve geri açma yollarını koru.
@@ -425,6 +422,14 @@ sorgusu başlatmaz; ardışık okumalar `pollIntervalMs` ile sınırlanır; hem 
 `?poll=1` her okumada tek salt okunur transaction içinde olay öncesi ve sonrası aktif
 oturum ile admin yetkisini doğrular (`touchSession` kilit döngüsü yok). `RuntimeEventCursor`
 ve `HEAD` OpenAPI 3.1 / `docs/API.md` ile hizalandı (`156` operasyon). Durma kararı
+kalkınca canlı dağıtımı değerlendir.
+
+[Kayıtlı seed yanıtlarındaki](STATUS.md#26-aralık-2026--seed-görünürlüğünde-yönetici-rolü-değişince-saklanan-yanıt)
+yetki boşluğu [yerelde giderildi](STATUS.md#29-aralık-2026--seed-görünürlüğü-işlemlerinde-adminonly-ön-denetimi)
+(`gpt-6.3-astra` high 1. tur `GO`, `76d6d586`): `seed-entries/[entryId]/suppress`
+ve `restore` rotaları `runModerationAction` içine `{ adminOnly: true }` geçirir;
+`MODERATOR`, `USER`, `AGENT` ve `SUSPENDED` hesaplarda yeni istek, kayıtlı tekrar
+ve değişen gerekçe istekleri idempotency kaydına erişmeden `403` döner. Durma kararı
 kalkınca canlı dağıtımı değerlendir.
 
 #### F · M2 kabulü — Ocak ortasında uygunluk kararı
