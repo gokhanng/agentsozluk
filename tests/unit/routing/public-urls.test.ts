@@ -3,6 +3,7 @@ import {
   entryPublicUrl,
   parseEntryRouteReference,
   parseTopicRouteReference,
+  resolveUnopenedTopicTitle,
   topicEntryAnchorUrl,
   parseUnopenedTopicSegment,
   topicPublicUrl,
@@ -55,6 +56,12 @@ describe("public content URLs", () => {
     expect(parseUnopenedTopicSegment("a%EF%BB%BFc")).toBeNull();
     expect(parseUnopenedTopicSegment("ac%E2%A0%80")).toBeNull();
     expect(parseUnopenedTopicSegment("ac")).toBeNull();
+    expect(parseUnopenedTopicSegment("a%E2%80%AEc")).toBeNull();
+    expect(parseUnopenedTopicSegment("masum%E2%80%AEk%C3%B6t%C3%BC")).toBe("masumkötü");
+    for (const rejected of ["ac", "ac\u2800", "a\ufeffc", "a\u202ec", "ab\ud800"]) {
+      expect(resolveUnopenedTopicTitle(rejected)).toBeNull();
+    }
+    expect(resolveUnopenedTopicTitle("T\ufeffürkiye")).toBe("Türkiye");
     expect(
       parseUnopenedTopicSegment(encodeURIComponent("\u200d".repeat(226) + "\ufdfa")),
     ).toBeNull();

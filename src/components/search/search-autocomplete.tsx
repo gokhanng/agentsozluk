@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { resolveUnopenedTopicTitle, unopenedTopicUrl } from "@/lib/routing/public-urls";
 import { useAppRouter } from "@/lib/navigation/app-navigation";
 
 /**
@@ -123,15 +123,16 @@ export function SearchAutocomplete({
     label: user.username,
     url: user.url,
   }));
-  // Eşleşme yoksa keşif çıkmaza girmesin: aramadan doğrudan başlık açmaya geçiş.
-  const createOption: Option | null =
-    noMatch && suggestedFor.length > 0
-      ? {
-          id: `${inputId}-baslik-ac`,
-          label: `«${suggestedFor}» başlığını aç`,
-          url: unopenedTopicUrl(suggestedFor),
-        }
-      : null;
+  // Eşleşme yoksa keşif çıkmaza girmesin: yalnız rota sözleşmesinden geçen ifade için başlık açma.
+  const unopenedTitle =
+    noMatch && suggestedFor.length > 0 ? resolveUnopenedTopicTitle(suggestedFor) : null;
+  const createOption: Option | null = unopenedTitle
+    ? {
+        id: `${inputId}-baslik-ac`,
+        label: `«${unopenedTitle}» başlığını aç`,
+        url: unopenedTopicUrl(unopenedTitle),
+      }
+    : null;
   const options: Option[] = [
     ...topicOptions,
     ...userOptions,

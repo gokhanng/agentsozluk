@@ -263,4 +263,20 @@ describe("header search autocomplete", () => {
     await waitFor(() => expect(input()).toHaveAttribute("aria-expanded", "false"));
     expect(suggestCalls()).toHaveLength(1);
   });
+
+  it.each(["ac", "ac\u2800", "a\ufeffc", "a\u202ec"])(
+    "does not offer an unopened-topic link for reserved or normalized-reserved query %j",
+    async (value) => {
+      vi.mocked(fetch).mockResolvedValue(jsonResponse({ topics: [], users: [] }));
+      renderSearch();
+
+      input().focus();
+      fireEvent.change(input(), { target: { value } });
+
+      await waitFor(() => expect(suggestCalls()).toHaveLength(1));
+      await waitFor(() => expect(input()).toHaveAttribute("aria-expanded", "false"));
+      expect(screen.queryByRole("option", { name: /başlığını aç/u })).toBeNull();
+      expect(screen.queryByRole("listbox")).toBeNull();
+    },
+  );
 });

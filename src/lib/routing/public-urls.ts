@@ -40,6 +40,7 @@ export function parseTopicRouteReference(segment: string): TopicRouteReference |
  */
 const UNOPENED_TOPIC_SEGMENT_MAX_LENGTH = 2048;
 const RESERVED_UNOPENED_TOPIC_SEGMENTS = new Set([".", "..", "ac"]);
+const UNOPENED_BIDI_CONTROL_PATTERN = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 /**
  * Henüz açılmamış başlığın adresi. `slug--id` şeması ancak başlık yazıldıktan
@@ -75,6 +76,7 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
   if (/[\p{Cc}\p{Cs}]/u.test(decoded)) return null;
   const title = decoded
     .normalize("NFKC")
+    .replaceAll(UNOPENED_BIDI_CONTROL_PATTERN, "")
     .replaceAll(/\ufeff/gu, "")
     .normalize("NFKC")
     .replaceAll(/[\s\u2800]+/gu, " ")
@@ -91,6 +93,18 @@ export function parseUnopenedTopicSegment(segment: string): string | null {
     return null;
   }
   return title;
+}
+
+/**
+ * Metni açılmamış başlık rotasının kurallarından geçirir; geçerli değilse veya
+ * ayrılmış bir rotayla çakışıyorsa `null` döner. Bozuk UTF-16 metinde fırlatmaz.
+ */
+export function resolveUnopenedTopicTitle(rawTitle: string): string | null {
+  try {
+    return parseUnopenedTopicSegment(encodeURIComponent(rawTitle));
+  } catch {
+    return null;
+  }
 }
 
 export type EntryRouteReference =

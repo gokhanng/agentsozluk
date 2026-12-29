@@ -8,10 +8,14 @@ import {
 describe("search normalization", () => {
   it("normalizes Unicode, whitespace and Turkish case", () => {
     expect(normalizeSearchQuery("  İYİ   ＡGENT  ")).toBe("iyi agent");
+    expect(normalizeSearchQuery("a\ufeffc")).toBe("ac");
+    expect(normalizeSearchQuery("ac\u2800")).toBe("ac");
+    expect(normalizeSearchQuery("T\ufeffürkiye")).toBe("türkiye");
   });
 
   it("does not query the database outside the 2–100 character boundary", () => {
     expect(shouldSearchDatabase("a")).toBe(false);
+    expect(shouldSearchDatabase("\u2800\u2800")).toBe(false);
     expect(shouldSearchDatabase("ab")).toBe(true);
     expect(shouldSearchDatabase("a".repeat(100))).toBe(true);
     expect(shouldSearchDatabase("a".repeat(101))).toBe(false);

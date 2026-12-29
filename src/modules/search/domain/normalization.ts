@@ -1,5 +1,11 @@
 export function normalizeSearchQuery(input: string): string {
-  return input.normalize("NFKC").trim().replaceAll(/\s+/gu, " ").toLocaleLowerCase("tr-TR");
+  return input
+    .normalize("NFKC")
+    .replaceAll(/\ufeff/gu, "")
+    .normalize("NFKC")
+    .replaceAll(/[\s\u2800]+/gu, " ")
+    .trim()
+    .toLocaleLowerCase("tr-TR");
 }
 
 export function escapeLikePattern(input: string): string {

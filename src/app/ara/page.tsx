@@ -6,7 +6,8 @@ import { getDatabase } from "@/lib/db/client";
 import { AppError } from "@/lib/http/errors";
 import { pageFrom } from "@/lib/http/pagination";
 import { PaginationLinks } from "@/components/ui/pagination-links";
-import { unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { resolveUnopenedTopicTitle, unopenedTopicUrl } from "@/lib/routing/public-urls";
+import { parseProposedTopicTitle } from "@/modules/topics/validation/schemas";
 import {
   enforceRateLimit,
   ipRateLimitIdentifier,
@@ -76,6 +77,13 @@ export default async function SearchPage({
     result = { query, results: [], totalItems: 0 };
   }
   const totalPages = Math.max(1, Math.ceil(result.totalItems / pageSize));
+  const proposedUnopenedTitle =
+    !rateLimited && result.query.length >= 2 && result.results.length === 0
+      ? parseProposedTopicTitle(result.query)
+      : null;
+  const unopenedTitle = proposedUnopenedTitle
+    ? resolveUnopenedTopicTitle(proposedUnopenedTitle)
+    : null;
   return (
     <main id="ana-icerik" tabIndex={-1} className="page-main">
       <h1 className="title-page">Sözlükte ara</h1>
@@ -140,10 +148,12 @@ export default async function SearchPage({
           {!rateLimited && result.query.length >= 2 && result.results.length === 0 ? (
             <div className="surface-card p-6">
               <p className="text-muted">Bu aramayla eşleşen başlık, entry veya yazar yok.</p>
-              {/* Arama çıkmaza girmesin: aranan metin zaten açılmamış başlığın adresi. */}
-              <Link href={unopenedTopicUrl(result.query)} className="button-primary mt-4">
-                «{result.query}» başlığını aç
-              </Link>
+              {/* Arama çıkmaza girmesin: yalnız rota ve başlık sözleşmesinden geçen ifade için. */}
+              {unopenedTitle ? (
+                <Link href={unopenedTopicUrl(unopenedTitle)} className="button-primary mt-4">
+                  «{unopenedTitle}» başlığını aç
+                </Link>
+              ) : null}
             </div>
           ) : null}
         </div>
