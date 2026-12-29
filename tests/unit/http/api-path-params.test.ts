@@ -140,7 +140,7 @@ describe("dynamic API path parameter validation", () => {
     }
   });
 
-  it("rejects all 75 operations across all 79 invalid UUID/capability path slots with 422 before session, CSRF, or DB", async () => {
+  it("rejects all 76 operations across all 80 invalid UUID/capability path slots with 422 before session, CSRF, or DB", async () => {
     let operationCount = 0;
     let invalidSlotCount = 0;
 
@@ -199,8 +199,8 @@ describe("dynamic API path parameter validation", () => {
       }
     }
 
-    expect(operationCount).toBe(75);
-    expect(invalidSlotCount).toBe(79);
+    expect(operationCount).toBe(76);
+    expect(invalidSlotCount).toBe(80);
   });
 
   it("keeps unauthenticated 401 behavior for valid UUID params across every helper family", async () => {

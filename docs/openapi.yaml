@@ -280,8 +280,20 @@ paths:
         }
   /api/v1/me/blocks/{userId}:
     parameters: [{ $ref: "#/components/parameters/UserId" }]
+    get:
+      operationId: getUserBlockState
+      description: Oturum açmış kullanıcının hedef yazar için güncel engelleme durumunu ve MVCC syncSnapshot damgasını döndürür.
+      tags: [Account]
+      security: [{ sessionCookie: [] }]
+      responses:
+        {
+          "200": { $ref: "#/components/responses/Success" },
+          "401": { $ref: "#/components/responses/Error" },
+          default: { $ref: "#/components/responses/Error" },
+        }
     put:
       operationId: blockUser
+      description: Hedef yazarı engeller ve yazma transaction'ının PostgreSQL xid8 syncVersion damgasını döndürür.
       tags: [Account]
       responses:
         {
@@ -291,6 +303,7 @@ paths:
         }
     delete:
       operationId: unblockUser
+      description: Hedef yazarın engelini kaldırır ve yazma transaction'ının PostgreSQL xid8 syncVersion damgasını döndürür.
       tags: [Account]
       responses:
         {

@@ -94,6 +94,8 @@ interface PendingServerSync {
 interface AuthorBlockRecord {
   snapshot: AuthorBlockSnapshot;
   inFlight: boolean;
+  resyncInFlight: boolean;
+  completedWriteSeq: number;
   orphanedWhileInFlight: boolean;
   hasUnverifiedWrite: boolean;
   cleanupScheduled: boolean;
@@ -117,6 +119,8 @@ function getOrCreateRecord(
   const created: AuthorBlockRecord = {
     snapshot: { blocked: initialBlocked, pending: false, version: 0, updatedBy: null },
     inFlight: false,
+    resyncInFlight: false,
+    completedWriteSeq: 0,
     orphanedWhileInFlight: false,
     hasUnverifiedWrite: false,
     cleanupScheduled: false,
@@ -132,15 +136,13 @@ function getOrCreateRecord(
 }
 
 function isVersionedRecord(record: AuthorBlockRecord): boolean {
-  return (
-    record.lastWriteXid !== null || record.lastServerSnapshot !== null || record.hasUnverifiedWrite
-  );
+  return record.lastWriteXid !== null || record.lastServerSnapshot !== null;
 }
 
-function isSnapshotFreshForRecord(incoming: ParsedPgSnapshot, record: AuthorBlockRecord): boolean {
-  if (record.hasUnverifiedWrite) {
-    return false;
-  }
+function isSnapshotCandidateForRecord(
+  incoming: ParsedPgSnapshot,
+  record: AuthorBlockRecord,
+): boolean {
   if (record.lastWriteXid !== null && !isXidVisibleInSnapshot(record.lastWriteXid, incoming)) {
     return false;
   }
@@ -151,6 +153,20 @@ function isSnapshotFreshForRecord(incoming: ParsedPgSnapshot, record: AuthorBloc
     return false;
   }
   return true;
+}
+
+function queuePendingSnapshot(
+  record: AuthorBlockRecord,
+  blocked: boolean,
+  parsedSnapshot: ParsedPgSnapshot,
+): void {
+  if (
+    record.pendingServerSync?.snapshot &&
+    !isSnapshotStrictlyNewer(parsedSnapshot, record.pendingServerSync.snapshot)
+  ) {
+    return;
+  }
+  record.pendingServerSync = { blocked, snapshot: parsedSnapshot };
 }
 
 function emit(record: AuthorBlockRecord, next: AuthorBlockSnapshot): void {
@@ -181,6 +197,66 @@ function cleanupIfIdle(authorId: string, record: AuthorBlockRecord): void {
   });
 }
 
+function triggerAuthorBlockResync(authorId: string, record: AuthorBlockRecord): void {
+  if (record.resyncInFlight || record.inFlight || !record.hasUnverifiedWrite) return;
+  const resyncCompletedWriteSeq = record.completedWriteSeq;
+  record.resyncInFlight = true;
+  void apiRequest<{ blocked: boolean; syncSnapshot?: string }>(`/api/v1/me/blocks/${authorId}`, {
+    method: "GET",
+  })
+    .then((result) => {
+      if (authorBlockStore.get(authorId) !== record) return;
+      const snap = result?.syncSnapshot ? parsePgSnapshot(result.syncSnapshot) : null;
+      if (snap === null) return;
+      if (record.inFlight || record.completedWriteSeq !== resyncCompletedWriteSeq) {
+        syncAuthorBlockFromServer(authorId, result.blocked, result.syncSnapshot, {
+          isMount: false,
+        });
+        return;
+      }
+      if (record.lastWriteXid !== null && !isXidVisibleInSnapshot(record.lastWriteXid, snap)) {
+        return;
+      }
+      if (
+        record.lastServerSnapshot !== null &&
+        isSnapshotStrictlyNewer(record.lastServerSnapshot, snap)
+      ) {
+        return;
+      }
+      record.hasUnverifiedWrite = false;
+      if (
+        record.lastServerSnapshot === null ||
+        isSnapshotStrictlyNewer(snap, record.lastServerSnapshot)
+      ) {
+        record.lastServerSnapshot = snap;
+      }
+      const deferred = record.pendingServerSync;
+      record.pendingServerSync = null;
+      let finalBlocked = result.blocked;
+      if (
+        deferred?.snapshot &&
+        isSnapshotStrictlyNewer(deferred.snapshot, record.lastServerSnapshot) &&
+        (record.lastWriteXid === null ||
+          isXidVisibleInSnapshot(record.lastWriteXid, deferred.snapshot))
+      ) {
+        record.lastServerSnapshot = deferred.snapshot;
+        finalBlocked = deferred.blocked;
+      }
+      if (record.snapshot.blocked !== finalBlocked) {
+        emit(record, {
+          blocked: finalBlocked,
+          pending: false,
+          version: record.snapshot.version + 1,
+          updatedBy: null,
+        });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      record.resyncInFlight = false;
+    });
+}
+
 export function syncAuthorBlockFromServer(
   authorId: string,
   blocked: boolean,
@@ -191,15 +267,14 @@ export function syncAuthorBlockFromServer(
   if (!record) return;
   const parsedSnapshot = syncSnapshot ? parsePgSnapshot(syncSnapshot) : null;
   if (parsedSnapshot !== null) {
-    if (!isSnapshotFreshForRecord(parsedSnapshot, record)) return;
+    if (!isSnapshotCandidateForRecord(parsedSnapshot, record)) return;
     if (record.inFlight) {
-      if (
-        record.pendingServerSync?.snapshot &&
-        !isSnapshotStrictlyNewer(parsedSnapshot, record.pendingServerSync.snapshot)
-      ) {
-        return;
-      }
-      record.pendingServerSync = { blocked, snapshot: parsedSnapshot };
+      queuePendingSnapshot(record, blocked, parsedSnapshot);
+      return;
+    }
+    if (record.hasUnverifiedWrite) {
+      queuePendingSnapshot(record, blocked, parsedSnapshot);
+      triggerAuthorBlockResync(authorId, record);
       return;
     }
     record.lastServerSnapshot = parsedSnapshot;
@@ -262,45 +337,56 @@ export async function toggleAuthorBlockShared({
     );
     record.inFlight = false;
     record.orphanedWhileInFlight = false;
+    record.completedWriteSeq += 1;
     const writeXid = result.syncVersion ? parsePgXid(result.syncVersion) : null;
     if (writeXid !== null) {
       record.hasUnverifiedWrite = false;
       if (record.lastWriteXid === null || writeXid > record.lastWriteXid) {
         record.lastWriteXid = writeXid;
       }
-    } else if (isVersionedRecord(record) || result.syncVersion !== undefined) {
-      record.hasUnverifiedWrite = true;
-    }
-    const deferred = record.pendingServerSync;
-    record.pendingServerSync = null;
-    if (
-      writeXid !== null &&
-      deferred?.snapshot &&
-      isXidVisibleInSnapshot(writeXid, deferred.snapshot) &&
-      (record.lastServerSnapshot === null ||
-        isSnapshotStrictlyNewer(deferred.snapshot, record.lastServerSnapshot))
-    ) {
-      record.lastServerSnapshot = deferred.snapshot;
-      if (deferred.blocked !== result.blocked) {
+      const deferred = record.pendingServerSync;
+      record.pendingServerSync = null;
+      if (
+        deferred?.snapshot &&
+        isXidVisibleInSnapshot(writeXid, deferred.snapshot) &&
+        (record.lastServerSnapshot === null ||
+          isSnapshotStrictlyNewer(deferred.snapshot, record.lastServerSnapshot))
+      ) {
+        record.lastServerSnapshot = deferred.snapshot;
+        if (deferred.blocked !== result.blocked) {
+          emit(record, {
+            blocked: deferred.blocked,
+            pending: false,
+            version: record.snapshot.version + 1,
+            updatedBy: null,
+          });
+          const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
+          refresh?.();
+          return { status: "superseded", blocked: deferred.blocked };
+        }
         emit(record, {
           blocked: deferred.blocked,
           pending: false,
           version: record.snapshot.version + 1,
-          updatedBy: null,
+          updatedBy: source,
         });
         const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
         refresh?.();
-        return { status: "superseded", blocked: deferred.blocked };
+        return { status: "completed", blocked: deferred.blocked };
       }
       emit(record, {
-        blocked: deferred.blocked,
+        blocked: result.blocked,
         pending: false,
         version: record.snapshot.version + 1,
         updatedBy: source,
       });
       const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
       refresh?.();
-      return { status: "completed", blocked: deferred.blocked };
+      return { status: "completed", blocked: result.blocked };
+    }
+    record.hasUnverifiedWrite = true;
+    if (!record.pendingServerSync?.snapshot) {
+      record.pendingServerSync = null;
     }
     emit(record, {
       blocked: result.blocked,
@@ -310,15 +396,23 @@ export async function toggleAuthorBlockShared({
     });
     const refresh = record.refreshers.get(source) ?? record.refreshers.values().next().value;
     refresh?.();
+    if (isVersionedRecord(record) || result.syncVersion !== undefined) {
+      triggerAuthorBlockResync(authorId, record);
+    }
     return { status: "completed", blocked: result.blocked };
   } catch (error) {
     record.inFlight = false;
     record.orphanedWhileInFlight = false;
+    if (record.hasUnverifiedWrite) {
+      emit(record, { ...record.snapshot, pending: false });
+      triggerAuthorBlockResync(authorId, record);
+      throw error;
+    }
     const deferred = record.pendingServerSync;
     record.pendingServerSync = null;
     if (
       deferred !== null &&
-      (deferred.snapshot === null || isSnapshotFreshForRecord(deferred.snapshot, record))
+      (deferred.snapshot === null || isSnapshotCandidateForRecord(deferred.snapshot, record))
     ) {
       if (deferred.snapshot !== null) {
         record.lastServerSnapshot = deferred.snapshot;

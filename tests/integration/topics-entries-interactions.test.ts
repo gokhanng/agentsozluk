@@ -19,6 +19,7 @@ import { GET as getDashboardResponse } from "@/app/api/v1/moderation/dashboard/r
 import { POST as moveEntryResponse } from "@/app/api/v1/moderation/entries/[entryId]/move/route";
 import { GET as getEntryRoute } from "@/app/api/v1/entries/[entryId]/route";
 import { GET as getBookmarksRoute } from "@/app/api/v1/me/bookmarks/route";
+import { GET as getUserBlockStateRoute } from "@/app/api/v1/me/blocks/[userId]/route";
 import { GET as getVotesRoute } from "@/app/api/v1/me/votes/route";
 import { GET as getUserRoute } from "@/app/api/v1/users/[username]/route";
 import { PUT as putVoteResponse } from "@/app/api/v1/entries/[entryId]/vote/route";
@@ -3158,10 +3159,50 @@ describe("interactions with PostgreSQL", () => {
     expect(preBlockState.blocked).toBe(false);
     expect(preBlockSnap).not.toBeNull();
 
+    const anonBlockStateRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(anonBlockStateRes.status).toBe(401);
+
+    const invalidBlockStateRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/not-a-uuid`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: "not-a-uuid" }) },
+    );
+    expect(invalidBlockStateRes.status).toBe(422);
+
+    const preBlockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(preBlockRouteRes.status).toBe(200);
+    expect(preBlockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const preBlockRoutePayload = await preBlockRouteRes.json();
+    expect(preBlockRoutePayload.data.blocked).toBe(false);
+    expect(parsePgSnapshot(preBlockRoutePayload.data.syncSnapshot)).not.toBeNull();
+
     const blockResult = await putBlock(integrationDatabase, actor(blockingViewer.id), author.id);
     const blockXid = parsePgXid(blockResult.syncVersion);
     expect(blockXid).not.toBeNull();
     expect(isXidVisibleInSnapshot(blockXid!, preBlockSnap!)).toBe(false);
+
+    const postBlockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(postBlockRouteRes.status).toBe(200);
+    expect(postBlockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const postBlockRoutePayload = await postBlockRouteRes.json();
+    expect(postBlockRoutePayload.data.blocked).toBe(true);
+    const postBlockRouteSnap = parsePgSnapshot(postBlockRoutePayload.data.syncSnapshot);
+    expect(postBlockRouteSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(blockXid!, postBlockRouteSnap!)).toBe(true);
 
     const blockingActor = {
       userId: blockingViewer.id,
@@ -3363,6 +3404,20 @@ describe("interactions with PostgreSQL", () => {
     expect(postUnblockSnap).not.toBeNull();
     expect(isXidVisibleInSnapshot(unblockXid!, postUnblockSnap!)).toBe(true);
     expect(isSnapshotStrictlyNewer(postUnblockSnap!, postBlockSnap!)).toBe(true);
+
+    const postUnblockRouteRes = await getUserBlockStateRoute(
+      new NextRequest(`${origin}/api/v1/me/blocks/${author.id}`, {
+        headers: { cookie: sessionCookie(blockerSession.token, blockerSession.csrfToken) },
+      }),
+      { params: Promise.resolve({ userId: author.id }) },
+    );
+    expect(postUnblockRouteRes.status).toBe(200);
+    expect(postUnblockRouteRes.headers.get("cache-control")).toBe("private, no-store");
+    const postUnblockRoutePayload = await postUnblockRouteRes.json();
+    expect(postUnblockRoutePayload.data.blocked).toBe(false);
+    const postUnblockRouteSnap = parsePgSnapshot(postUnblockRoutePayload.data.syncSnapshot);
+    expect(postUnblockRouteSnap).not.toBeNull();
+    expect(isXidVisibleInSnapshot(unblockXid!, postUnblockRouteSnap!)).toBe(true);
 
     await expect(
       getEntry(integrationDatabase, created.entry.id, blockingActor),

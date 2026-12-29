@@ -1232,6 +1232,7 @@ describe("ProfileActions", () => {
         />
       </StrictMode>
     );
+    mocks.refresh.mockReset();
     const p1 = render(renderProfile(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     p1.rerender(renderProfile(false, "103:103:"));
@@ -1240,11 +1241,13 @@ describe("ProfileActions", () => {
     });
     expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
     expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
     p1.unmount();
     await Promise.resolve();
 
     // ProfileActions DELETE superseded by true at 103:103:
     mocks.apiRequest.mockReset();
+    mocks.refresh.mockReset();
     let resolveProfileDelete!: (value: { blocked: boolean; syncVersion: string }) => void;
     mocks.apiRequest.mockImplementationOnce(
       () =>
@@ -1260,11 +1263,13 @@ describe("ProfileActions", () => {
     });
     expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
     expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
     p2.unmount();
     await Promise.resolve();
 
     // EntryActions PUT superseded by false at 103:103:
     mocks.apiRequest.mockReset();
+    mocks.refresh.mockReset();
     let resolveEntryPut!: (value: { blocked: boolean; syncVersion: string }) => void;
     mocks.apiRequest.mockImplementationOnce(
       () =>
@@ -1298,6 +1303,7 @@ describe("ProfileActions", () => {
       resolveEntryPut({ blocked: true, syncVersion: "101" });
     });
     expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
     e1.unmount();
     await Promise.resolve();
 
@@ -1397,46 +1403,160 @@ describe("ProfileActions", () => {
       </StrictMode>
     );
 
-    // 1. PUT 101 -> DELETE without syncVersion -> delayed true 102:102: rejected
+    // 1. PUT 101 -> unversioned DELETE -> GET resync -> delayed 102:102: true rejected -> failing PUT -> fresh 110:110: true accepted
     mocks.apiRequest
       .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
-      .mockResolvedValueOnce({ blocked: false });
+      .mockResolvedValueOnce({ blocked: false })
+      .mockResolvedValueOnce({ blocked: false, syncSnapshot: "103:103:" })
+      .mockRejectedValueOnce(new ClientApiError("Başarısız.", "INTERNAL_ERROR"));
     const v1 = render(renderScene(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(3, `/api/v1/me/blocks/${USER_ID}`, {
+      method: "GET",
+    });
     v1.rerender(renderScene(true, "102:102:"));
     expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
     expect(screen.getByText("Sürüm korumalı gövde.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v1.rerender(renderScene(true, "110:110:"));
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
     v1.unmount();
     await Promise.resolve();
 
-    // 2. PUT 101 -> DELETE with malformed syncVersion -> delayed true 102:102: rejected, then verified PUT 105 restores tracking
+    // 2. PUT 101 -> DELETE malformed syncVersion (initial GET fails) -> delayed 102:102: (GET #2 fails) -> failing PUT (GET #3 fails) -> fresh 110:110: retries GET #4 and recovers
     mocks.apiRequest.mockReset();
     mocks.apiRequest
       .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
       .mockResolvedValueOnce({ blocked: false, syncVersion: "bad" })
-      .mockResolvedValueOnce({ blocked: true, syncVersion: "105" });
+      .mockRejectedValueOnce(new Error("resync down"))
+      .mockRejectedValueOnce(new Error("resync down"))
+      .mockRejectedValueOnce(new ClientApiError("Başarısız.", "INTERNAL_ERROR"))
+      .mockRejectedValueOnce(new Error("resync down"))
+      .mockResolvedValueOnce({ blocked: true, syncSnapshot: "111:111:" });
     const v2 = render(renderScene(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
     await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
     v2.rerender(renderScene(true, "102:102:"));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
     expect(screen.getByText("Sürüm korumalı gövde.")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    v2.rerender(renderScene(true, "110:110:"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(7, `/api/v1/me/blocks/${USER_ID}`, {
+      method: "GET",
+    });
     expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
-    v2.rerender(renderScene(false, "106:106:"));
-    expect(screen.getByRole("button", { name: "Kullanıcıyı engelle" })).toBeVisible();
-    expect(screen.getByText("Sürüm korumalı gövde.")).toBeVisible();
+    expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
     v2.unmount();
     await Promise.resolve();
 
-    // 3. PUT 101 -> removing blockSyncSnapshot prop cannot downgrade to stale false
+    // 3. Concurrent fresher snapshot during in-flight GET resync wins over older GET response
     mocks.apiRequest.mockReset();
-    mocks.apiRequest.mockResolvedValueOnce({ blocked: true, syncVersion: "101" });
+    let resolveResync!: (value: { blocked: boolean; syncSnapshot: string }) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "101" })
+      .mockResolvedValueOnce({ blocked: false })
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean; syncSnapshot: string }>((resolve) => {
+            resolveResync = resolve;
+          }),
+      );
     const v3 = render(renderScene(false, "100:100:"));
     await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
-    v3.rerender(renderScene(false));
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    v3.rerender(renderScene(true, "115:115:"));
+    await act(async () => {
+      resolveResync({ blocked: false, syncSnapshot: "103:103:" });
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
+    v3.unmount();
+    await Promise.resolve();
+
+    // 4. Recovery write captures fresher in-flight snapshot after malformed syncVersion (P2 #1)
+    mocks.apiRequest.mockReset();
+    mocks.refresh.mockReset();
+    let resolveRecoveryDelete!: (value: { blocked: boolean; syncVersion: string }) => void;
+    mocks.apiRequest
+      .mockResolvedValueOnce({ blocked: true, syncVersion: "bad" })
+      .mockRejectedValueOnce(new Error("resync down"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ blocked: boolean; syncVersion: string }>((resolve) => {
+            resolveRecoveryDelete = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ blocked: false, syncVersion: "108" });
+    const v4 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    v4.rerender(renderScene(true, "107:107:"));
+    mocks.refresh.mockReset();
+    await act(async () => {
+      resolveRecoveryDelete({ blocked: false, syncVersion: "105" });
+    });
+    expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+    expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Engeli kaldır" }));
+    expect(mocks.apiRequest).toHaveBeenNthCalledWith(4, `/api/v1/me/blocks/${USER_ID}`, {
+      method: "DELETE",
+      csrf: true,
+    });
+    v4.unmount();
+    await Promise.resolve();
+
+    // 5. No initial blockSyncSnapshot: both missing and malformed syncVersion trigger GET resync when a snapshot arrives
+    for (const badWriteResponse of [{ blocked: true }, { blocked: true, syncVersion: "bad" }]) {
+      mocks.apiRequest.mockReset();
+      mocks.apiRequest
+        .mockResolvedValueOnce(badWriteResponse)
+        .mockResolvedValueOnce({ blocked: true, syncSnapshot: "102:102:" });
+      const v5 = render(renderScene(false));
+      await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+      v5.rerender(renderScene(false, "100:100:"));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mocks.apiRequest).toHaveBeenNthCalledWith(2, `/api/v1/me/blocks/${USER_ID}`, {
+        method: "GET",
+      });
+      expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
+      expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
+      v5.unmount();
+      await Promise.resolve();
+    }
+
+    // 6. PUT 101 -> removing blockSyncSnapshot prop cannot downgrade to stale false
+    mocks.apiRequest.mockReset();
+    mocks.apiRequest.mockResolvedValueOnce({ blocked: true, syncVersion: "101" });
+    const v6 = render(renderScene(false, "100:100:"));
+    await user.click(screen.getByRole("button", { name: "Kullanıcıyı engelle" }));
+    v6.rerender(renderScene(false));
     expect(screen.getByRole("button", { name: "Engeli kaldır" })).toBeVisible();
     expect(screen.queryByText("Sürüm korumalı gövde.")).not.toBeInTheDocument();
   });
@@ -1460,8 +1580,8 @@ describe("ProfileActions", () => {
     }
     const rView = render(
       <>
-        <RefreshProbe onRefresh={initRefresh} capture />
-        <RefreshProbe onRefresh={siblingRefresh} />
+        <RefreshProbe key="init" onRefresh={initRefresh} capture />
+        <RefreshProbe key="sibling" onRefresh={siblingRefresh} />
       </>,
     );
     let fallbackPromise!: Promise<unknown>;
@@ -1472,7 +1592,7 @@ describe("ProfileActions", () => {
         source: initSource,
       });
     });
-    rView.rerender(<RefreshProbe onRefresh={siblingRefresh} />);
+    rView.rerender(<RefreshProbe key="sibling" onRefresh={siblingRefresh} />);
     await act(async () => {
       resolveFallback({ blocked: true, syncVersion: "101" });
       await fallbackPromise;
@@ -1599,17 +1719,28 @@ describe("ProfileActions", () => {
     oView.unmount();
     await Promise.resolve();
 
-    // 4. Removing onRefresh unregisters the refresher on the same authorId
+    // 4. Removing onRefresh unregisters the refresher and falls back to sibling refresher on the same authorId
     mocks.apiRequest.mockReset();
     const removedRefresh = vi.fn();
+    const fallbackSiblingRefresh = vi.fn();
     let removeSource!: symbol;
-    function RemoveProbe({ onRefresh }: { onRefresh?: () => void }) {
+    function RemoveProbe({ onRefresh, capture }: { onRefresh?: () => void; capture?: boolean }) {
       const state = useAuthorBlockState(USER_ID, false, onRefresh ? { onRefresh } : undefined);
-      removeSource = state.source;
+      if (capture) removeSource = state.source;
       return <span>{String(state.blocked)}</span>;
     }
-    const remView = render(<RemoveProbe onRefresh={removedRefresh} />);
-    remView.rerender(<RemoveProbe />);
+    const remView = render(
+      <>
+        <RemoveProbe key="init" onRefresh={removedRefresh} capture />
+        <RemoveProbe key="sibling" onRefresh={fallbackSiblingRefresh} />
+      </>,
+    );
+    remView.rerender(
+      <>
+        <RemoveProbe key="init" capture />
+        <RemoveProbe key="sibling" onRefresh={fallbackSiblingRefresh} />
+      </>,
+    );
     mocks.apiRequest.mockResolvedValueOnce({ blocked: true, syncVersion: "101" });
     await act(async () => {
       await toggleAuthorBlockShared({
@@ -1619,5 +1750,6 @@ describe("ProfileActions", () => {
       });
     });
     expect(removedRefresh).toHaveBeenCalledTimes(0);
+    expect(fallbackSiblingRefresh).toHaveBeenCalledTimes(1);
   });
 });
