@@ -84,7 +84,7 @@ import {
   lockRuntimeReflectionStateTargets,
   lockRuntimeRunForLeaseMutation,
   setRuntimeCurrentRun,
-  getRuntimeReadTopics,
+  getRuntimeReadTopicSelection,
   storeRuntimePerceptionSummary,
   validateRuntimeProvenanceEvidence,
   createRuntimeMemoryEpisode,
@@ -2174,18 +2174,19 @@ export function getRuntimeRunContext(
     */
     const beforeRead = perception;
     const alreadyReadTopics = Array.isArray(perception.readTopics);
-    let readTopics = await getRuntimeReadTopics(
+    const selection = await getRuntimeReadTopicSelection(
       transaction,
       allowedReadTopicIds,
       run.agentProfile.user.id,
     );
-    if (allowedReadTopicIds.length && sourceTopicMatchesKey in perception) {
+    let readTopics = selection.topics;
+    if (selection.checkedIds.length && sourceTopicMatchesKey in perception) {
       // READ COMMITTED altında menü kontrolünden sonra ad, engel veya görünürlük
       // değişebilir. Seçilen adları gövdeyi veren aynı sorgunun sonucuyla sınırla.
       const current = narrowSourceTopicMatches(
         perception,
         readTopics.filter(({ visibleEntryCount }) => visibleEntryCount > 0),
-        { enabled: matchSourceTopics, checkedIds: allowedReadTopicIds },
+        { enabled: matchSourceTopics, checkedIds: selection.checkedIds },
       );
       const allowed = new Set(current[frozenBrowseTopicIdsKey]);
       readTopics = readTopics.filter(({ id }) => allowed.has(id));

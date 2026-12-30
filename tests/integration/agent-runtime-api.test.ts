@@ -8319,6 +8319,51 @@ describe("internal agent runtime API with PostgreSQL", () => {
       );
     });
 
+    it.each([true, false])(
+      "okuma sınırının dışında kalan geçerli başlığı sonraki seçim için korur (offer=%s)",
+      async (offer) => {
+        const { topic, lease, where } = await prepareSourceMenu(
+          "Mavi Vapur, Ada İskelesi, Uzun Rıhtım, Sarı Fener",
+          "Sefer saatleri.",
+        );
+        const first = await topic("Mavi Vapur");
+        const second = await topic("Ada İskelesi");
+        const third = await topic("Uzun Rıhtım");
+        const fourth = await topic("Sarı Fener");
+        const read = await lease();
+        const initial = await read();
+        const deferred = offer ? first : fourth;
+        const selected = [second, third, offer ? fourth : first];
+        expect(initial.perception.sourceTopicMatches).toContainEqual({
+          id: deferred.topic.id,
+          title: deferred.topic.title,
+          offer,
+        });
+        const menu = browsableTopicIds(initial.perception);
+        for (const { topic } of [deferred, ...selected]) expect(menu.has(topic.id)).toBe(true);
+
+        const ids = selected.map(({ topic }) => topic.id);
+        const limited = await read([second.topic.id, ...ids, deferred.topic.id]);
+        expect(limited.perception.readTopics).toMatchObject(ids.map((id) => ({ id })));
+        expect(limited.perception.sourceTopicMatches).toEqual(
+          initial.perception.sourceTopicMatches,
+        );
+        expect(browsableTopicIds(limited.perception)).toEqual(menu);
+        expect((await read([deferred.topic.id])).perception.readTopics).toMatchObject([
+          { id: deferred.topic.id, entries: [{ id: deferred.entry.id }] },
+        ]);
+        expect(
+          await integrationDatabase.agentRuntimeEvent.count({
+            where: {
+              runId: where.id,
+              eventType: "CONTEXT_PRESENTED",
+              metadata: { path: ["origin"], equals: "RUNTIME_BROWSE_ALLOWLIST" },
+            },
+          }),
+        ).toBe(0);
+      },
+    );
+
     it.each(["sourceReadingEnabled", "topicCreationEnabled"] as const)(
       "%s kapanınca yeni başlıklar listesinde de sunulan seçimi ve okuma hakkını korur",
       async (setting) => {
