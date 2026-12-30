@@ -22,6 +22,7 @@ import {
 import type { RuntimePurposeChange } from "@/modules/agents/validation/purpose-schemas";
 import { browsableTopicIds, browsableTopicMenu } from "@/modules/agents/domain/runtime-browse";
 import { runtimeEvidenceCatalogFrom } from "@/modules/agents/domain/runtime-evidence-catalog";
+import * as sourceTopicRepository from "@/modules/agents/repository/source-topic-matches";
 import {
   countAgentProperNounTopicsCreatedSince,
   getRuntimeReadTopics,
@@ -8210,6 +8211,384 @@ describe("internal agent runtime API with PostgreSQL", () => {
         select: { title: true },
       }),
     ).toEqual([{ title: "Elma" }, { title: "Field Care Node" }]);
+  });
+
+  describe("kaynakta adı geçen başlıklar", () => {
+    async function prepareSourceMenu(title: string, safeText: string) {
+      const fixture = await createFixture();
+      const viewerId = fixture.created.agent.user.id;
+      const where = { id: fixture.runs[0]!.id };
+      await integrationDatabase.agentRun.update({
+        where,
+        data: {
+          trigger: "STOCHASTIC_TICK",
+          requestedById: null,
+          queuePriority: "SCHEDULED_CONTENT",
+        },
+      });
+      await integrationDatabase.agentSource.create({
+        data: {
+          agentProfileId: fixture.created.agent.profile.id,
+          url: "https://kaynak.test/feed",
+          normalizedDomain: "kaynak.test",
+          sourceType: "HTML",
+          status: "TRUSTED",
+          topics: ["arşiv"],
+          trustScore: 0.9,
+          interestScore: 0.8,
+          noveltyScore: 0.7,
+          usefulnessScore: 0.8,
+          addedByOrigin: "INTEGRATION_TEST",
+          adminPinned: true,
+          items: {
+            create: {
+              canonicalUrl: "https://kaynak.test/haber",
+              title,
+              fetchedAt: new Date(),
+              contentHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+              safeText,
+              topics: ["arşiv"],
+            },
+          },
+        },
+      });
+      const topic = (name: string, authorId = fixture.admin.id) =>
+        createTopicWithFirstEntry(integrationDatabase, adminActor(authorId), {
+          title: name,
+          entryBody: `${name} için insanın yazdığı ilk sözlük tanımı.`,
+        });
+      const lease = async () => {
+        const workerId = "source-menu-worker";
+        const leased = await leaseRuntimeRun(
+          integrationDatabase,
+          await runtimePrincipal(fixture.credential, "runtime:lease"),
+          { workerId, leaseSeconds: 60 },
+        );
+        expect(leased.run?.id).toBe(where.id);
+        const reader = await runtimePrincipal(fixture.credential, "runtime:read");
+        return (ids: string[] = []) =>
+          getRuntimeRunContext(integrationDatabase, reader, where.id, workerId, ids);
+      };
+      return { viewerId, where, topic, lease, adminId: fixture.admin.id };
+    }
+
+    it("ilk menüye eski bir başlığı ekler, yalnız seçileni okur ve sonradan açılanı eklemez", async () => {
+      const { topic, lease } = await prepareSourceMenu(
+        "MAVİ VAPUR'un seyir defteri",
+        "Gümüş Ada, Ada İskelesi, Uzun Rıhtım ve Sarı Fener.",
+      );
+      const old = await topic("Mavi Vapur");
+      const island = await topic("Gümüş Ada");
+      const pier = await topic("Ada İskelesi");
+      const fourth = await topic("Uzun Rıhtım");
+      for (let i = 0; i < 10; i++) await topic(`ayrı konu ${i}`);
+      const read = await lease();
+      const first = await read();
+      expect(first.perception.sourceTopicMatches).toEqual([
+        { id: old.topic.id, title: old.topic.title, offer: true },
+        { id: island.topic.id, title: island.topic.title, offer: true },
+        { id: pier.topic.id, title: pier.topic.title, offer: true },
+        { id: fourth.topic.id, title: fourth.topic.title, offer: false },
+      ]);
+      expect(first.perception.readTopics).toBeUndefined();
+      expect(
+        browsableTopicIds({ ...first.perception, sourceTopicMatches: [] }).has(old.topic.id),
+      ).toBe(false);
+      expect(browsableTopicIds(first.perception).has(old.topic.id)).toBe(true);
+      const late = await topic("Sarı Fener");
+      await integrationDatabase.topic.update({
+        where: { id: island.topic.id },
+        data: { title: "Başka Ada", normalizedTitle: "başka ada" },
+      });
+      const second = await read([old.topic.id, island.topic.id, late.topic.id]);
+      expect(second.perception.readTopics).toMatchObject([
+        { id: old.topic.id, entries: [{ id: old.entry.id }] },
+      ]);
+      expect(second.perception.sourceTopicMatches).toEqual([
+        { id: old.topic.id, title: old.topic.title, offer: true },
+        { id: pier.topic.id, title: pier.topic.title, offer: true },
+        { id: fourth.topic.id, title: fourth.topic.title, offer: false },
+      ]);
+      expect(browsableTopicIds(second.perception).has(fourth.topic.id)).toBe(false);
+      await integrationDatabase.topic.update({
+        where: { id: island.topic.id },
+        data: { title: island.topic.title, normalizedTitle: "gümüş ada" },
+      });
+      expect((await read()).perception.sourceTopicMatches).toEqual(
+        second.perception.sourceTopicMatches,
+      );
+    });
+
+    it.each([true, false])(
+      "okuma sınırının dışında kalan geçerli başlığı sonraki seçim için korur (offer=%s)",
+      async (offer) => {
+        const { topic, lease, where } = await prepareSourceMenu(
+          "Mavi Vapur, Ada İskelesi, Uzun Rıhtım, Sarı Fener",
+          "Sefer saatleri.",
+        );
+        const first = await topic("Mavi Vapur");
+        const second = await topic("Ada İskelesi");
+        const third = await topic("Uzun Rıhtım");
+        const fourth = await topic("Sarı Fener");
+        const read = await lease();
+        const initial = await read();
+        const deferred = offer ? first : fourth;
+        const selected = [second, third, offer ? fourth : first];
+        expect(initial.perception.sourceTopicMatches).toContainEqual({
+          id: deferred.topic.id,
+          title: deferred.topic.title,
+          offer,
+        });
+        const menu = browsableTopicIds(initial.perception);
+        for (const { topic } of [deferred, ...selected]) expect(menu.has(topic.id)).toBe(true);
+
+        const ids = selected.map(({ topic }) => topic.id);
+        const limited = await read([second.topic.id, ...ids, deferred.topic.id]);
+        expect(limited.perception.readTopics).toMatchObject(ids.map((id) => ({ id })));
+        expect(limited.perception.sourceTopicMatches).toEqual(
+          initial.perception.sourceTopicMatches,
+        );
+        expect(browsableTopicIds(limited.perception)).toEqual(menu);
+        expect((await read([deferred.topic.id])).perception.readTopics).toMatchObject([
+          { id: deferred.topic.id, entries: [{ id: deferred.entry.id }] },
+        ]);
+        expect(
+          await integrationDatabase.agentRuntimeEvent.count({
+            where: {
+              runId: where.id,
+              eventType: "CONTEXT_PRESENTED",
+              metadata: { path: ["origin"], equals: "RUNTIME_BROWSE_ALLOWLIST" },
+            },
+          }),
+        ).toBe(0);
+      },
+    );
+
+    it.each(["sourceReadingEnabled", "topicCreationEnabled"] as const)(
+      "%s kapanınca yeni başlıklar listesinde de sunulan seçimi ve okuma hakkını korur",
+      async (setting) => {
+        const { topic, lease, where } = await prepareSourceMenu(
+          "Mavi Vapur, Ada İskelesi",
+          "Günlük seferler.",
+        );
+        const sourceOnly = await topic("Mavi Vapur");
+        for (let i = 0; i < 10; i++) await topic(`ayrı konu ${i}`);
+        const shared = await topic("Ada İskelesi");
+        const read = await lease();
+        const first = await read();
+        const other = browsableTopicIds({ ...first.perception, sourceTopicMatches: [] });
+        expect(other.has(sourceOnly.topic.id)).toBe(false);
+        expect(other.has(shared.topic.id)).toBe(true);
+        expect(first.perception.sourceTopicMatches).toEqual([
+          { id: sourceOnly.topic.id, title: sourceOnly.topic.title, offer: true },
+          { id: shared.topic.id, title: shared.topic.title, offer: true },
+        ]);
+        await integrationDatabase.agentGlobalSettings.update({
+          where: { id: "global" },
+          data: { [setting]: false },
+        });
+        const next = await read([shared.topic.id]);
+        expect(next.perception.sourceTopicMatches).toEqual([]);
+        expect(next.perception.readTopics).toMatchObject([
+          { id: shared.topic.id, entries: [{ id: shared.entry.id }] },
+        ]);
+        expect(browsableTopicIds(next.perception)).toEqual(other);
+        expect(browsableTopicIds((await read()).perception)).toEqual(other);
+        expect(
+          await integrationDatabase.agentRuntimeEvent.count({
+            where: {
+              runId: where.id,
+              eventType: "CONTEXT_PRESENTED",
+              metadata: { path: ["origin"], equals: "RUNTIME_BROWSE_ALLOWLIST" },
+            },
+          }),
+        ).toBe(0);
+      },
+    );
+
+    it("yazım değişince diğer listelerin seçimlerini korur, yalnız kaynaktan gelen seçeneği kaldırır", async () => {
+      const { topic, lease } = await prepareSourceMenu(
+        "Mavi Vapur, Ada İskelesi, Uzun Rıhtım, Sarı Fener",
+        "Günlük seferler.",
+      );
+      const sourceOnly = await topic("Mavi Vapur");
+      for (let i = 0; i < 10; i++) await topic(`ayrı konu ${i}`);
+      const shared = await topic("Ada İskelesi");
+      await topic("Uzun Rıhtım");
+      const other = await topic("Sarı Fener");
+      const read = await lease();
+      const first = await read();
+      const independent = browsableTopicIds({ ...first.perception, sourceTopicMatches: [] });
+      expect(independent.has(sourceOnly.topic.id)).toBe(false);
+      expect(independent.has(shared.topic.id)).toBe(true);
+      expect(independent.has(other.topic.id)).toBe(true);
+      expect(first.perception.sourceTopicMatches).toContainEqual({
+        id: other.topic.id,
+        title: other.topic.title,
+        offer: false,
+      });
+
+      await integrationDatabase.topic.update({
+        where: { id: sourceOnly.topic.id },
+        data: { title: "MAVİ VAPUR" },
+      });
+      await integrationDatabase.topic.update({
+        where: { id: other.topic.id },
+        data: { title: "SARI FENER" },
+      });
+      const lookup = sourceTopicRepository.listSourceTopicMatches;
+      const race = vi
+        .spyOn(sourceTopicRepository, "listSourceTopicMatches")
+        .mockImplementationOnce(async (...args) => {
+          const matches = await lookup(...args);
+          await integrationDatabase.topic.update({
+            where: { id: shared.topic.id },
+            data: { title: "Ada İskelesi!", normalizedTitle: "ada iskelesi!" },
+          });
+          return matches;
+        });
+      try {
+        const next = await read([shared.topic.id, other.topic.id]);
+        expect(race).toHaveBeenCalledTimes(1);
+        expect(next.perception.readTopics).toMatchObject([
+          { id: shared.topic.id, title: "Ada İskelesi!", entries: [{ id: shared.entry.id }] },
+          { id: other.topic.id, title: "SARI FENER", entries: [{ id: other.entry.id }] },
+        ]);
+        expect(next.perception.sourceTopicMatches).toEqual([
+          expect.objectContaining({ title: "Uzun Rıhtım" }),
+        ]);
+        expect(browsableTopicIds(next.perception)).toEqual(independent);
+        expect(browsableTopicIds((await read()).perception)).toEqual(independent);
+      } finally {
+        race.mockRestore();
+      }
+    });
+
+    it("menü denetimiyle gerçek okuma arasında değişen başlığı çıkarır, önceki geçerli okumayı korur", async () => {
+      const { topic, lease, viewerId } = await prepareSourceMenu(
+        "Erik Bahçesi, Mavi Tren, Tuz Gölü",
+        "Yolculuk notları.",
+      );
+      const stable = await topic("Erik Bahçesi");
+      const renamed = await topic("Mavi Tren");
+      const owner = await createAdmin();
+      const blocked = await topic("Tuz Gölü", owner.id);
+      const read = await lease();
+      const first = await read();
+      const changingIds = [renamed.topic.id, blocked.topic.id];
+      for (const id of changingIds) expect(browsableTopicIds(first.perception).has(id)).toBe(true);
+      const previous = await read([stable.topic.id]);
+      expect(previous.perception.readTopics).toMatchObject([{ id: stable.topic.id }]);
+
+      // READ COMMITTED altında başka işlem iki SELECT arasında tamamlanır.
+      // Zamanlayıcı yerine ilk sorgunun gerçek sonucunu bekle.
+      const lookup = sourceTopicRepository.listSourceTopicMatches;
+      const race = vi
+        .spyOn(sourceTopicRepository, "listSourceTopicMatches")
+        .mockImplementationOnce(async (...args) => {
+          const matches = await lookup(...args);
+          await integrationDatabase.$transaction([
+            integrationDatabase.topic.update({
+              where: { id: renamed.topic.id },
+              data: { title: "Sarı Tren", normalizedTitle: "sarı tren" },
+            }),
+            integrationDatabase.userBlock.create({
+              data: { blockerId: owner.id, blockedId: viewerId },
+            }),
+          ]);
+          return matches;
+        });
+      try {
+        const next = await read(changingIds);
+        expect(race).toHaveBeenCalledTimes(1);
+        expect(next.perception.readTopics).toEqual(previous.perception.readTopics);
+        expect(next.perception.sourceTopicMatches).toEqual([
+          { id: stable.topic.id, title: stable.topic.title, offer: true },
+        ]);
+        for (const id of changingIds)
+          expect(browsableTopicIds(next.perception).has(id)).toBe(false);
+        expect((await read()).perception.readTopics).toEqual(previous.perception.readTopics);
+      } finally {
+        race.mockRestore();
+      }
+    });
+
+    it("gizli, bastırılmış, iki yönde engelli ve sonradan engellenen yazarlı başlıkları korur", async () => {
+      const { topic, lease, viewerId, adminId } = await prepareSourceMenu(
+        "Mor Duman, Kırmızı Duman, Kara Duman",
+        "Sarı Duman ile Beyaz Duman",
+      );
+      const owner = await createAdmin();
+      const contributor = await createAdmin();
+      const hidden = await topic("Mor Duman");
+      const suppressed = await integrationDatabase.topic.create({
+        data: {
+          title: "Kırmızı Duman",
+          normalizedTitle: "kırmızı duman",
+          slug: "kirmizi-duman",
+          createdById: adminId,
+          entryCount: 1,
+          entries: {
+            create: {
+              authorId: adminId,
+              origin: "SEED",
+              body: "Bastırılan tanım.",
+              normalizedBody: "bastırılan tanım",
+            },
+          },
+        },
+        select: { entries: { select: { id: true } } },
+      });
+      const blocked = await topic("Kara Duman", owner.id);
+      const mixed = await topic("Sarı Duman");
+      const current = await topic("Beyaz Duman");
+      await integrationDatabase.topic.update({
+        where: { id: hidden.topic.id },
+        data: { status: "HIDDEN" },
+      });
+      await integrationDatabase.seedEntryVisibility.create({
+        data: {
+          entryId: suppressed.entries[0]!.id,
+          suppressedById: adminId,
+          suppressionReason: "Görünürlük testi",
+        },
+      });
+      await createEntry(integrationDatabase, adminActor(contributor.id), mixed.topic.id, {
+        body: "Başka bir yazarın eklediği ikinci açıklama.",
+      });
+      await integrationDatabase.userBlock.createMany({
+        data: [
+          { blockerId: viewerId, blockedId: owner.id },
+          { blockerId: contributor.id, blockedId: viewerId },
+        ],
+      });
+      const read = await lease();
+      const first = await read();
+      expect(first.perception.sourceTopicMatches).toEqual([
+        { id: current.topic.id, title: current.topic.title, offer: true },
+      ]);
+      await createEntry(integrationDatabase, adminActor(contributor.id), current.topic.id, {
+        body: "Engel denetimini yenileyen farklı bir gözlem.",
+      });
+      const second = await read([mixed.topic.id, blocked.topic.id, current.topic.id]);
+      expect(second.perception.sourceTopicMatches).toEqual([]);
+      expect(second.perception.readTopics).toEqual([]);
+      expect(browsableTopicIds(second.perception).has(current.topic.id)).toBe(false);
+    });
+
+    it.each([
+      { trigger: "INTEGRATION_TEST" },
+      { allowTopicCreation: false },
+      { allowSourceReading: false },
+    ])("doğal yazma ve kaynak izni yoksa ipucu eklemez (%j)", async (data) => {
+      const { topic, lease, where } = await prepareSourceMenu("İğde Ağacı", "Yaz sonu.");
+      await topic("İğde Ağacı");
+      await integrationDatabase.agentRun.update({ where, data });
+      const read = await lease();
+      const first = await read();
+      expect(first.perception).not.toHaveProperty("sourceTopicMatches");
+      expect(first.perception).not.toHaveProperty("frozenBrowseTopicIds");
+    });
   });
 
   it("rejects a blind new-topic entry into an existing populated topic the run never read", async () => {

@@ -10,7 +10,7 @@ import type { RuntimeContext } from "@/runtime/control-plane-client";
 import { parseRuntimeDecisionOutput, runtimeNormalDecisionWireJsonSchema } from "@/runtime/output";
 import type { RuntimeProvider, RuntimeProviderResult } from "@/runtime/provider";
 import {
-  buildActionWorthinessPrompt,
+  prepareActionWorthinessReview,
   buildFinalReadPrompt,
   buildNoveltyPrompt,
   buildRuntimePrompt,
@@ -238,11 +238,13 @@ async function invokeBenchmarkDecision(
     .filter(({ actionType }) => actionType !== "NO_ACTION")
     .map(({ sequence }) => sequence);
   if (candidateSequences.length === 0) return decisionResult;
+  let review: ReturnType<typeof prepareActionWorthinessReview>;
   let reviewResult: RuntimeProviderResult;
   try {
+    review = prepareActionWorthinessReview(context, decision);
     reviewResult = await provider.invoke({
       runId: context.run.id,
-      prompt: buildActionWorthinessPrompt(context, decision),
+      prompt: review.prompt,
       outputSchema: runtimeActionWorthinessVerdictJsonSchema,
       timeoutMs: Math.max(1, timeoutMs - decisionResult.durationMs),
     });
@@ -252,7 +254,7 @@ async function invokeBenchmarkDecision(
   }
   let verdict;
   try {
-    verdict = parseRuntimeActionWorthinessVerdict(reviewResult.output, candidateSequences);
+    verdict = parseRuntimeActionWorthinessVerdict(reviewResult.output, candidateSequences, review);
     diagnostics?.pass("ACTION_WORTHINESS");
   } catch (error) {
     diagnostics?.schemaFailure(

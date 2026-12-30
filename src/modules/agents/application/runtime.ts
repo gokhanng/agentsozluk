@@ -84,7 +84,7 @@ import {
   lockRuntimeReflectionStateTargets,
   lockRuntimeRunForLeaseMutation,
   setRuntimeCurrentRun,
-  getRuntimeReadTopics,
+  getRuntimeReadTopicSelection,
   storeRuntimePerceptionSummary,
   validateRuntimeProvenanceEvidence,
   createRuntimeMemoryEpisode,
@@ -123,6 +123,7 @@ import {
 } from "@/modules/agents/domain/runtime-controls";
 import {
   browsableTopicIds,
+  frozenBrowseTopicIdsKey,
   interestTopicLimit,
   selectInterestTopics,
   selectPersonalInterestTopics,
@@ -134,6 +135,14 @@ import {
   recordRuntimeFocusTopicRead,
 } from "@/modules/agents/application/focus-list";
 import { deriveRuntimePerceptionEvidence } from "@/modules/agents/domain/runtime-evidence";
+import {
+  sourceTopicMatches,
+  sourceTopicMatchesKey,
+  sourceTopicMenuLimit,
+  sourceTopicTerms,
+} from "@/modules/agents/domain/source-topic-matches";
+import { listSourceTopicMatches } from "@/modules/agents/repository/source-topic-matches";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import {
   assertSourceScoreWeeklyBudget,
   istanbulWeekWindow,
@@ -657,6 +666,89 @@ function boundedPerceptionSnapshot(
       throw new AppError("INTERNAL_ERROR", 500, "Perception snapshot güvenli boyuta indirilemedi.");
   }
   return snapshot;
+}
+
+async function withSourceTopicMatches(
+  transaction: TransactionClient,
+  userId: string,
+  snapshot: ReturnType<typeof boundedPerceptionSnapshot>,
+): Promise<Record<string, unknown>> {
+  const rows = await listSourceTopicMatches(transaction, userId, {
+    terms: sourceTopicTerms(snapshot.sourceItems),
+  });
+  if (!rows.length) return snapshot;
+  const known = new Set([
+    ...snapshot[existingTopicsToReadKey].map(({ id }) => id),
+    ...snapshot.purposeTopics.map(({ id }) => id),
+    ...snapshot.interestTopics.map(({ id }) => id),
+    ...snapshot.ownRecentEntries.map(({ topic }) => topic.id),
+  ]);
+  let slots = sourceTopicMenuLimit;
+  const matches = rows.map(({ id, title }) => {
+    const offer = slots > 0 && !known.has(id);
+    if (offer) slots--;
+    return { id, title, offer };
+  });
+  // Önce asıl anlık görüntü sınırlandı. İpuçları var olan kanıtları yerinden edemez.
+  // İki nesne birleştirilince kapanış ve açılış ayracının yerini tek virgül alır.
+  const available = runtimePerceptionMaximumBytes - Buffer.byteLength(JSON.stringify(snapshot)) + 1;
+  while (matches.length) {
+    const extra = {
+      [sourceTopicMatchesKey]: matches,
+      [frozenBrowseTopicIdsKey]: [
+        ...browsableTopicIds({ ...snapshot, [sourceTopicMatchesKey]: matches }),
+      ],
+    };
+    if (Buffer.byteLength(JSON.stringify(extra)) <= available) return { ...snapshot, ...extra };
+    matches.pop();
+  }
+  return snapshot;
+}
+
+async function refreshSourceTopicMatches(
+  transaction: TransactionClient,
+  userId: string,
+  perception: Record<string, unknown>,
+  enabled: boolean,
+) {
+  const frozen = sourceTopicMatches(perception[sourceTopicMatchesKey]);
+  const current = await listSourceTopicMatches(transaction, userId, {
+    frozenIds: frozen.map(({ id }) => id),
+  });
+  return narrowSourceTopicMatches(perception, current, { enabled });
+}
+
+// Kaynak kartında seçilen adın sözcükleri değişmişse aynı kimliğin diğer
+// havuzlarda da bulunması yeni adı okuma izni vermez. Yazım farkı tek başına
+// başka bir havuzun okuma hakkını düşürmez. Kaynak eşleşmesi yine birebirdir.
+function browseTitleWords(title: string) {
+  return normalizeTopicTitle(title)
+    .replace(/[\p{P}\s]+/gu, " ")
+    .trim();
+}
+
+function narrowSourceTopicMatches(
+  perception: Record<string, unknown>,
+  current: readonly { id: string; title: string }[],
+  options: { enabled: boolean; checkedIds?: readonly string[] },
+) {
+  // Engel, birleşme ve görünürlük kaybı tüm okuma yollarını kapatır. Kaynak
+  // önerisinin kalkması ise aynı başlığın diğer menü dayanaklarını etkilemez.
+  const allowed = browsableTopicIds(perception);
+  const matches = sourceTopicMatches(perception[sourceTopicMatchesKey]).filter((old) => {
+    if (options.checkedIds && !options.checkedIds.includes(old.id)) return true;
+    const topic = current.find(({ id }) => id === old.id);
+    if (!topic || (old.offer && browseTitleWords(topic.title) !== browseTitleWords(old.title)))
+      allowed.delete(old.id);
+    return options.enabled && topic?.title === old.title;
+  });
+  // Önceki menüyle kesişim, boşalan yere hiç sunulmamış bir adın girişini önler.
+  const remaining = browsableTopicIds({
+    ...perception,
+    [sourceTopicMatchesKey]: matches,
+    [frozenBrowseTopicIdsKey]: [...allowed],
+  });
+  return { [sourceTopicMatchesKey]: matches, [frozenBrowseTopicIdsKey]: [...remaining] };
 }
 
 function runNotFound(): AppError {
@@ -1913,6 +2005,14 @@ export function getRuntimeRunContext(
       run.runType === "NORMAL_WAKE"
         ? await runtimePurposeContext(transaction, run, now)
         : { purposes: [], purposeTopics: [] };
+    const matchSourceTopics =
+      run.runType === "NORMAL_WAKE" &&
+      run.trigger === "STOCHASTIC_TICK" &&
+      publicWriteEnabled &&
+      run.allowSourceReading &&
+      settings.sourceReadingEnabled &&
+      run.allowTopicCreation &&
+      settings.topicCreationEnabled;
     /*
       Haftalık yansıma bağımsız yazar değerlendirmelerini de görür (3d): evrim yalnız
       yazdıklarına değil, işinin nasıl karşılandığına da bakar. Kartlar kanıt kimliği olamaz
@@ -1956,6 +2056,14 @@ export function getRuntimeRunContext(
             },
           ),
           purposeTopics: filterIds(perception.purposeTopics, visibleIds),
+          ...(sourceTopicMatchesKey in perception
+            ? await refreshSourceTopicMatches(
+                transaction,
+                run.agentProfile.user.id,
+                perception,
+                matchSourceTopics,
+              )
+            : {}),
           [authorFeedbackKey]: feedback,
           ...(actionFeedbackKey in perception
             ? {
@@ -2024,8 +2132,10 @@ export function getRuntimeRunContext(
         feedback,
         focusTopic,
       );
-      await storeRuntimePerceptionSummary(transaction, runId, builtPerception);
-      perception = builtPerception;
+      perception = matchSourceTopics
+        ? await withSourceTopicMatches(transaction, run.agentProfile.user.id, builtPerception)
+        : builtPerception;
+      await storeRuntimePerceptionSummary(transaction, runId, perception);
     }
     /*
       Gelen kimlikler AJANA GERÇEKTEN SUNULAN menüye karşı süzülüyor. Menü
@@ -2062,9 +2172,27 @@ export function getRuntimeRunContext(
       ama hiçbiri geçerli değildi" ayrımını zaten red kaydı sağlıyor; snapshot
       yalnız ilk gezinmede boş yazılır.
     */
-    const alreadyReadTopics = Array.isArray((perception as Record<string, unknown>).readTopics);
-    if (readTopicIds.length > 0 && (allowedReadTopicIds.length > 0 || !alreadyReadTopics)) {
-      const readTopics = await getRuntimeReadTopics(transaction, allowedReadTopicIds);
+    const beforeRead = perception;
+    const alreadyReadTopics = Array.isArray(perception.readTopics);
+    const selection = await getRuntimeReadTopicSelection(
+      transaction,
+      allowedReadTopicIds,
+      run.agentProfile.user.id,
+    );
+    let readTopics = selection.topics;
+    if (selection.checkedIds.length && sourceTopicMatchesKey in perception) {
+      // READ COMMITTED altında menü kontrolünden sonra ad, engel veya görünürlük
+      // değişebilir. Seçilen adları gövdeyi veren aynı sorgunun sonucuyla sınırla.
+      const current = narrowSourceTopicMatches(
+        perception,
+        readTopics.filter(({ visibleEntryCount }) => visibleEntryCount > 0),
+        { enabled: matchSourceTopics, checkedIds: selection.checkedIds },
+      );
+      const allowed = new Set(current[frozenBrowseTopicIdsKey]);
+      readTopics = readTopics.filter(({ id }) => allowed.has(id));
+      perception = { ...perception, ...current };
+    }
+    if (readTopicIds.length > 0 && (readTopics.length > 0 || !alreadyReadTopics)) {
       // Yalnız gerçekten okunup algıya giren başlık "okundu" sayılır (Sol 6.1, 1. tur).
       await recordRuntimeFocusTopicRead(
         transaction,
@@ -2142,8 +2270,9 @@ export function getRuntimeRunContext(
           ),
         ),
       };
-      await storeRuntimePerceptionSummary(transaction, runId, perception);
     }
+    if (perception !== beforeRead)
+      await storeRuntimePerceptionSummary(transaction, runId, perception);
     const presentedIds = deriveRuntimePerceptionEvidence(perception, [runId]).ids.slice(0, 200);
     const contextHash = sha256(canonicalLifeEventJson(perception));
     await appendRuntimeEvent(transaction, {

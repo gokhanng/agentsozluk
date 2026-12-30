@@ -507,6 +507,8 @@ export const usageMetadataSchema = z
     decisionRepair: z
       .object({
         reason: z.enum(["SCHEMA", "CATALOG"]),
+        // İlk kayıtlarda ve tam karar onarımında alan yoktur.
+        scope: z.literal("EVIDENCE_ID").optional(),
         missedEvidenceTypes: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
         /*
           Şemanın HANGİ alanında takıldığı. Yalnız kendi şemamızın alan adları;

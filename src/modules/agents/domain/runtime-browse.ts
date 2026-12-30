@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { activePurposeLimit } from "@/modules/agents/domain/purpose";
 import {
+  sourceTopicMatches,
+  sourceTopicMatchesKey,
+  sourceTopicMenuLimit,
+} from "@/modules/agents/domain/source-topic-matches";
+import {
   existingTopicsToReadKey,
   existingTopicsToReadMenuLimit,
 } from "@/modules/agents/domain/action-feedback";
@@ -25,6 +30,7 @@ import {
  */
 
 const browseMenuLimit = 24;
+export const frozenBrowseTopicIdsKey = "frozenBrowseTopicIds";
 export const interestTopicLimit = 8;
 
 /*
@@ -137,6 +143,10 @@ export function browsableTopicMenu(perception: unknown): BrowsableTopic[] {
     push(record, "devam eden amaç");
   for (const record of recordArray(source.interestTopics).slice(0, interestTopicLimit))
     push(record, "ilgi");
+  for (const record of sourceTopicMatches(source[sourceTopicMatchesKey])
+    .filter((match) => match.offer)
+    .slice(0, sourceTopicMenuLimit))
+    push(record, "kaynakta adı geçen mevcut başlık");
   for (const record of recordArray(source.followedTopics)) push(record, "takip");
   for (const record of recordArray(source.trendingTopics).slice(0, 3)) push(record, "gündem");
   for (const record of recordArray(source.newTopics)) push(record, "yeni");
@@ -155,7 +165,14 @@ export function browsableTopicMenu(perception: unknown): BrowsableTopic[] {
       "bkz",
     );
   }
-  return out.slice(0, browseMenuLimit);
+  const menu = out.slice(0, browseMenuLimit);
+  // İlk listeden bir kart düşerse 25. sıradaki, hiç sunulmamış bir
+  // başlığın okuma hakkı kazanmasını engelle. Eski kayıtlar anahtarsızdır.
+  if (!(frozenBrowseTopicIdsKey in source)) return menu;
+  const frozen = source[frozenBrowseTopicIdsKey];
+  if (!Array.isArray(frozen)) return [];
+  const allowed = new Set(frozen.slice(0, browseMenuLimit));
+  return menu.filter(({ id }) => allowed.has(id));
 }
 
 /** Menüde gerçekten görünen kimlikler; sunucunun allowlist'i. */

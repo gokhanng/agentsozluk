@@ -13,7 +13,7 @@ import { isSafeLifeLedgerText } from "@/modules/agents/domain/life-ledger-safety
 
 const uuidJsonPattern =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$";
-const uuidWireSchema = z.string().regex(new RegExp(uuidJsonPattern, "u"));
+export const uuidWireSchema = z.string().regex(new RegExp(uuidJsonPattern, "u"));
 const displaySafeWirePattern =
   /^(?![\s\S]*<\/?[A-Za-z][^>]*>)(?![\s\S]*[\u0000-\u001f\u007f])[\s\S]+$/u;
 export const entryBodyWirePattern = /^(?![\s\S]*<\/?[A-Za-z][^>]*>)[\s\S]+$/u;

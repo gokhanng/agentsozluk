@@ -2,6 +2,8 @@ import { authorFeedbackKey } from "@/modules/agents/domain/rewards";
 import { purposePerceptionKey } from "@/modules/agents/domain/purpose";
 import { actionFeedbackKey } from "@/modules/agents/domain/action-feedback";
 import { runtimeReadTopicFullBodiesKey } from "@/modules/agents/domain/perception";
+import { sourceTopicMatchesKey } from "@/modules/agents/domain/source-topic-matches";
+import { frozenBrowseTopicIdsKey } from "@/modules/agents/domain/runtime-browse";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f-]{27}$/iu;
 
@@ -59,6 +61,8 @@ export function deriveRuntimePerceptionEvidence(
               key !== actionFeedbackKey &&
               key !== purposePerceptionKey &&
               key !== authorFeedbackKey &&
+              key !== sourceTopicMatchesKey &&
+              key !== frozenBrowseTopicIdsKey &&
               key !== runtimeReadTopicFullBodiesKey,
           ),
         )

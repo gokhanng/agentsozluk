@@ -25,7 +25,7 @@
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 // Projeksiyon davranışı değiştiğinde prompt kohortlarını ayırır.
-export const runtimeActionWorthinessContextVersion = 2;
+export const runtimeActionWorthinessContextVersion = 3;
 
 /**
  * Aday sayısından bağımsız olarak HER ZAMAN taşınan alanlar.
@@ -210,4 +210,74 @@ export function projectActionWorthinessPerception(
   if (citedSourceItems.length > 0) projected.citedSourceItems = citedSourceItems;
 
   return projected;
+}
+
+// Son değerlendirme yalnız adayın sıra numarasını döndürür. Kimlikler
+// bu çağrıda hedefle kanıtı eşleştirmeye yarar. Kısa adlar çağrıdan çıkmaz.
+const reviewIdFields = new Set([
+  "id",
+  "entryId",
+  "topicId",
+  "userId",
+  "targetId",
+  "targetUserId",
+  "authorId",
+  "itemId",
+  "sourceId",
+  "candidateId",
+]);
+
+export function compactActionWorthinessContext(
+  perception: Record<string, unknown>,
+  candidates: readonly Record<string, unknown>[],
+) {
+  // Akıştaki önizleme okunan başlığın gövdesiyle birebir aynıysa
+  // yazar ve zaman bilgilerini tutup aynı metni bir kere göster.
+  const readBodies = new Map<string, { topicId: string; body: string }>();
+  for (const topic of recordArray(perception.relatedTopics)) {
+    const topicId = stringField(topic, "id");
+    if (!topicId) continue;
+    for (const entry of recordArray(topic.entries)) {
+      const id = stringField(entry, "id");
+      const body = stringField(entry, "body");
+      if (id && body) readBodies.set(id, { topicId, body });
+    }
+  }
+  const compact = { ...perception };
+  if (readBodies.size && Array.isArray(perception.relatedEntries)) {
+    compact.relatedEntries = recordArray(perception.relatedEntries).map((entry) => {
+      const copy = readBodies.get(stringField(entry, "id") ?? "");
+      const topic = nestedRecord(entry.topic);
+      const topicId = (topic && stringField(topic, "id")) ?? stringField(entry, "topicId");
+      if (!copy || copy.topicId !== topicId || copy.body !== entry.body || copy.body.length <= 40)
+        return entry;
+      const preview: Record<string, unknown> = { ...entry, bodyInRelatedTopics: true };
+      delete preview.body;
+      return preview;
+    });
+  }
+  const references = new Map<string, string>();
+  const reference = (id: unknown) => {
+    if (typeof id !== "string" || !uuidPattern.test(id)) return id;
+    const existing = references.get(id);
+    if (existing) return existing;
+    const label = "aw@" + (references.size + 1);
+    references.set(id, label);
+    return label;
+  };
+  function project(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(project);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]) => [
+        key,
+        key === "evidenceIds" && Array.isArray(child)
+          ? child.map(reference)
+          : reviewIdFields.has(key) && typeof child === "string"
+            ? reference(child)
+            : project(child),
+      ]),
+    );
+  }
+  return { perception: project(compact), candidates: project(candidates) };
 }

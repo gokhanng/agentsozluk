@@ -49,6 +49,7 @@ import {
   listTopEntryPerTopic,
 } from "@/modules/feeds/repository/feeds";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { topicReadableBy } from "@/modules/agents/repository/source-topic-matches";
 import {
   publiclyVisibleEntrySql,
   publiclyVisibleEntryWhere,
@@ -2872,9 +2873,19 @@ export const runtimeReadTopicArchiveLimit = 60;
 export async function getRuntimeReadTopics(
   transaction: Prisma.TransactionClient,
   topicIds: readonly string[],
+  viewerId?: string,
+) {
+  return (await getRuntimeReadTopicSelection(transaction, topicIds, viewerId)).topics;
+}
+
+// Sınır dışında kalan bir seçim, sorgulanıp erişilemeyen başlıkla karışmasın.
+export async function getRuntimeReadTopicSelection(
+  transaction: Prisma.TransactionClient,
+  topicIds: readonly string[],
+  viewerId?: string,
 ) {
   const unique = [...new Set(topicIds)].slice(0, runtimeReadTopicLimit);
-  if (unique.length === 0) return [];
+  if (unique.length === 0) return { checkedIds: unique, topics: [] };
   /*
     Tek SQL ifadesi (7 Ekim 2026): en yeni pencere, tanım entry'si ve görünür sayı aynı
     ifade anlık görüntüsünden gelir. Yazım anındaki değişiklik kontrolü bu tutarlılığa
@@ -2905,6 +2916,7 @@ export async function getRuntimeReadTopics(
       FROM "topics" AS topic
       WHERE topic."id" = ANY(${[...unique]}::uuid[])
         AND topic."status" = 'ACTIVE'
+        ${viewerId ? Prisma.sql`AND ${topicReadableBy(viewerId)}` : Prisma.empty}
     ), ranked AS (
       SELECT
         entry."id",
@@ -2945,7 +2957,7 @@ export async function getRuntimeReadTopics(
   `;
   const byTopic = new Map<string, typeof rows>();
   for (const row of rows) byTopic.set(row.topicId, [...(byTopic.get(row.topicId) ?? []), row]);
-  return unique.flatMap((topicId) => {
+  const topics = unique.flatMap((topicId) => {
     const topicRows = byTopic.get(topicId);
     const topic = topicRows?.[0];
     if (!topicRows || !topic) return [];
@@ -2986,6 +2998,7 @@ export async function getRuntimeReadTopics(
       },
     ];
   });
+  return { checkedIds: unique, topics };
 }
 
 export async function getRuntimePerceptionRecords(

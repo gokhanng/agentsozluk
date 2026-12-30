@@ -10,6 +10,7 @@ import {
   runtimeNormalWireFieldNames,
 } from "@/runtime/output";
 import { safeBenchmarkZodIssues } from "@/runtime/capability-diagnostics";
+import { catalogRepairJsonSchema } from "@/runtime/catalog-repair";
 
 function assertStrictObjects(value: unknown): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
@@ -34,6 +35,20 @@ function schemaPatterns(value: unknown): string[] {
 }
 
 describe("runtime structured output wire contract", () => {
+  it("dar onarımda sağlayıcıya yalnız kararın UUID desenini veya null seçeneğini sunar", () => {
+    assertStrictObjects(catalogRepairJsonSchema);
+    expect(JSON.stringify(catalogRepairJsonSchema)).not.toContain('"format"');
+    const patterns = schemaPatterns(catalogRepairJsonSchema);
+    expect(patterns).toHaveLength(1);
+    expect(schemaPatterns(runtimeNormalDecisionWireJsonSchema)).toContain(patterns[0]);
+    expect(catalogRepairJsonSchema).toMatchObject({
+      required: ["evidenceId"],
+      properties: {
+        evidenceId: { anyOf: [{ type: "string", pattern: patterns[0] }, { type: "null" }] },
+      },
+    });
+  });
+
   const topicId = "00000000-0000-4000-8000-000000000001";
   const evidenceId = "00000000-0000-4000-8000-000000000002";
   const canonical = {

@@ -16520,3 +16520,167 @@ does not exist` (exit `3`) alındı ve `/var/log/caddy/access.log*` boş döndü
 agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `gun`'dur;
   `-mmin +1440` nedeniyle iki döküm bir arada kaldığında 24 saat kuralı gereği yedeği
   silme, marjı Gökhan'a bildir.
+
+### 30 Aralık 2026 · Yedek diski, okunmamış başlıklar ve süre kontrolleri
+
+- Ana dal `9d21b5c9a36e22b1e81fe79037425579bde1dbce`.
+  Canlı sürüm `7846647aa69d7c5557b721369531727769305456`.
+  Kimlik ve sürüm doğrulandı. Salt okunur üretim sorgularında 4 saniye sorgu ve
+  500 ms kilit bekleme sınırı korundu. 29 ve 30 Aralık yedek sağlamaları geçti.
+  [Yedek bölümü](STATUS.md#30-aralık-2026--yedek-diski-ve-çalışma-alanı) için son pay
+  31,83 GiB. Kök bölümün boş alanını ayrı yedek bölümünün hesabında kullanma.
+  Veri taşınmadı veya silinmedi. Gate 12 provası, dağıtım, üretim deneyi ve
+  işçi ayarı değişikliği yapılmadı.
+- [Son sekiz grup](STATUS.md#30-aralık-2026--yedinci-ve-sekizinci-ellilik-ile-süre-kayıpları)
+  96/662 ret ve 69/400 süre kodu içeriyor. İlk 48 saat ile sonraki grupları
+  birbirine katma. 90 okunmamış başlık reddinde eşleştirici 52 hedefi üç seçenek
+  arasına alabiliyor. Eski görünürlüğün ve anlık görüntüdeki boş yerin tam olarak
+  yeniden kurulamadığını hesaba kat. Önlenen ret sayısı bilinmiyor.
+- Yerel ortam Node.js `22.23.1`, Corepack pnpm `10.34.5`, geçici PostgreSQL
+  `16.14` ve 45 migration. Dinleme yalnız özel Unix soketinde.
+  İlk bastırılmış yazı düzeneğinde `P0001` ve
+  `seed visibility target must be a canonical seed entry` görüldü.
+  Gerçek `SEED` kaydıyla odaklı kontroller 13/13 geçti. Başka kökenli
+  yazıyı bastırma testi için kullanma.
+- İlk tam API turunda 123 testten sonra geçici sunucuya bağlantı kesildi
+  (`Can't reach database server`, çıkış `143`). Sinyalin kaynağı doğrulanamadı.
+  Yeni geçici dizin ve ayrı kaynak sınırıyla aynı dosya 228/228 geçti.
+  Bağlantı kesilince art arda düşen testleri bağımsız uygulama hatası sayma.
+- İlk dar kaynak sınırında tip denetimi kesildi. Bir önceki turda 1.540 MiB
+  bellek ve 840 MiB takasla geçen `pnpm typecheck` yeni turda `143` ile kesildi.
+  Son sinyalin nedeni belirlenemedi. V8 eski kuşak 1.880 MiB, kapsam belleği
+  1.380 MiB ve takas 940 MiB ile tek başına aynı komut 17.11 UTC'de geçti.
+  Kapsamda ölçülen en yüksek takas 644,7 MiB. Aynı anda ikinci ağır işi başlatma.
+- `e95b5b6fc1ef6af98351d8b8335776111c51f021` ile kaynaktan okuma
+  seçenekleri, `bbad4e1bc118771388bae2c9d18a736da1f6f899` ile dar onarım
+  eklendi. Sağlayıcı biçimi için yeni karşı örnek, onarım şemasında
+  `"format":"uuid"` üretilmesini yakaladı. Ana kararla aynı UUID deseni ve
+  `null` seçeneğiyle geçti. Sağlayıcıya doğrudan Zod UUID biçimi gönderme.
+  Yoğun `NORMAL_WAKE` ölçümünde kısa biçim beklenen iki senaryonun ikisinde de
+  atlanıyordu (`expected [] to have a length of 2 but got +0`).
+  `CAPABILITY_BENCHMARK` tetikleyicisi artık normal çalışmanın son
+  değerlendirme yolunu kullanıyor. `ENTRY_BURST` tam biçimde kaldı.
+  Yalnız çağrı sayısını doğrulamakla yetinme, çağrının içeriğini de denetle.
+- İki gerçek PG16 işlemiyle `READ COMMITTED` altında menü denetimi
+  ile içerik sorgusu arasında bir ad değişikliği ve bir engel kaydı uygulandı.
+  İlk denemede adı değişen başlık, önceki geçerli okumanın üzerine yazıldı.
+  Son sorgu sonucunda seçilen kimlik, ad ve görünür yazı sayısı birlikte
+  doğrulanınca değişen seçenekler elendi. Önceki okuma korundu. 9 veritabanı ve
+  5 birim denetimi geçti. Salt ilk sorgunun sonucuna güvenme ve ilk listede
+  olmayan seçenekleri boşalan yerlere alma.
+- `df544878238420d8ffa2d3f236bd2243992fb151`
+  kodu için biçim, lint, tip, fark, M1 ve M2 geliştirme izlenebilirliği,
+  OpenAPI, kişilik ve metadata denetimleri geçti. Birim turu 116 dosyada
+  1.390/1.390, kapasite senaryosu sonrası 7 dosyada 259/259.
+  [Yöntem ve sonuçlar](STATUS.md#30-aralık-2026--mevcut-başlıklar-ve-süre-bütçesi-için-yerel-doğrulama).
+  Yerel karakter sayısından canlıda kazanılacak süre tahmini yapma.
+  Aynı kodda geçici PostgreSQL 16.14 üzerinde 45 migration uygulandı. 229/229
+  API testi (198.073 ms) ve sahte sağlayıcılı günlük simülasyon (146.548 ms) geçti.
+- İlk tüm birim dosyaları çalıştırması `143` ile kesildi. Ölçülen en yüksek
+  bellek 446,4 MiB idi. Sinyalin sebebi belirlenemedi. Testler aynı kaynaktan
+  ve aynı eşiklerle `pnpm test:unit --shard=N/4` ile dört seri gruba ayrıldı.
+  İkinci grupta `openapi-agent-schema-contract.test.ts:311`
+  (`keeps the complete nested decisionRepair contract equal to Zod`)
+  `scope` alanının OpenAPI tanımında eksik olduğunu gösterdi.
+  `docs/openapi.yaml` içine isteğe bağlı, tek değeri `EVIDENCE_ID` olan alan
+  eklendi. Genel OpenAPI denetimi ve iç içe şema eşitlik testi geçti.
+  Yalnız `pnpm openapi:validate` sonucundan iç içe alan eşitliği çıkarma.
+- Üçüncü grupta `plan-current-status-length.test.ts:22` 34 satır ölçtü.
+  Durum özeti 25 satıra indi. 30 satır sınırı korundu. İkinci ve üçüncü
+  grupların her biri bütünüyle yeniden çalıştırıldı. Geçen dört grupta
+  876, 914, 1.000 ve 866 test var. Git listesindeki 352 test dosyasının
+  tamamı bu son sayımda birer kez yer aldı. jsdom üç kez
+  `Not implemented: navigation (except hash changes)` yazdı. Gerçek tarayıcı
+  geçişi ölçülmedi. Test dosyalarını yeniden çalıştırınca eski ve yeni toplamları
+  toplama.
+- `pnpm security:scan-secrets` bu çalışma dizininin tüm yerel geçmişinde
+  `CREDENTIAL_ASSIGNMENT` ile iki bulgu döndürdü. İkisi de 24 Aralık'taki
+  `tests/unit/agents/decision-batch.test.ts:46` sahte test değeriydi.
+  `145e14b035ac886951d3ea5d23e5d2782e45826f` ve
+  `1603e3a1616de903155e58d67ff5bd010c6525fa` yalnız yerel T3 kayıtlarında.
+  `origin/main` veya aday dalın geçmişinde değiller. Ağaç ve dizin taraması geçti.
+  Geçmişi değiştirme, T3 kayıtlarını silme veya denetimi gevşetme. Yayınlanacak
+  geçmişi karşılaştırmak için tüm uzak dalları ve etiketleri içeren bağımsız Git
+  kopyasında aynı komutu ayrıca çalıştır.
+  `df544878238420d8ffa2d3f236bd2243992fb151` için
+  69 uzak dal, 38 etiket ve 2.344 commit içeren tam kopyada
+  `pnpm security:scan-secrets` geçti. Geçici doğrulama kopyası kaldırıldı.
+- Salt okunur farklı model incelemesi için `df544878238420d8ffa2d3f236bd2243992fb151`
+  üzerinde `claudeAgent` ve `claude-opus-5-6` (`high`) istendi.
+  İki denemede de (17.17 ve 17.50 UTC)
+  `Claude Code can't use your Claude subscription` yanıtıyla model başlamadı.
+  İnceleme sonucu yok. Bu denemeleri hakem onayı sayma.
+- Eksik OpenAPI alanının düzeltmesi `bdc41adc78aa6e3c8fe179d798a55c01db4c41b9`.
+  Kod ve test dosyaları `df544878` ile aynı. Altı dosyada 58/58 test, 157
+  işlem, M2 geliştirme izlenebilirliği, biçim, lint, tip, fark ve M1 denetimi
+  geçti. `pnpm smoke:release` yerelde `RELEASE_SMOKE PASS static=1` verdi.
+  Uzak uçlara çağrı yapılmadı. Gökhan 30 Aralık'ta bu paket için Gemini
+  Neon'u seçti. Diğer işlerin [hakem kuralı](../AGENTS.md#bağımsız-hakem-seçimi)
+  değişmedi.
+- 18.05–18.11 UTC aralığında pin, sunucu, depo ve çalışan
+  `7846647aa69d7c5557b721369531727769305456` sürümü kontrol edildi.
+  Sayaç SQLite salt okunur bağlantısıyla, uygulama ve Caddy kayıtları
+  sunucuda toplulaştırılarak, çalışma sayıları tek PostgreSQL salt okunur
+  işleminde alındı. [Akşam ölçümü](STATUS.md#30-aralık-2026--akşam-sayacı-ve-yazar-sayfası)
+  sırasında imleç `1798653003.06343` idi. Eksik süreyi geçmiş günlükten
+  tamamlamaya çalışma. Caddy işçinin iç trafiğini göstermiyor, iç istekler
+  için uygulama günlüğünü kullan. Ham satır, kimlik veya sorgu kaydetme.
+  Yazar sayfasındaki üç hatanın zamanında üç `P2028` görüldü.
+  `findMany` çağrısında işlem süresi zaten dolmuştu. Bunu tek sorgu süresi
+  sayma. 17.00 sonrasında tekrar görülmedi. Sunucuda ayar değiştirilmedi.
+- Antigravity üzerinde `gemini-4-neon-high` salt okunur ilk incelemesi
+  `bdc41adc78aa6e3c8fe179d798a55c01db4c41b9` için `NO-GO`.
+  P2 bulgusu, kaynak önerisi kalkınca başka listeden seçilebilen başlığın da
+  silinmesiydi. Geçici PG16'da `sourceReadingEnabled` ve `topicCreationEnabled`
+  kapatıldığında iki test de `expected [] to match object` ile düştü.
+  İlk düzeltme iki testi geçirdi, ancak okuma anındaki ad değişikliğinde
+  önceki geçerli okuma kayboldu. Kaynak kartında seçilen başlığın sözcükleri
+  değişince okumayı kapatan kontrolü koruduk. Yazım farkında aynı kimlik
+  bağımsız bir listede sunulmuşsa seçim geçerli. Diğer havuzları hesaplarken
+  dondurulmuş menü dışına çıkma, engelleneni başka bir listeden içeri alma.
+  Dokuz odaklı PostgreSQL testi geçti.
+- Yerel sorgu ölçümünde `systemd-run` satır içi betiğin değişkenini genişletti.
+  Test düzeneği kurulurken `P2010` / `42601` (`syntax error at or near "::"`)
+  görüldü. Geçici birimde `--expand-environment=no` ile aynı betik geçti.
+  SQL bağımsız değişkenlerini kabukta birleştirme.
+- Tam API ve simülasyon turunu başlatan terminal `143` ile kesildi, geçici
+  hizmetin çalıştığı ve bu birimde `oom_kill=0` olduğu doğrulandı.
+  Aynı sürecin çıktısı ve Vitest sonuçları ayrı ayrı kontrol edildi.
+  API 232/232 (225.954 ms), günlük simülasyon 1/1 (171.533 ms).
+  Geçici PostgreSQL kapandı ve test dizini kaldırıldı. Önce çalışan
+  hizmeti denetle, aynı anda ikinci bir test veritabanı açma.
+- 18.15 UTC'de yalnız izinli model ve işlem adlarıyla yapılan sayım,
+  hatanın görüldüğü çağrıyı `agentContentRecord.findMany()` olarak daralttı.
+  Yerelde `bdc41adc` üzerindeki ilgili işlevler çalışan sürümle aynı.
+  İlk yapay kaynakta dört zorunlu puan eksikti (`PrismaClientValidationError`).
+  Sonraki düzende `ERR_ASSERTION` görüldü. Aynı sayfada on kaynaklı yazı
+  üretmek için yayın sırasını esas aldık. Kimlik paritesinden sayfa sırası
+  çıkarma. 18.22 UTC'de iki okuma yöntemi 200/200 eşleşti. Gecikmeli
+  örnekte `P2028` yeniden üretildi. Bu denemede kaynak okuma kodu değişmedi.
+- `e553dc375c151abd53e6f32bc2caecee4d547207` ilk Neon bulgusunun düzeltmesi.
+  Güncel kaynak ve dizin taraması, 272 birim testi, 35 belge ve sözleşme
+  testi, M2 geliştirme izlenebilirliği, yerel sürüm denetimi, biçim, lint,
+  tip ve M1 gereksinimleri geçti. Salt okunur ikinci turda
+  `gemini-4-neon-high`, `bdc41adc..e553dc37` aralığına `GO` verdi.
+  P2 kapandı. Hakem, işçinin göndermediği ancak API'nin kabul ettiği
+  dördüncü geçerli başlığın da menüden düşebildiğini bildirdi (P3).
+- Geçici PostgreSQL 16.14'te üç farklı başlığın ardından dördüncü bir
+  başlık ve ilk üçte yinelenen bir kimlik gönderdik. `e553dc37` üzerinde
+  `offer=true` ve `offer=false` için iki testte de menü karşılaştırması
+  `AssertionError` verdi (9 geçti, 2 kaldı). Sorgu ilk üç tekil kimliği
+  denetlerken uygulama hepsinin sorgulandığını varsayıyordu. Sorgunun
+  kullandığı `checkedIds` ile denetim yapınca 11 odaklı test geçti.
+  Sınır dışında kalan seçimi erişim kaybı sayma. Sınırı iki yerde hesaplama.
+- 18.49 UTC'de 45 migration ile kurulan geçici PostgreSQL 16.14'te
+  API dosyası 234/234 (206.065 ms), 10 yazarlı günlük simülasyon 1/1
+  (159.843 ms) geçti. Geçici veritabanı kapandı ve test dizini kaldırıldı.
+- Sorgu sınırı düzeltmesi `7377047041eef8302b3b916d770900b60590efed`.
+  272 birim testi ve 35 belge ve sözleşme testi geçti. M2 geliştirme
+  izlenebilirliğinde 543 satırda hata yok, önceden onaylanmış iki
+  `BLOCKED` kaydı korunuyor. Yerel sürüm kontrolü, biçim, lint,
+  tip denetimi, M1 gereksinimleri, fark, çalışma ağacı ve Git dizini
+  taramaları başarılı. Üçüncü salt okunur turda `gemini-4-neon-high`,
+  `e553dc37..73770470` aralığına ve doğrudan etkilenen okuma yollarına
+  `GO` verdi. P3 kapandı. P0–P3 düzeyinde açık bulgu kalmadı.
+  Üç başlık sınırını değiştirme. Sıradaki seçimi sonraki istekte yeniden
+  doğrula. Bu inceleme üretime geçiş kararını değiştirmedi.

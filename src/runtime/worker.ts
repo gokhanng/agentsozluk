@@ -6,7 +6,10 @@ import {
 } from "@/modules/agents/domain/provider-failure-telemetry";
 import { authorFeedbackKey } from "@/modules/agents/domain/rewards";
 import { purposeKinds, purposePerceptionKey } from "@/modules/agents/domain/purpose";
-import { projectActionWorthinessPerception } from "@/modules/agents/domain/runtime-action-worthiness-context";
+import {
+  compactActionWorthinessContext,
+  projectActionWorthinessPerception,
+} from "@/modules/agents/domain/runtime-action-worthiness-context";
 import {
   RuntimeProviderCancelledError,
   RuntimeProviderExecutionError,
@@ -25,6 +28,11 @@ import type {
   RuntimeLifeEventsBatch,
 } from "@/runtime/control-plane-client";
 import { RuntimeControlPlaneError } from "@/runtime/control-plane-client";
+import {
+  catalogRepairInstructions,
+  catalogRepairJsonSchema,
+  prepareCatalogRepair,
+} from "@/runtime/catalog-repair";
 import {
   runtimeDecisionJsonSchema,
   runtimeDecisionSchema,
@@ -52,6 +60,10 @@ import {
 } from "@/modules/agents/domain/action-policy";
 import { sourceFetchTargetLimit } from "@/modules/agents/domain/runtime-controls";
 import { browsableTopicMenu, type BrowsableTopic } from "@/modules/agents/domain/runtime-browse";
+import {
+  sourceTopicMatches,
+  sourceTopicMatchesKey,
+} from "@/modules/agents/domain/source-topic-matches";
 import {
   runtimeBrowseArm,
   runtimeBrowseBudgetMs,
@@ -528,9 +540,16 @@ function assertNoForbiddenContextMetadata(
 
 function projectRuntimePerception(perception: Record<string, unknown>): Record<string, unknown> {
   assertNoForbiddenContextMetadata(perception);
-  return Object.fromEntries(
+  const projected = Object.fromEntries(
     Object.entries(perception).filter(([key]) => allowedPerceptionKeys.has(key)),
   );
+  // Karar çağrısına yalnız mevcut adları ver. Okunmamış başlık kimliği
+  // buradan hedef veya kanıt olarak kopyalanamaz.
+  if (sourceTopicMatchesKey in projected)
+    projected[sourceTopicMatchesKey] = sourceTopicMatches(projected[sourceTopicMatchesKey]).map(
+      ({ title }) => title,
+    );
+  return projected;
 }
 
 function projectAllowedFields(
@@ -1125,6 +1144,10 @@ export function buildActionWorthinessPrompt(
   context: RuntimeContext,
   decision: RuntimeDecision,
 ): string {
+  return prepareActionWorthinessReview(context, decision).prompt;
+}
+
+export function prepareActionWorthinessReview(context: RuntimeContext, decision: RuntimeDecision) {
   const candidates = decision.actions
     .filter(({ actionType }) => actionType !== "NO_ACTION")
     .map(
@@ -1155,7 +1178,31 @@ export function buildActionWorthinessPrompt(
         evidenceIds: provenance?.evidenceIds ?? [],
       }),
     );
-  return [
+  // Önce her adayın gerçek hedef ve kanıtını tam kimlikleriyle seç.
+  // Değerlendirmede yalnız sequence döner. Kısa adlar çalışma durumuna,
+  // yayın veya kanıt doğrulamasına taşınmaz.
+  const perception = projectActionWorthinessPerception(
+    projectRuntimePerception(context.perception),
+    candidates,
+  );
+  const common = {
+    run: projectAllowedFields(context.run, runtimeAllowedRunContextKeys),
+    agent: projectAllowedFields(context.agent, runtimeAllowedAgentContextKeys),
+  };
+  const full = serializeUntrustedContext({ ...common, perception, candidates });
+  const note = runtimePromptScaffold.actionWorthinessReferences;
+  const compact =
+    context.run.runType === "NORMAL_WAKE" &&
+    (context.run.trigger === "STOCHASTIC_TICK" || context.run.trigger === "CAPABILITY_BENCHMARK") &&
+    !/aw@/iu.test(context.persona.renderedPrompt) &&
+    !/aw@/iu.test(full)
+      ? serializeUntrustedContext({
+          ...common,
+          ...compactActionWorthinessContext(perception, candidates),
+        })
+      : null;
+  const shorter = compact !== null && compact.length + note.length + 1 < full.length;
+  const prompt = [
     context.persona.renderedPrompt,
     "",
     /*
@@ -1167,23 +1214,12 @@ export function buildActionWorthinessPrompt(
     "",
     runtimePromptScaffold.actionWorthinessHeading,
     ...runtimePromptScaffold.actionWorthinessInstructions,
+    ...(shorter ? [note] : []),
     "<UNTRUSTED_CANDIDATES>",
-    serializeUntrustedContext({
-      run: projectAllowedFields(context.run, runtimeAllowedRunContextKeys),
-      agent: projectAllowedFields(context.agent, runtimeAllowedAgentContextKeys),
-      /*
-        AW daraltılmış perception görüyor: her adayın KENDİ hedefi ve kanıtı
-        var, genel havuzlar yok. Gerekçe ve ölçüm
-        `domain/runtime-action-worthiness-context.ts` yorumunda.
-      */
-      perception: projectActionWorthinessPerception(
-        projectRuntimePerception(context.perception),
-        candidates,
-      ),
-      candidates,
-    }),
+    shorter ? compact : full,
     "</UNTRUSTED_CANDIDATES>",
   ].join("\n");
+  return { prompt, usesCompactReferences: shorter };
 }
 
 /*
@@ -2021,6 +2057,7 @@ export class AgentRuntimeWorker {
     let browseExperiment: RuntimeBrowseExperimentTelemetry | null = null;
     let decisionRepair: {
       reason: "SCHEMA" | "CATALOG";
+      scope?: "EVIDENCE_ID";
       missedEvidenceTypes?: string[];
       schemaIssuePaths?: string[];
     } | null = null;
@@ -2414,8 +2451,6 @@ export class AgentRuntimeWorker {
               }
             : {}),
         };
-        const remainingMs = deadline.remainingMs();
-        if (remainingMs < 1000) throw new RuntimeProviderTimeoutError();
         currentFailure = runtimeWorkerFailures.decisionRepairProvider;
         const repairInstruction = [
           RUNTIME_STRUCTURED_REPAIR_INSTRUCTION,
@@ -2423,11 +2458,35 @@ export class AgentRuntimeWorker {
             ? [RUNTIME_MEMORY_CONSOLIDATION_REPAIR_INSTRUCTION]
             : []),
         ].join("\n");
+        // Hatalı tek bir UUID için kararın tamamını yeniden üretmeye gerek yok.
+        // Belirsiz veya karmaşık durumda eski tam onarım yolu aynen korunur.
+        const proposal =
+          decisionRepair.reason === "CATALOG"
+            ? prepareCatalogRepair(
+                context,
+                providerResult.output,
+                evidenceCatalog,
+                perceptionEvidenceIds,
+              )
+            : null;
+        const narrowPrompt = proposal
+          ? [
+              ...catalogRepairInstructions,
+              runtimePromptScaffold.untrustedOpening,
+              serializeUntrustedContext(proposal.data),
+              runtimePromptScaffold.untrustedClosing,
+            ].join("\n")
+          : "";
+        const narrow =
+          proposal && narrowPrompt.length <= Math.min(16000, prompt.length / 3) ? proposal : null;
+        const remainingMs = deadline.remainingMs();
+        if (remainingMs < 1000) throw new RuntimeProviderTimeoutError();
+        if (narrow) decisionRepair.scope = "EVIDENCE_ID";
         const repairResult = await invokeCodex(
           {
             runId,
-            prompt: `${prompt}\n\n${repairInstruction}`,
-            outputSchema,
+            prompt: narrow ? narrowPrompt : `${prompt}\n\n${repairInstruction}`,
+            outputSchema: narrow ? catalogRepairJsonSchema : outputSchema,
             timeoutMs: remainingMs,
             debugRetentionHours: context.run.debugRetentionHours,
             signal: deadline.signal,
@@ -2439,7 +2498,13 @@ export class AgentRuntimeWorker {
           durationMs: providerResult.durationMs + repairResult.durationMs,
         };
         currentFailure = runtimeWorkerFailures.decisionOutput;
-        parsedDecision = parseDecisionForContext(context, providerResult.output);
+        deadline.throwIfStopped();
+        const repairedOutput = narrow ? narrow.apply(repairResult.output) : repairResult.output;
+        if (narrow && !repairedOutput) {
+          currentFailure = runtimeWorkerFailures.provenanceCatalog;
+          throw new Error("CODEX_DECISION_PROVENANCE_INVALID");
+        }
+        parsedDecision = parseDecisionForContext(context, repairedOutput);
         decision = parsedDecision.success
           ? normalizedDecision(parsedDecision.data, { reflectionOnly })
           : null;
@@ -2468,10 +2533,11 @@ export class AgentRuntimeWorker {
       if (!reflectionOnly && qualityProvider && actionWorthinessCandidateSequences.length > 0) {
         currentFailure = runtimeWorkerFailures.actionWorthinessProvider;
         await enterPhase("THINKING");
+        const review = prepareActionWorthinessReview(context, decision);
         const actionWorthinessResult = await invokeCodex(
           {
             runId,
-            prompt: buildActionWorthinessPrompt(context, decision),
+            prompt: review.prompt,
             outputSchema: runtimeActionWorthinessVerdictJsonSchema,
             timeoutMs: deadline.remainingMs(),
             debugRetentionHours: context.run.debugRetentionHours,
@@ -2491,6 +2557,7 @@ export class AgentRuntimeWorker {
           const verdict = parseRuntimeActionWorthinessVerdict(
             actionWorthinessResult.output,
             actionWorthinessCandidateSequences,
+            review,
           );
           actionWorthiness = {
             verdict: verdict.verdict,

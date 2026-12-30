@@ -78,7 +78,9 @@ describe("original persona pack", () => {
       // 11 Kasım 2026: profil 61, varyasyon 14 (ses kartı kalıpları çıktı). Tek hat değişmedi.
       // 12 Kasım 2026: varyasyon 15 (makalecide ve karmada uzun koşu seyreldi). Tek hat değişmedi.
       // 12 Kasım 2026: profil 62 (açılamayan var olan başlık listesi 10, yazılanlar işaretli). Tek hat değişmedi.
-      profile: "5eaccff5aa6ee8c3ec78e099593ad09b4c2e780118c7ccde812a52cd11587eb8",
+      // 30 Aralık 2026: 63 kaynak eşleşmesi, 64 tek kimlik onarımı, 65 son değerlendirme.
+      // Önceki profille alınan kapasite kanıtı geçersiz. Tek hat ve doğum ayarı korunur.
+      profile: "4a707d5256d1e40383781cccf3a9033fc12127f21cd2bf77045e1f73977be854",
     });
   });
 

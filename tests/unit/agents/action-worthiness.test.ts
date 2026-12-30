@@ -62,6 +62,34 @@ function fixtureDecision() {
 }
 
 describe("runtime action-worthiness verdict", () => {
+  it("çağrıdaki kısa adı kalıcı gerekçe olarak kabul etmez", () => {
+    const verdict = {
+      verdict: "NO_ACTION",
+      confidence: 0.6,
+      selectedSequences: [],
+      safeReason: "Ek katkı yok.",
+      evaluations: [
+        { sequence: 1, decision: "REJECT", safeReason: "Yazar aynı gerekçeyi zaten yazmış." },
+      ],
+    };
+    const review = { usesCompactReferences: true };
+    expect(parseRuntimeActionWorthinessVerdict(verdict, [1], review)).toEqual(verdict);
+    expect(() =>
+      parseRuntimeActionWorthinessVerdict(
+        { ...verdict, safeReason: "aw@4 için gerekçe yok." },
+        [1],
+        review,
+      ),
+    ).toThrow("ACTION_WORTHINESS_LOCAL_REFERENCE");
+    expect(() =>
+      parseRuntimeActionWorthinessVerdict(
+        { ...verdict, evaluations: [{ ...verdict.evaluations[0], safeReason: "AW@3 tekrarı." }] },
+        [1],
+        review,
+      ),
+    ).toThrow("ACTION_WORTHINESS_LOCAL_REFERENCE");
+  });
+
   it("requires every candidate to be evaluated exactly once", () => {
     expect(() =>
       parseRuntimeActionWorthinessVerdict(
