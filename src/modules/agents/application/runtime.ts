@@ -673,11 +673,9 @@ async function withSourceTopicMatches(
   userId: string,
   snapshot: ReturnType<typeof boundedPerceptionSnapshot>,
 ): Promise<Record<string, unknown>> {
-  const rows = await listSourceTopicMatches(
-    transaction,
-    userId,
-    sourceTopicTerms(snapshot.sourceItems),
-  );
+  const rows = await listSourceTopicMatches(transaction, userId, {
+    terms: sourceTopicTerms(snapshot.sourceItems),
+  });
   if (!rows.length) return snapshot;
   const known = new Set([
     ...snapshot[existingTopicsToReadKey].map(({ id }) => id),
@@ -714,29 +712,43 @@ async function refreshSourceTopicMatches(
   enabled: boolean,
 ) {
   const frozen = sourceTopicMatches(perception[sourceTopicMatchesKey]);
-  const current = await listSourceTopicMatches(
-    transaction,
-    userId,
-    enabled ? frozen.map(({ title }) => normalizeTopicTitle(title)) : [],
-  );
-  return narrowSourceTopicMatches(perception, current);
+  const current = await listSourceTopicMatches(transaction, userId, {
+    frozenIds: frozen.map(({ id }) => id),
+  });
+  return narrowSourceTopicMatches(perception, current, { enabled });
+}
+
+// Kaynak kartında seçilen adın sözcükleri değişmişse aynı kimliğin diğer
+// havuzlarda da bulunması yeni adı okuma izni vermez. Yazım farkı tek başına
+// başka bir havuzun okuma hakkını düşürmez. Kaynak eşleşmesi yine birebirdir.
+function browseTitleWords(title: string) {
+  return normalizeTopicTitle(title)
+    .replace(/[\p{P}\s]+/gu, " ")
+    .trim();
 }
 
 function narrowSourceTopicMatches(
   perception: Record<string, unknown>,
   current: readonly { id: string; title: string }[],
-  checkedIds?: readonly string[],
+  options: { enabled: boolean; checkedIds?: readonly string[] },
 ) {
-  // Birleşme, görünürlük veya ad değişikliğinde yalnız daralt. Kaldırılan
-  // başlığın menü hakkı diğer adlara devredilmez.
+  // Engel, birleşme ve görünürlük kaybı tüm okuma yollarını kapatır. Kaynak
+  // önerisinin kalkması ise aynı başlığın diğer menü dayanaklarını etkilemez.
   const allowed = browsableTopicIds(perception);
   const matches = sourceTopicMatches(perception[sourceTopicMatchesKey]).filter((old) => {
-    if (checkedIds && !checkedIds.includes(old.id)) return true;
-    if (current.some(({ id, title }) => id === old.id && title === old.title)) return true;
-    allowed.delete(old.id);
-    return false;
+    if (options.checkedIds && !options.checkedIds.includes(old.id)) return true;
+    const topic = current.find(({ id }) => id === old.id);
+    if (!topic || (old.offer && browseTitleWords(topic.title) !== browseTitleWords(old.title)))
+      allowed.delete(old.id);
+    return options.enabled && topic?.title === old.title;
   });
-  return { [sourceTopicMatchesKey]: matches, [frozenBrowseTopicIdsKey]: [...allowed] };
+  // Önceki menüyle kesişim, boşalan yere hiç sunulmamış bir adın girişini önler.
+  const remaining = browsableTopicIds({
+    ...perception,
+    [sourceTopicMatchesKey]: matches,
+    [frozenBrowseTopicIdsKey]: [...allowed],
+  });
+  return { [sourceTopicMatchesKey]: matches, [frozenBrowseTopicIdsKey]: [...remaining] };
 }
 
 function runNotFound(): AppError {
@@ -2173,7 +2185,7 @@ export function getRuntimeRunContext(
       const current = narrowSourceTopicMatches(
         perception,
         readTopics.filter(({ visibleEntryCount }) => visibleEntryCount > 0),
-        allowedReadTopicIds,
+        { enabled: matchSourceTopics, checkedIds: allowedReadTopicIds },
       );
       const allowed = new Set(current[frozenBrowseTopicIdsKey]);
       readTopics = readTopics.filter(({ id }) => allowed.has(id));

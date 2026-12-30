@@ -22,17 +22,21 @@ export function topicReadableBy(userId: string) {
 export async function listSourceTopicMatches(
   transaction: Prisma.TransactionClient,
   userId: string,
-  terms: string[],
+  selection: { terms: string[] } | { frozenIds: string[] },
 ) {
-  if (terms.length === 0) return [];
-  // Tek dizi parametresi ve her terim için benzersiz normalizedTitle indeksi.
-  // Kısmi ad, benzerlik, alias veya kaynaktan gelen bir UUID ile hedef açılmaz.
+  // İlk arama yalnız normalleştirilmiş tam adla yapılır. Yenilemede sunucunun
+  // dondurduğu kimlikleri kullanarak ad değişikliği ile erişim kaybını ayır.
+  const first = "terms" in selection;
+  const values = first ? selection.terms : selection.frozenIds;
+  if (!values.length) return [];
+  const keys = first ? Prisma.sql`${values}::text[]` : Prisma.sql`${values}::uuid[]`;
+  const column = first ? Prisma.sql`t."normalizedTitle"` : Prisma.sql`t.id`;
   return transaction.$queryRaw<{ id: string; title: string }[]>`
     SELECT topic.id, topic.title
-    FROM unnest(${terms}::text[]) WITH ORDINALITY AS term(name, position)
+    FROM unnest(${keys}) WITH ORDINALITY AS term(value, position)
     CROSS JOIN LATERAL (
       SELECT t.id, t.title, t."createdById" FROM "topics" t
-      WHERE t."normalizedTitle" = term.name AND t.status = 'ACTIVE'
+      WHERE ${column} = term.value AND t.status = 'ACTIVE'
         AND char_length(t.title) <= 120
       LIMIT 1
     ) topic
