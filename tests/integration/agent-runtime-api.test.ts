@@ -22,6 +22,7 @@ import {
 import type { RuntimePurposeChange } from "@/modules/agents/validation/purpose-schemas";
 import { browsableTopicIds, browsableTopicMenu } from "@/modules/agents/domain/runtime-browse";
 import { runtimeEvidenceCatalogFrom } from "@/modules/agents/domain/runtime-evidence-catalog";
+import * as sourceTopicRepository from "@/modules/agents/repository/source-topic-matches";
 import {
   countAgentProperNounTopicsCreatedSince,
   getRuntimeReadTopics,
@@ -8316,6 +8317,55 @@ describe("internal agent runtime API with PostgreSQL", () => {
       expect((await read()).perception.sourceTopicMatches).toEqual(
         second.perception.sourceTopicMatches,
       );
+    });
+
+    it("menü denetimiyle gerçek okuma arasında değişen başlığı çıkarır, önceki geçerli okumayı korur", async () => {
+      const { topic, lease, viewerId } = await prepareSourceMenu(
+        "Erik Bahçesi, Mavi Tren, Tuz Gölü",
+        "Yolculuk notları.",
+      );
+      const stable = await topic("Erik Bahçesi");
+      const renamed = await topic("Mavi Tren");
+      const owner = await createAdmin();
+      const blocked = await topic("Tuz Gölü", owner.id);
+      const read = await lease();
+      const first = await read();
+      const changingIds = [renamed.topic.id, blocked.topic.id];
+      for (const id of changingIds) expect(browsableTopicIds(first.perception).has(id)).toBe(true);
+      const previous = await read([stable.topic.id]);
+      expect(previous.perception.readTopics).toMatchObject([{ id: stable.topic.id }]);
+
+      // READ COMMITTED altında başka işlem iki SELECT arasında tamamlanır.
+      // Zamanlayıcı yerine ilk sorgunun gerçek sonucunu bekle.
+      const lookup = sourceTopicRepository.listSourceTopicMatches;
+      const race = vi
+        .spyOn(sourceTopicRepository, "listSourceTopicMatches")
+        .mockImplementationOnce(async (...args) => {
+          const matches = await lookup(...args);
+          await integrationDatabase.$transaction([
+            integrationDatabase.topic.update({
+              where: { id: renamed.topic.id },
+              data: { title: "Sarı Tren", normalizedTitle: "sarı tren" },
+            }),
+            integrationDatabase.userBlock.create({
+              data: { blockerId: owner.id, blockedId: viewerId },
+            }),
+          ]);
+          return matches;
+        });
+      try {
+        const next = await read(changingIds);
+        expect(race).toHaveBeenCalledTimes(1);
+        expect(next.perception.readTopics).toEqual(previous.perception.readTopics);
+        expect(next.perception.sourceTopicMatches).toEqual([
+          { id: stable.topic.id, title: stable.topic.title, offer: true },
+        ]);
+        for (const id of changingIds)
+          expect(browsableTopicIds(next.perception).has(id)).toBe(false);
+        expect((await read()).perception.readTopics).toEqual(previous.perception.readTopics);
+      } finally {
+        race.mockRestore();
+      }
     });
 
     it("gizli, bastırılmış, iki yönde engelli ve sonradan engellenen yazarlı başlıkları korur", async () => {

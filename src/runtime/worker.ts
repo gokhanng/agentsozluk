@@ -6,7 +6,10 @@ import {
 } from "@/modules/agents/domain/provider-failure-telemetry";
 import { authorFeedbackKey } from "@/modules/agents/domain/rewards";
 import { purposeKinds, purposePerceptionKey } from "@/modules/agents/domain/purpose";
-import { projectActionWorthinessPerception } from "@/modules/agents/domain/runtime-action-worthiness-context";
+import {
+  compactActionWorthinessContext,
+  projectActionWorthinessPerception,
+} from "@/modules/agents/domain/runtime-action-worthiness-context";
 import {
   RuntimeProviderCancelledError,
   RuntimeProviderExecutionError,
@@ -1141,6 +1144,10 @@ export function buildActionWorthinessPrompt(
   context: RuntimeContext,
   decision: RuntimeDecision,
 ): string {
+  return prepareActionWorthinessReview(context, decision).prompt;
+}
+
+export function prepareActionWorthinessReview(context: RuntimeContext, decision: RuntimeDecision) {
   const candidates = decision.actions
     .filter(({ actionType }) => actionType !== "NO_ACTION")
     .map(
@@ -1171,7 +1178,31 @@ export function buildActionWorthinessPrompt(
         evidenceIds: provenance?.evidenceIds ?? [],
       }),
     );
-  return [
+  // Önce her adayın gerçek hedef ve kanıtını tam kimlikleriyle seç.
+  // Değerlendirmede yalnız sequence döner. Kısa adlar çalışma durumuna,
+  // yayın veya kanıt doğrulamasına taşınmaz.
+  const perception = projectActionWorthinessPerception(
+    projectRuntimePerception(context.perception),
+    candidates,
+  );
+  const common = {
+    run: projectAllowedFields(context.run, runtimeAllowedRunContextKeys),
+    agent: projectAllowedFields(context.agent, runtimeAllowedAgentContextKeys),
+  };
+  const full = serializeUntrustedContext({ ...common, perception, candidates });
+  const note = runtimePromptScaffold.actionWorthinessReferences;
+  const compact =
+    context.run.runType === "NORMAL_WAKE" &&
+    (context.run.trigger === "STOCHASTIC_TICK" || context.run.trigger === "CAPABILITY_BENCHMARK") &&
+    !/aw@/iu.test(context.persona.renderedPrompt) &&
+    !/aw@/iu.test(full)
+      ? serializeUntrustedContext({
+          ...common,
+          ...compactActionWorthinessContext(perception, candidates),
+        })
+      : null;
+  const shorter = compact !== null && compact.length + note.length + 1 < full.length;
+  const prompt = [
     context.persona.renderedPrompt,
     "",
     /*
@@ -1183,23 +1214,12 @@ export function buildActionWorthinessPrompt(
     "",
     runtimePromptScaffold.actionWorthinessHeading,
     ...runtimePromptScaffold.actionWorthinessInstructions,
+    ...(shorter ? [note] : []),
     "<UNTRUSTED_CANDIDATES>",
-    serializeUntrustedContext({
-      run: projectAllowedFields(context.run, runtimeAllowedRunContextKeys),
-      agent: projectAllowedFields(context.agent, runtimeAllowedAgentContextKeys),
-      /*
-        AW daraltılmış perception görüyor: her adayın KENDİ hedefi ve kanıtı
-        var, genel havuzlar yok. Gerekçe ve ölçüm
-        `domain/runtime-action-worthiness-context.ts` yorumunda.
-      */
-      perception: projectActionWorthinessPerception(
-        projectRuntimePerception(context.perception),
-        candidates,
-      ),
-      candidates,
-    }),
+    shorter ? compact : full,
     "</UNTRUSTED_CANDIDATES>",
   ].join("\n");
+  return { prompt, usesCompactReferences: shorter };
 }
 
 /*
@@ -2513,10 +2533,11 @@ export class AgentRuntimeWorker {
       if (!reflectionOnly && qualityProvider && actionWorthinessCandidateSequences.length > 0) {
         currentFailure = runtimeWorkerFailures.actionWorthinessProvider;
         await enterPhase("THINKING");
+        const review = prepareActionWorthinessReview(context, decision);
         const actionWorthinessResult = await invokeCodex(
           {
             runId,
-            prompt: buildActionWorthinessPrompt(context, decision),
+            prompt: review.prompt,
             outputSchema: runtimeActionWorthinessVerdictJsonSchema,
             timeoutMs: deadline.remainingMs(),
             debugRetentionHours: context.run.debugRetentionHours,
@@ -2536,6 +2557,7 @@ export class AgentRuntimeWorker {
           const verdict = parseRuntimeActionWorthinessVerdict(
             actionWorthinessResult.output,
             actionWorthinessCandidateSequences,
+            review,
           );
           actionWorthiness = {
             verdict: verdict.verdict,

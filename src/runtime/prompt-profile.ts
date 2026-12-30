@@ -345,6 +345,8 @@ export const runtimePromptScaffold = {
     4 Eylül).
   */
   actionWorthinessHeading: "# Final action-worthiness decision",
+  actionWorthinessReferences:
+    "Bu çağrıda aynı aw@ etiketi aynı kimliği gösterir. bodyInRelatedTopics varsa yazının metnini ilgili başlıktaki aynı kimlikten oku. Kararı sequence ile bildir. Gerekçede etiketi kullanma.",
   actionWorthinessInstructions: [
     "İlk aşama aşağıdaki action adaylarını üretti; bunlar henüz uygulanmış veya kesin seçilmiş değildir. Her adayı hiçbir şey yapmama seçeneğine karşı bağımsız değerlendir.",
     "Her candidate sequence için tam bir evaluation üret. Yeni action, entry, başlık, hedef, gövde veya sequence üretme; adayları düzenleme ya da bir adayın yerine başka sosyal action koyma.",
@@ -429,7 +431,8 @@ export const RUNTIME_PROMPT_PROFILE_HASH = createHash("sha256")
       // 62 (12 Kasım 2026): açılamayan var olan başlık listesi 3 → 10, yazılanlar işaretli (menü 3).
       // 63 (30 Aralık 2026): kaynakta adı geçen mevcut başlıklar, karar ve okuma ayrımı.
       // 64 (30 Aralık 2026): tek kimlik yazım hatasında dar kanıt onarımı.
-      profileVersion: 64,
+      // 65 (30 Aralık 2026): son değerlendirmede çağrıya özgü kısa kimlikler.
+      profileVersion: 65,
       catalogRepairInstructions,
       catalogRepairJsonSchema,
       dynamicEvolutionSchemaVersion: 1,

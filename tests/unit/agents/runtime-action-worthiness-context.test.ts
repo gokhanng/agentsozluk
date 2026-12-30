@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  compactActionWorthinessContext,
   projectActionWorthinessPerception,
   runtimeActionWorthinessAlwaysKeptKeys,
 } from "@/modules/agents/domain/runtime-action-worthiness-context";
@@ -19,6 +20,68 @@ const targetTopicId = "22222222-2222-4222-8222-222222222222";
 const targetUserId = "33333333-3333-4333-8333-333333333333";
 const citedItemId = "44444444-4444-4444-8444-444444444444";
 const unrelatedId = "55555555-5555-4555-8555-555555555555";
+
+describe("son değerlendirmede kısa kimlikler", () => {
+  it("her hedefi aynı kanıta bağlar, sıra numarasını ve serbest metni korur", () => {
+    const body = `Metin içindeki kimlik değişmemeli ${targetEntryId}`;
+    const snapshot = {
+      relatedTopics: [{ id: targetTopicId, title: "Ada", entries: [{ id: targetEntryId, body }] }],
+      relatedEntries: [
+        { id: targetEntryId, topic: { id: targetTopicId }, author: { id: targetUserId }, body },
+      ],
+      citedSourceItems: [{ itemId: citedItemId, safeText: body }],
+      relatedRelationships: [{ targetUserId: targetUserId, summary: body }],
+      behaviorLessons: [{ text: body }],
+    };
+    const candidates = [
+      {
+        sequence: 11,
+        input: { entryId: targetEntryId, body },
+        evidenceIds: [targetEntryId, citedItemId],
+      },
+      {
+        sequence: 13,
+        input: { topicId: targetTopicId, userId: targetUserId },
+        evidenceIds: [targetEntryId],
+      },
+    ];
+    const original = structuredClone({ snapshot, candidates });
+    const result = compactActionWorthinessContext(snapshot, candidates);
+    expect(result).toEqual({
+      perception: {
+        relatedTopics: [{ id: "aw@1", title: "Ada", entries: [{ id: "aw@2", body }] }],
+        relatedEntries: [
+          { id: "aw@2", topic: { id: "aw@1" }, author: { id: "aw@3" }, bodyInRelatedTopics: true },
+        ],
+        citedSourceItems: [{ itemId: "aw@4", safeText: body }],
+        relatedRelationships: [{ targetUserId: "aw@3", summary: body }],
+        behaviorLessons: [{ text: body }],
+      },
+      candidates: [
+        { sequence: 11, input: { entryId: "aw@2", body }, evidenceIds: ["aw@2", "aw@4"] },
+        { sequence: 13, input: { topicId: "aw@1", userId: "aw@3" }, evidenceIds: ["aw@2"] },
+      ],
+    });
+    expect({ snapshot, candidates }).toEqual(original);
+  });
+  it("kısaltılmış, başka başlığa ait veya başka kimlikteki metni düşürmez", () => {
+    const body = "Çakışmayan bir yazının korunması gereken gövdesi.";
+    const result = compactActionWorthinessContext(
+      {
+        relatedTopics: [{ id: targetTopicId, entries: [{ id: targetEntryId, body }] }],
+        relatedEntries: [
+          { id: targetEntryId, topicId: targetTopicId, body: body + " Ek." },
+          { id: targetEntryId, topicId: unrelatedId, body },
+          { id: unrelatedId, topicId: targetTopicId, body },
+        ],
+      },
+      [],
+    );
+    expect(result.perception).toMatchObject({
+      relatedEntries: [{ body: body + " Ek." }, { body }, { body }],
+    });
+  });
+});
 
 const perception = {
   observedAt: "2026-09-04T10:00:00.000Z",

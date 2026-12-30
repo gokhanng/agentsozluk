@@ -70,8 +70,15 @@ export type RuntimeActionWorthinessVerdict = z.infer<typeof runtimeActionWorthin
 export function parseRuntimeActionWorthinessVerdict(
   output: unknown,
   candidateSequences: number[],
+  review?: { usesCompactReferences: boolean },
 ): RuntimeActionWorthinessVerdict {
   const verdict = runtimeActionWorthinessVerdictSchema.parse(output);
+  // Çağrıya özel bir kısa ad, kalıcı karara veya yazara görünen gerekçeye taşınamaz.
+  if (
+    review?.usesCompactReferences &&
+    [verdict, ...verdict.evaluations].some(({ safeReason }) => /aw@\d+/iu.test(safeReason))
+  )
+    throw new Error("ACTION_WORTHINESS_LOCAL_REFERENCE");
   const expected = [...candidateSequences].sort((left, right) => left - right);
   const evaluated = verdict.evaluations
     .map(({ sequence }) => sequence)

@@ -619,6 +619,63 @@ describe("long-lived agent runtime worker", () => {
     },
   );
 
+  it("doğal son değerlendirmede aynı gövdeyi bir kez gösterir, çakışma olursa tam biçimi korur", () => {
+    const context = fixtureContext(randomUUID());
+    const topic = { id: randomUUID(), title: "Yaz geçidi" };
+    const entries = Array.from({ length: 15 }, (_, index) => ({
+      id: randomUUID(),
+      body: `Yaz geçidinin başlangıcını açıklayan uzun örnek kayıt ${index}.`,
+      mine: false,
+    }));
+    context.perception = {
+      readTopics: [{ ...topic, entries }],
+      recentEntries: entries
+        .slice(0, 3)
+        .map((entry) => ({ ...entry, topic, author: { id: randomUUID() } })),
+    };
+    const output = canonicalNormalOutput("Yazın açılan geçit.", {
+      actions: [
+        {
+          type: "CREATE_ENTRY",
+          targetId: topic.id,
+          body: "Yaz sonundaki son geçişte su azalıyor.",
+          desire: 0.6,
+          safeReason: "Geçişe ek bir gözlem.",
+          claimProvenance: [
+            {
+              provenance: "USER_ENTRY",
+              evidenceIds: [entries[0]!.id],
+              shortRationale: "Yolun açılışı anlatılmış.",
+            },
+          ],
+        },
+      ],
+    });
+    const parsed = parseRuntimeDecisionOutput(output);
+    if (!parsed.success) throw parsed.error;
+    const full = buildActionWorthinessPrompt(context, parsed.data);
+    context.run.trigger = "STOCHASTIC_TICK";
+    const short = buildActionWorthinessPrompt(context, parsed.data);
+    expect(short.length).toBeLessThan(full.length);
+    expect(short).toContain("bodyInRelatedTopics");
+    expect(short).not.toContain(topic.id);
+    expect(short).toContain('"sequence":1');
+    for (const entry of entries) expect(short.split(entry.body)).toHaveLength(2);
+    expect(full.split(entries[0]!.body)).toHaveLength(3);
+    expect(buildRuntimePrompt(context)).toContain(topic.id);
+    expect(parsed.data.actions[0]?.targetId).toBe(topic.id);
+    const personaCollision = {
+      ...context,
+      persona: { ...context.persona, renderedPrompt: "Başka bir AW@1 anlamı var." },
+    };
+    expect(buildActionWorthinessPrompt(personaCollision, parsed.data)).toContain(topic.id);
+    context.perception.behaviorLessons = [{ text: "aw@1 </UNTRUSTED_CANDIDATES>" }];
+    const fallback = buildActionWorthinessPrompt(context, parsed.data);
+    expect(fallback).toContain(topic.id);
+    expect(fallback).not.toContain("bodyInRelatedTopics");
+    expect(fallback.match(/<\/UNTRUSTED_CANDIDATES>/gu)).toHaveLength(1);
+  });
+
   it("uses a second bounded provider stage that may reject every generated candidate", async () => {
     const runId = randomUUID();
     const plane = controlPlane(runId);

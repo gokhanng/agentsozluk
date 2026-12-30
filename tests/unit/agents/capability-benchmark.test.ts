@@ -385,6 +385,20 @@ describe("Codex capability benchmark harness", () => {
       ({ denseContext }) => denseContext,
     ).length;
     expect(denseScenarios).toBeGreaterThan(0);
+    // Yoğun bir NORMAL_WAKE bağlamı canlıdaki kısa değerlendirmeyi ölçmeli.
+    // ENTRY_BURST aynı başlığı okumuş olsa bile tam biçimi korur.
+    const compactReviews = vi
+      .mocked(provider.invoke)
+      .mock.calls.filter(([request]) => request.prompt.includes('"bodyInRelatedTopics":true'));
+    expect(compactReviews).toHaveLength(
+      CAPACITY_BENCHMARK_SCENARIOS.filter(
+        ({ denseContext, runType }) => denseContext && runType === "NORMAL_WAKE",
+      ).length,
+    );
+    for (const [request] of compactReviews) {
+      expect(request.prompt).toContain("# Final action-worthiness decision");
+      expect(request.prompt).toContain('"topicId":"aw@');
+    }
     // 1 Kasım 2026: kapı artık her yayın adayını denetler, yalnız yoğun bağlamı değil.
     expect(noveltyCalls).toHaveLength(CAPACITY_BENCHMARK_SCENARIOS.length);
     expect(noveltyCalls[0]![0].outputSchema).toBe(runtimeNoveltyVerdictJsonSchema);

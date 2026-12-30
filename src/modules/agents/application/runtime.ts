@@ -719,10 +719,19 @@ async function refreshSourceTopicMatches(
     userId,
     enabled ? frozen.map(({ title }) => normalizeTopicTitle(title)) : [],
   );
+  return narrowSourceTopicMatches(perception, current);
+}
+
+function narrowSourceTopicMatches(
+  perception: Record<string, unknown>,
+  current: readonly { id: string; title: string }[],
+  checkedIds?: readonly string[],
+) {
   // Birleşme, görünürlük veya ad değişikliğinde yalnız daralt. Kaldırılan
   // başlığın menü hakkı diğer adlara devredilmez.
   const allowed = browsableTopicIds(perception);
-  const matches = frozen.filter((old) => {
+  const matches = sourceTopicMatches(perception[sourceTopicMatchesKey]).filter((old) => {
+    if (checkedIds && !checkedIds.includes(old.id)) return true;
     if (current.some(({ id, title }) => id === old.id && title === old.title)) return true;
     allowed.delete(old.id);
     return false;
@@ -2151,13 +2160,26 @@ export function getRuntimeRunContext(
       ama hiçbiri geçerli değildi" ayrımını zaten red kaydı sağlıyor; snapshot
       yalnız ilk gezinmede boş yazılır.
     */
-    const alreadyReadTopics = Array.isArray((perception as Record<string, unknown>).readTopics);
-    if (readTopicIds.length > 0 && (allowedReadTopicIds.length > 0 || !alreadyReadTopics)) {
-      const readTopics = await getRuntimeReadTopics(
-        transaction,
+    const beforeRead = perception;
+    const alreadyReadTopics = Array.isArray(perception.readTopics);
+    let readTopics = await getRuntimeReadTopics(
+      transaction,
+      allowedReadTopicIds,
+      run.agentProfile.user.id,
+    );
+    if (allowedReadTopicIds.length && sourceTopicMatchesKey in perception) {
+      // READ COMMITTED altında menü kontrolünden sonra ad, engel veya görünürlük
+      // değişebilir. Seçilen adları gövdeyi veren aynı sorgunun sonucuyla sınırla.
+      const current = narrowSourceTopicMatches(
+        perception,
+        readTopics.filter(({ visibleEntryCount }) => visibleEntryCount > 0),
         allowedReadTopicIds,
-        run.agentProfile.user.id,
       );
+      const allowed = new Set(current[frozenBrowseTopicIdsKey]);
+      readTopics = readTopics.filter(({ id }) => allowed.has(id));
+      perception = { ...perception, ...current };
+    }
+    if (readTopicIds.length > 0 && (readTopics.length > 0 || !alreadyReadTopics)) {
       // Yalnız gerçekten okunup algıya giren başlık "okundu" sayılır (Sol 6.1, 1. tur).
       await recordRuntimeFocusTopicRead(
         transaction,
@@ -2235,8 +2257,9 @@ export function getRuntimeRunContext(
           ),
         ),
       };
-      await storeRuntimePerceptionSummary(transaction, runId, perception);
     }
+    if (perception !== beforeRead)
+      await storeRuntimePerceptionSummary(transaction, runId, perception);
     const presentedIds = deriveRuntimePerceptionEvidence(perception, [runId]).ids.slice(0, 200);
     const contextHash = sha256(canonicalLifeEventJson(perception));
     await appendRuntimeEvent(transaction, {
