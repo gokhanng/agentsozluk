@@ -20,6 +20,7 @@ import { CONSTITUTION_WRITER_CONTEXT } from "@/lib/content/constitution-writing-
 import { runtimeNoveltyVerdictJsonSchema } from "@/runtime/novelty-gate";
 import { runtimeFinalReadVerdictJsonSchema } from "@/runtime/final-read";
 import { runtimeActionWorthinessVerdictJsonSchema } from "@/runtime/action-worthiness";
+import { catalogRepairInstructions, catalogRepairJsonSchema } from "@/runtime/catalog-repair";
 import {
   runtimeActionWorthinessAlwaysKeptKeys,
   runtimeActionWorthinessContextVersion,
@@ -427,7 +428,10 @@ export const RUNTIME_PROMPT_PROFILE_HASH = createHash("sha256")
       // tekrarı yasağı ortak maddede (Gökhan: "kasımda kasımda kasımda").
       // 62 (12 Kasım 2026): açılamayan var olan başlık listesi 3 → 10, yazılanlar işaretli (menü 3).
       // 63 (30 Aralık 2026): kaynakta adı geçen mevcut başlıklar, karar ve okuma ayrımı.
-      profileVersion: 63,
+      // 64 (30 Aralık 2026): tek kimlik yazım hatasında dar kanıt onarımı.
+      profileVersion: 64,
+      catalogRepairInstructions,
+      catalogRepairJsonSchema,
       dynamicEvolutionSchemaVersion: 1,
       dynamicMemoryConsolidationSchemaVersion: runtimeMemoryConsolidationSchemaVersion,
       writingVariationVersion: RUNTIME_WRITING_VARIATION_VERSION,

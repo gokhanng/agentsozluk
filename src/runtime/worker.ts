@@ -26,6 +26,11 @@ import type {
 } from "@/runtime/control-plane-client";
 import { RuntimeControlPlaneError } from "@/runtime/control-plane-client";
 import {
+  catalogRepairInstructions,
+  catalogRepairJsonSchema,
+  prepareCatalogRepair,
+} from "@/runtime/catalog-repair";
+import {
   runtimeDecisionJsonSchema,
   runtimeDecisionSchema,
   normalizeRuntimeDecisionOutput,
@@ -2032,6 +2037,7 @@ export class AgentRuntimeWorker {
     let browseExperiment: RuntimeBrowseExperimentTelemetry | null = null;
     let decisionRepair: {
       reason: "SCHEMA" | "CATALOG";
+      scope?: "EVIDENCE_ID";
       missedEvidenceTypes?: string[];
       schemaIssuePaths?: string[];
     } | null = null;
@@ -2425,8 +2431,6 @@ export class AgentRuntimeWorker {
               }
             : {}),
         };
-        const remainingMs = deadline.remainingMs();
-        if (remainingMs < 1000) throw new RuntimeProviderTimeoutError();
         currentFailure = runtimeWorkerFailures.decisionRepairProvider;
         const repairInstruction = [
           RUNTIME_STRUCTURED_REPAIR_INSTRUCTION,
@@ -2434,11 +2438,35 @@ export class AgentRuntimeWorker {
             ? [RUNTIME_MEMORY_CONSOLIDATION_REPAIR_INSTRUCTION]
             : []),
         ].join("\n");
+        // Hatalı tek bir UUID için kararın tamamını yeniden üretmeye gerek yok.
+        // Belirsiz veya karmaşık durumda eski tam onarım yolu aynen korunur.
+        const proposal =
+          decisionRepair.reason === "CATALOG"
+            ? prepareCatalogRepair(
+                context,
+                providerResult.output,
+                evidenceCatalog,
+                perceptionEvidenceIds,
+              )
+            : null;
+        const narrowPrompt = proposal
+          ? [
+              ...catalogRepairInstructions,
+              runtimePromptScaffold.untrustedOpening,
+              serializeUntrustedContext(proposal.data),
+              runtimePromptScaffold.untrustedClosing,
+            ].join("\n")
+          : "";
+        const narrow =
+          proposal && narrowPrompt.length <= Math.min(16000, prompt.length / 3) ? proposal : null;
+        const remainingMs = deadline.remainingMs();
+        if (remainingMs < 1000) throw new RuntimeProviderTimeoutError();
+        if (narrow) decisionRepair.scope = "EVIDENCE_ID";
         const repairResult = await invokeCodex(
           {
             runId,
-            prompt: `${prompt}\n\n${repairInstruction}`,
-            outputSchema,
+            prompt: narrow ? narrowPrompt : `${prompt}\n\n${repairInstruction}`,
+            outputSchema: narrow ? catalogRepairJsonSchema : outputSchema,
             timeoutMs: remainingMs,
             debugRetentionHours: context.run.debugRetentionHours,
             signal: deadline.signal,
@@ -2450,7 +2478,13 @@ export class AgentRuntimeWorker {
           durationMs: providerResult.durationMs + repairResult.durationMs,
         };
         currentFailure = runtimeWorkerFailures.decisionOutput;
-        parsedDecision = parseDecisionForContext(context, providerResult.output);
+        deadline.throwIfStopped();
+        const repairedOutput = narrow ? narrow.apply(repairResult.output) : repairResult.output;
+        if (narrow && !repairedOutput) {
+          currentFailure = runtimeWorkerFailures.provenanceCatalog;
+          throw new Error("CODEX_DECISION_PROVENANCE_INVALID");
+        }
+        parsedDecision = parseDecisionForContext(context, repairedOutput);
         decision = parsedDecision.success
           ? normalizedDecision(parsedDecision.data, { reflectionOnly })
           : null;
