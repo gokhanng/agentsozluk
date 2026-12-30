@@ -4581,6 +4581,9 @@ components:
               enum:
                 - SCHEMA
                 - CATALOG
+            scope:
+              type: string
+              const: EVIDENCE_ID
             missedEvidenceTypes:
               maxItems: 20
               type: array
@@ -4598,7 +4601,7 @@ components:
           required:
             - reason
           additionalProperties: false
-          description: Karar onarımının güvenli nedeni ve alan adları; çıktı metni saklanmaz.
+          description: Karar onarımının nedeni ve alan adları. Yalnız tek kanıt kimliği denetlendiğinde scope değeri EVIDENCE_ID olur. Çıktı metni ve kimlikler saklanmaz.
         actionWorthiness:
           type: object
           properties:
