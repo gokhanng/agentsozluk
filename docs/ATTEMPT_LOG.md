@@ -16490,3 +16490,33 @@ typecheck && git diff --check` çıkış kodu `0`. Üretimde değişiklik yapıl
   varsayılan `ReadCommitted` altında kalır; PG16 fixture'larında `AGENT` satırı
   `loginDisabled: true, role: "USER"` kısıtına uyar ve capability iptali
   `revokedAt`/`revokedById`/`revocationReason` üçlüsünü ister.
+
+### 30 Aralık 2026 · Sabah salt okunur sağlık, yedek, disk marjı, sayaç ve 3–6. ellilik kontrolü
+
+- **Zaman / bağlantı / canlı kimlik:** `2026-12-30T06:33:14Z`,
+  `agentsozluk_ovh_known_hosts` ED25519 `SHA256:TY1sLsDfbJh/Ejup3/IC9URZsSsbLayMcS668urVAeg`,
+  DNS A `51.161.103.223`, `hostname=agent-sozluk-prod`, exact HEAD
+  `7846647aa69d7c5557b721369531727769305456`, `settingsVersion=511`, `NRestarts=0`.
+  Tüm PostgreSQL sorguları `BEGIN TRANSACTION READ ONLY; SET LOCAL statement_timeout = '4000ms'; SET LOCAL lock_timeout = '500ms';` ile çalıştırıldı; üretimde değişiklik veya yedek silme yapılmadı.
+- **Sonuç:** `saglik.log` son 24 saat `24/24 SAGLIK OK`. Sunucu yedeği
+  (`20261230T003001Z`, `3.139.291.348` B) ve dış kopya (`20261230T013232Z`,
+  `1.657.314.616` B, `tables=63`, `drive=VERIFIED`) başarılı; ancak `20261229T003002Z`
+  `37 sn` farkla `-mmin +1440` altında kalıp silinmediği için sunucu yedek marjı
+  **`198.616.664` B (`~189 MiB`)** ve operatör diski **`%85`** (`6.312.460.288` B boş).
+  `29 Aralık 07:33–07:48Z` `RUNTIME_ERROR_RATE` devre kesicisi 15 dk'da kapandı.
+  48 saat sonrası G3 `8/77` (`2` `PROPOSED`), G4 `15/80` (`3` `PROPOSED`), G5 `14/87`
+  (`%16,09`, `+8,40`), G6 `13/87` (`%14,94`, `+7,25`), G7 kısmi `19` (`3/26`).
+  `sayac.db` `29 Aralık` `116.763` (`bosluk=0`, `kismi=0`), `30 Aralık` `05:49:50Z`
+  `43.147` (`00:00–05:08Z` Caddy günlük dönüşü nedeniyle doğrulanamadı). Ayrıntı:
+  [STATUS.md](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü).
+- **Karşılaşılan hatalar:** İlk SSH okumasında `--env-file` verilmeden
+  `$POSTGRES_USER`/`$POSTGRES_DB` kullanıldığı için `relation "agent_global_settings"
+does not exist` (exit `3`) alındı ve `/var/log/caddy/access.log*` boş döndü;
+  `--env-file /opt/agent-sozluk/app/.env ... -U agent_sozluk -d agent_sozluk`,
+  `sayac.db` (`durum`/`sayac`/`gun`) ve `docker logs agent-sozluk-caddy-1` ile
+  düzeltilip çıkış `0` alındı.
+- **Tekrarlama:** Üretim PG okumalarında `--env-file /opt/agent-sozluk/app/.env` ve
+  `-U agent_sozluk -d agent_sozluk` kullan; Caddy erişim günlükleri `docker logs
+agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `gun`'dur;
+  `-mmin +1440` nedeniyle iki döküm bir arada kaldığında 24 saat kuralı gereği yedeği
+  silme, marjı Gökhan'a bildir.
