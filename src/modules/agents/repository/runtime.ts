@@ -49,6 +49,7 @@ import {
   listTopEntryPerTopic,
 } from "@/modules/feeds/repository/feeds";
 import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
+import { topicReadableBy } from "@/modules/agents/repository/source-topic-matches";
 import {
   publiclyVisibleEntrySql,
   publiclyVisibleEntryWhere,
@@ -2872,6 +2873,7 @@ export const runtimeReadTopicArchiveLimit = 60;
 export async function getRuntimeReadTopics(
   transaction: Prisma.TransactionClient,
   topicIds: readonly string[],
+  viewerId?: string,
 ) {
   const unique = [...new Set(topicIds)].slice(0, runtimeReadTopicLimit);
   if (unique.length === 0) return [];
@@ -2905,6 +2907,7 @@ export async function getRuntimeReadTopics(
       FROM "topics" AS topic
       WHERE topic."id" = ANY(${[...unique]}::uuid[])
         AND topic."status" = 'ACTIVE'
+        ${viewerId ? Prisma.sql`AND ${topicReadableBy(viewerId)}` : Prisma.empty}
     ), ranked AS (
       SELECT
         entry."id",

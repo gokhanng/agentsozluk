@@ -8212,6 +8212,190 @@ describe("internal agent runtime API with PostgreSQL", () => {
     ).toEqual([{ title: "Elma" }, { title: "Field Care Node" }]);
   });
 
+  describe("kaynakta adı geçen başlıklar", () => {
+    async function prepareSourceMenu(title: string, safeText: string) {
+      const fixture = await createFixture();
+      const viewerId = fixture.created.agent.user.id;
+      const where = { id: fixture.runs[0]!.id };
+      await integrationDatabase.agentRun.update({
+        where,
+        data: {
+          trigger: "STOCHASTIC_TICK",
+          requestedById: null,
+          queuePriority: "SCHEDULED_CONTENT",
+        },
+      });
+      await integrationDatabase.agentSource.create({
+        data: {
+          agentProfileId: fixture.created.agent.profile.id,
+          url: "https://kaynak.test/feed",
+          normalizedDomain: "kaynak.test",
+          sourceType: "HTML",
+          status: "TRUSTED",
+          topics: ["arşiv"],
+          trustScore: 0.9,
+          interestScore: 0.8,
+          noveltyScore: 0.7,
+          usefulnessScore: 0.8,
+          addedByOrigin: "INTEGRATION_TEST",
+          adminPinned: true,
+          items: {
+            create: {
+              canonicalUrl: "https://kaynak.test/haber",
+              title,
+              fetchedAt: new Date(),
+              contentHash: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+              safeText,
+              topics: ["arşiv"],
+            },
+          },
+        },
+      });
+      const topic = (name: string, authorId = fixture.admin.id) =>
+        createTopicWithFirstEntry(integrationDatabase, adminActor(authorId), {
+          title: name,
+          entryBody: `${name} için insanın yazdığı ilk sözlük tanımı.`,
+        });
+      const lease = async () => {
+        const workerId = "source-menu-worker";
+        const leased = await leaseRuntimeRun(
+          integrationDatabase,
+          await runtimePrincipal(fixture.credential, "runtime:lease"),
+          { workerId, leaseSeconds: 60 },
+        );
+        expect(leased.run?.id).toBe(where.id);
+        const reader = await runtimePrincipal(fixture.credential, "runtime:read");
+        return (ids: string[] = []) =>
+          getRuntimeRunContext(integrationDatabase, reader, where.id, workerId, ids);
+      };
+      return { viewerId, where, topic, lease, adminId: fixture.admin.id };
+    }
+
+    it("ilk menüye eski bir başlığı ekler, yalnız seçileni okur ve sonradan açılanı eklemez", async () => {
+      const { topic, lease } = await prepareSourceMenu(
+        "MAVİ VAPUR'un seyir defteri",
+        "Gümüş Ada, Ada İskelesi, Uzun Rıhtım ve Sarı Fener.",
+      );
+      const old = await topic("Mavi Vapur");
+      const island = await topic("Gümüş Ada");
+      const pier = await topic("Ada İskelesi");
+      const fourth = await topic("Uzun Rıhtım");
+      for (let i = 0; i < 10; i++) await topic(`ayrı konu ${i}`);
+      const read = await lease();
+      const first = await read();
+      expect(first.perception.sourceTopicMatches).toEqual([
+        { id: old.topic.id, title: old.topic.title, offer: true },
+        { id: island.topic.id, title: island.topic.title, offer: true },
+        { id: pier.topic.id, title: pier.topic.title, offer: true },
+        { id: fourth.topic.id, title: fourth.topic.title, offer: false },
+      ]);
+      expect(first.perception.readTopics).toBeUndefined();
+      expect(
+        browsableTopicIds({ ...first.perception, sourceTopicMatches: [] }).has(old.topic.id),
+      ).toBe(false);
+      expect(browsableTopicIds(first.perception).has(old.topic.id)).toBe(true);
+      const late = await topic("Sarı Fener");
+      await integrationDatabase.topic.update({
+        where: { id: island.topic.id },
+        data: { title: "Başka Ada", normalizedTitle: "başka ada" },
+      });
+      const second = await read([old.topic.id, island.topic.id, late.topic.id]);
+      expect(second.perception.readTopics).toMatchObject([
+        { id: old.topic.id, entries: [{ id: old.entry.id }] },
+      ]);
+      expect(second.perception.sourceTopicMatches).toEqual([
+        { id: old.topic.id, title: old.topic.title, offer: true },
+        { id: pier.topic.id, title: pier.topic.title, offer: true },
+        { id: fourth.topic.id, title: fourth.topic.title, offer: false },
+      ]);
+      expect(browsableTopicIds(second.perception).has(fourth.topic.id)).toBe(false);
+      await integrationDatabase.topic.update({
+        where: { id: island.topic.id },
+        data: { title: island.topic.title, normalizedTitle: "gümüş ada" },
+      });
+      expect((await read()).perception.sourceTopicMatches).toEqual(
+        second.perception.sourceTopicMatches,
+      );
+    });
+
+    it("gizli, bastırılmış, iki yönde engelli ve sonradan engellenen yazarlı başlıkları korur", async () => {
+      const { topic, lease, viewerId, adminId } = await prepareSourceMenu(
+        "Mor Duman, Kırmızı Duman, Kara Duman",
+        "Sarı Duman ile Beyaz Duman",
+      );
+      const owner = await createAdmin();
+      const contributor = await createAdmin();
+      const hidden = await topic("Mor Duman");
+      const suppressed = await integrationDatabase.topic.create({
+        data: {
+          title: "Kırmızı Duman",
+          normalizedTitle: "kırmızı duman",
+          slug: "kirmizi-duman",
+          createdById: adminId,
+          entryCount: 1,
+          entries: {
+            create: {
+              authorId: adminId,
+              origin: "SEED",
+              body: "Bastırılan tanım.",
+              normalizedBody: "bastırılan tanım",
+            },
+          },
+        },
+        select: { entries: { select: { id: true } } },
+      });
+      const blocked = await topic("Kara Duman", owner.id);
+      const mixed = await topic("Sarı Duman");
+      const current = await topic("Beyaz Duman");
+      await integrationDatabase.topic.update({
+        where: { id: hidden.topic.id },
+        data: { status: "HIDDEN" },
+      });
+      await integrationDatabase.seedEntryVisibility.create({
+        data: {
+          entryId: suppressed.entries[0]!.id,
+          suppressedById: adminId,
+          suppressionReason: "Görünürlük testi",
+        },
+      });
+      await createEntry(integrationDatabase, adminActor(contributor.id), mixed.topic.id, {
+        body: "Başka bir yazarın eklediği ikinci açıklama.",
+      });
+      await integrationDatabase.userBlock.createMany({
+        data: [
+          { blockerId: viewerId, blockedId: owner.id },
+          { blockerId: contributor.id, blockedId: viewerId },
+        ],
+      });
+      const read = await lease();
+      const first = await read();
+      expect(first.perception.sourceTopicMatches).toEqual([
+        { id: current.topic.id, title: current.topic.title, offer: true },
+      ]);
+      await createEntry(integrationDatabase, adminActor(contributor.id), current.topic.id, {
+        body: "Engel denetimini yenileyen farklı bir gözlem.",
+      });
+      const second = await read([mixed.topic.id, blocked.topic.id, current.topic.id]);
+      expect(second.perception.sourceTopicMatches).toEqual([]);
+      expect(second.perception.readTopics).toEqual([]);
+      expect(browsableTopicIds(second.perception).has(current.topic.id)).toBe(false);
+    });
+
+    it.each([
+      { trigger: "INTEGRATION_TEST" },
+      { allowTopicCreation: false },
+      { allowSourceReading: false },
+    ])("doğal yazma ve kaynak izni yoksa ipucu eklemez (%j)", async (data) => {
+      const { topic, lease, where } = await prepareSourceMenu("İğde Ağacı", "Yaz sonu.");
+      await topic("İğde Ağacı");
+      await integrationDatabase.agentRun.update({ where, data });
+      const read = await lease();
+      const first = await read();
+      expect(first.perception).not.toHaveProperty("sourceTopicMatches");
+      expect(first.perception).not.toHaveProperty("frozenBrowseTopicIds");
+    });
+  });
+
   it("rejects a blind new-topic entry into an existing populated topic the run never read", async () => {
     /*
       7 Ekim (Gökhan, /baslik/richard-wright): iki yazar aynı bilgiyi "yeni başlık" yoluyla

@@ -123,6 +123,7 @@ import {
 } from "@/modules/agents/domain/runtime-controls";
 import {
   browsableTopicIds,
+  frozenBrowseTopicIdsKey,
   interestTopicLimit,
   selectInterestTopics,
   selectPersonalInterestTopics,
@@ -134,6 +135,14 @@ import {
   recordRuntimeFocusTopicRead,
 } from "@/modules/agents/application/focus-list";
 import { deriveRuntimePerceptionEvidence } from "@/modules/agents/domain/runtime-evidence";
+import {
+  sourceTopicMatches,
+  sourceTopicMatchesKey,
+  sourceTopicMenuLimit,
+  sourceTopicTerms,
+} from "@/modules/agents/domain/source-topic-matches";
+import { listSourceTopicMatches } from "@/modules/agents/repository/source-topic-matches";
+import { normalizeTopicTitle } from "@/modules/topics/domain/normalization";
 import {
   assertSourceScoreWeeklyBudget,
   istanbulWeekWindow,
@@ -657,6 +666,68 @@ function boundedPerceptionSnapshot(
       throw new AppError("INTERNAL_ERROR", 500, "Perception snapshot güvenli boyuta indirilemedi.");
   }
   return snapshot;
+}
+
+async function withSourceTopicMatches(
+  transaction: TransactionClient,
+  userId: string,
+  snapshot: ReturnType<typeof boundedPerceptionSnapshot>,
+): Promise<Record<string, unknown>> {
+  const rows = await listSourceTopicMatches(
+    transaction,
+    userId,
+    sourceTopicTerms(snapshot.sourceItems),
+  );
+  if (!rows.length) return snapshot;
+  const known = new Set([
+    ...snapshot[existingTopicsToReadKey].map(({ id }) => id),
+    ...snapshot.purposeTopics.map(({ id }) => id),
+    ...snapshot.interestTopics.map(({ id }) => id),
+    ...snapshot.ownRecentEntries.map(({ topic }) => topic.id),
+  ]);
+  let slots = sourceTopicMenuLimit;
+  const matches = rows.map(({ id, title }) => {
+    const offer = slots > 0 && !known.has(id);
+    if (offer) slots--;
+    return { id, title, offer };
+  });
+  // Önce asıl anlık görüntü sınırlandı. İpuçları var olan kanıtları yerinden edemez.
+  // İki nesne birleştirilince kapanış ve açılış ayracının yerini tek virgül alır.
+  const available = runtimePerceptionMaximumBytes - Buffer.byteLength(JSON.stringify(snapshot)) + 1;
+  while (matches.length) {
+    const extra = {
+      [sourceTopicMatchesKey]: matches,
+      [frozenBrowseTopicIdsKey]: [
+        ...browsableTopicIds({ ...snapshot, [sourceTopicMatchesKey]: matches }),
+      ],
+    };
+    if (Buffer.byteLength(JSON.stringify(extra)) <= available) return { ...snapshot, ...extra };
+    matches.pop();
+  }
+  return snapshot;
+}
+
+async function refreshSourceTopicMatches(
+  transaction: TransactionClient,
+  userId: string,
+  perception: Record<string, unknown>,
+  enabled: boolean,
+) {
+  const frozen = sourceTopicMatches(perception[sourceTopicMatchesKey]);
+  const current = await listSourceTopicMatches(
+    transaction,
+    userId,
+    enabled ? frozen.map(({ title }) => normalizeTopicTitle(title)) : [],
+  );
+  // Birleşme, görünürlük veya ad değişikliğinde yalnız daralt. Kaldırılan
+  // başlığın menü hakkı diğer adlara devredilmez.
+  const allowed = browsableTopicIds(perception);
+  const matches = frozen.filter((old) => {
+    if (current.some(({ id, title }) => id === old.id && title === old.title)) return true;
+    allowed.delete(old.id);
+    return false;
+  });
+  return { [sourceTopicMatchesKey]: matches, [frozenBrowseTopicIdsKey]: [...allowed] };
 }
 
 function runNotFound(): AppError {
@@ -1913,6 +1984,14 @@ export function getRuntimeRunContext(
       run.runType === "NORMAL_WAKE"
         ? await runtimePurposeContext(transaction, run, now)
         : { purposes: [], purposeTopics: [] };
+    const matchSourceTopics =
+      run.runType === "NORMAL_WAKE" &&
+      run.trigger === "STOCHASTIC_TICK" &&
+      publicWriteEnabled &&
+      run.allowSourceReading &&
+      settings.sourceReadingEnabled &&
+      run.allowTopicCreation &&
+      settings.topicCreationEnabled;
     /*
       Haftalık yansıma bağımsız yazar değerlendirmelerini de görür (3d): evrim yalnız
       yazdıklarına değil, işinin nasıl karşılandığına da bakar. Kartlar kanıt kimliği olamaz
@@ -1956,6 +2035,14 @@ export function getRuntimeRunContext(
             },
           ),
           purposeTopics: filterIds(perception.purposeTopics, visibleIds),
+          ...(sourceTopicMatchesKey in perception
+            ? await refreshSourceTopicMatches(
+                transaction,
+                run.agentProfile.user.id,
+                perception,
+                matchSourceTopics,
+              )
+            : {}),
           [authorFeedbackKey]: feedback,
           ...(actionFeedbackKey in perception
             ? {
@@ -2024,8 +2111,10 @@ export function getRuntimeRunContext(
         feedback,
         focusTopic,
       );
-      await storeRuntimePerceptionSummary(transaction, runId, builtPerception);
-      perception = builtPerception;
+      perception = matchSourceTopics
+        ? await withSourceTopicMatches(transaction, run.agentProfile.user.id, builtPerception)
+        : builtPerception;
+      await storeRuntimePerceptionSummary(transaction, runId, perception);
     }
     /*
       Gelen kimlikler AJANA GERÇEKTEN SUNULAN menüye karşı süzülüyor. Menü
@@ -2064,7 +2153,11 @@ export function getRuntimeRunContext(
     */
     const alreadyReadTopics = Array.isArray((perception as Record<string, unknown>).readTopics);
     if (readTopicIds.length > 0 && (allowedReadTopicIds.length > 0 || !alreadyReadTopics)) {
-      const readTopics = await getRuntimeReadTopics(transaction, allowedReadTopicIds);
+      const readTopics = await getRuntimeReadTopics(
+        transaction,
+        allowedReadTopicIds,
+        run.agentProfile.user.id,
+      );
       // Yalnız gerçekten okunup algıya giren başlık "okundu" sayılır (Sol 6.1, 1. tur).
       await recordRuntimeFocusTopicRead(
         transaction,

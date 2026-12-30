@@ -53,6 +53,10 @@ import {
 import { sourceFetchTargetLimit } from "@/modules/agents/domain/runtime-controls";
 import { browsableTopicMenu, type BrowsableTopic } from "@/modules/agents/domain/runtime-browse";
 import {
+  sourceTopicMatches,
+  sourceTopicMatchesKey,
+} from "@/modules/agents/domain/source-topic-matches";
+import {
   runtimeBrowseArm,
   runtimeBrowseBudgetMs,
   runtimeDecisionReserveMs,
@@ -528,9 +532,16 @@ function assertNoForbiddenContextMetadata(
 
 function projectRuntimePerception(perception: Record<string, unknown>): Record<string, unknown> {
   assertNoForbiddenContextMetadata(perception);
-  return Object.fromEntries(
+  const projected = Object.fromEntries(
     Object.entries(perception).filter(([key]) => allowedPerceptionKeys.has(key)),
   );
+  // Karar çağrısına yalnız mevcut adları ver. Okunmamış başlık kimliği
+  // buradan hedef veya kanıt olarak kopyalanamaz.
+  if (sourceTopicMatchesKey in projected)
+    projected[sourceTopicMatchesKey] = sourceTopicMatches(projected[sourceTopicMatchesKey]).map(
+      ({ title }) => title,
+    );
+  return projected;
 }
 
 function projectAllowedFields(

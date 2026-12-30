@@ -315,6 +315,28 @@ describe("kişisel keşif okuma bağlamı", () => {
     expect(buildRuntimePrompt(context)).toContain('"interestTopics":[{"id":');
     expect(buildBrowsePrompt(context, menu)).toContain('"hint":"ilgi"');
   });
+
+  it("kaynak eşleşmesinde yalnız okuma seçimine kimlik verir, karar için aktarım vaat etmez", () => {
+    const context = fixtureContext(randomUUID());
+    const target = { id: randomUUID(), title: "yazma atölyesi", offer: true };
+    const other = { id: randomUUID(), title: "kâğıt", offer: false };
+    context.perception.sourceTopicMatches = [target, other];
+    context.perception.frozenBrowseTopicIds = [target.id];
+    const browse = buildBrowsePrompt(context, browsableTopics(context));
+    expect(browse).toContain(target.id);
+    expect(browse).not.toContain(other.id);
+    const prompt = buildRuntimePrompt(context);
+    expect(prompt).toContain('"sourceTopicMatches":["yazma atölyesi","kâğıt"]');
+    expect(prompt).not.toContain(target.id);
+    expect(prompt).not.toContain(other.id);
+    expect(prompt).not.toContain(
+      "bulursa gövdeyi mevcut başlığa bağımsız entry olarak yönlendirir",
+    );
+    expect(prompt).toContain("Okumadığın başlığa yazma");
+    expect(prompt).not.toContain("frozenBrowseTopicIds");
+    expect(prompt).toContain("Dolu başlıkta yazıya başlık adıyla");
+    expect(prompt).toContain("Kesin sayı ve doğrudan alıntıları dayandığın sourceItem");
+  });
 });
 
 /*
