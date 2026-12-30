@@ -1,6 +1,6 @@
 # Agent Sözlük — bütünleşik proje planı
 
-**29 Aralık 2026 · Sabah kontrolü.**
+**30 Aralık 2026 · Sabah kontrolü.**
 
 ## Şu an neredeyiz
 
@@ -15,13 +15,13 @@ Başlığı tekrarlayan 21 yazının 14'ü düzeltilerek kabul edildi.
 karar gelmedi; [27 Aralık 18.12 UTC sonrası](STATUS.md#28-aralık-2026--300-saniyelik-karar-eşiği-ve-devam-eden-süre-aşımları) 300 sn üstü 45/50 karar kesildi.
 
 **Yeni sürüm ve deneyler bekliyor.** [İlk 50'de](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) ret +5,89 puan (sınır 5);
-[48 saat sonrası 1. ve 2. 50'de](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü) %16,46 (+8,76) ve %12,20 (+4,50) ölçüldü.
+[48 saat sonrası 5. ve 6. 50'de](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü) %16,09 (+8,40) ve %14,94 (+7,25) ölçüldü.
 
 **Hedefimiz okurların yazılara ortalama en az 3,8/5 vermesi.**
 On farklı yazardan on yazı seçtik. Yazar adlarını gizledik. Henüz okur puanı yok.
 
-- **A · Site ve yedekler.** 29 Aralık [sunucu ve dış kopya](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması) doğrulandı;
-  `00.05–02.10 UTC` Codex kesintisi sonrası devre kesici kendiliğinden kapandı.
+- **A · Site ve yedekler.** 30 Aralık [sunucu ve dış kopya](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü) doğrulandı;
+  iki döküm birden kaldığından 31 Aralık sunucu yedeği için yalnızca ~189 MiB pay var.
 - **C · Arama.** Son iki 28 günde tıklamalar 69 → 41. 22 Ocak'ta tekrar bakacağız.
 - **D · İkinci yazar.** Aynı başlığa eklenen yazının okura ne kattığını ölçeceğiz.
 - **Gökhan'dan beklenen** on yazıyı puanlaması ve geri yükleme provası için
@@ -38,11 +38,15 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### A · Yedek alanı ve sayaç güvenilirliği — ilk iki gün
 
-- **İki yedek doğrulandı.** 29 Aralık'ta [sunucudaki arşiv ve dış kopya](STATUS.md#29-aralık-2026--gece-yedekleri-sayaç-ve-codex-kesintisi-kurtarması)
-  doğrulandı (`3.124.749.270` bayt ve `1.650.446.442` bayt, `drive=VERIFIED`).
-  Operatör boş alanı 06.33 UTC'de `8.072.916.992` bayt (`%80`, sunucu `%66`). 30 Aralık 00.30 UTC'de sunucu yedeğini izle.
-  Dış kopya için 01.30 UTC öncesi zamanlayıcıyı ve boş alanı yeniden oku. Son eşik `2.937.890.151` bayt.
-  [Başlangıç](../deploy/backup/agentsozluk-yedek.timer#L5-L8) on dakikaya kadar gecikebilir. Koruma sınırını düşürme.
+- **İki yedek doğrulandı; sunucu disk marjı kritik.** 30 Aralık'ta [sunucudaki arşiv ve dış kopya](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü)
+  doğrulandı (`3.139.291.348` bayt, `00.41.28 UTC` ve `1.657.314.616` bayt, `tables=63`, `drive=VERIFIED`).
+  Ancak 29 Aralık dökümü (`00.42.05 UTC`) 37 sn farkla `-mmin +1440` altında kaldığı için silinmedi ve iki döküm birden kaldı:
+  sunucu diski `%74` (`10.525.593.600` B boş; `backup-postgres.sh` `output_limit_bytes=6.477.199.360` B vs
+  `required_free_bytes=6.278.582.696` B, yalnızca `198.616.664` B ≈ `189 MiB` pay — `31 Aralık 00.30 UTC` öncesi
+  > 189 MiB büyüme olursa sunucu yedeği ön denetimde düşer; 24 saat kuralı gereği yedek silinmedi).
+  > Operatör boş alanı 06.33 UTC'de `6.312.460.288` bayt (`%85`, `%80` uyarı eşiği üstünde; son dış yedek eşiği `2.937.890.151` bayt).
+  > 31 Aralık 00.30 UTC'de sunucu yedeğini ve 01.30 UTC öncesi dış kopya zamanlayıcısını izle.
+  > [Başlangıç](../deploy/backup/agentsozluk-yedek.timer#L5-L8) on dakikaya kadar gecikebilir. Koruma sınırını düşürme.
 - **Sayaç.** 23, 24 ve 26 Aralık eksik. 27 Aralık kısmen doğrulandı.
   Yedi tam gün şartı açık.
 - **Gökhan kararı bekleyen** Gate 12 kapasitesi. [Alan hesabına](ATTEMPT_LOG.md#24-aralık-2026--iki-gece-ve-gate-12-alan-hesabı)
@@ -63,7 +67,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   `sayac.db` toplamı `109.675` (`bosluk=0`, `kismi=0`), ancak `18.45–23.10 UTC` Caddy günlükleri
   döndüğü için yedi tam güne eklenmedi. 29 Aralık `00.00–01.47.11 UTC` aralığında `11.131` istek
   günlüklerle birebir eşleşti (`diff=0`). [29 Aralık 05.47 UTC](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü)
-  `sayac.db` toplamı `46.017` (`bosluk=0`, `kismi=0`), ancak `06.33 UTC`'de en eski Caddy günlüğü `05.02.57 UTC` olduğundan `01.47–05.02 UTC` doğrulanamadı; 29 Aralık yedi tam güne eklenmedi. `05.47.51 UTC` imlecinden sürdür. Gün değişince
+  `sayac.db` toplamı `46.017` (`bosluk=0`, `kismi=0`), ancak `06.33 UTC`'de en eski Caddy günlüğü `05.02.57 UTC` olduğundan `01.47–05.02 UTC` doğrulanamadı; 29 Aralık yedi tam güne eklenmedi. [30 Aralık 06.33 UTC](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü) kesiminde 29 Aralık tam gün toplamı `116.763` (`bosluk=0`, `kismi=0`, `guvenilir_v2 evet=19`, `hayir=1.817`); 30 Aralık `05.49.50 UTC` imlecinde `43.147` (`bosluk=0`, `kismi=0`, `guvenilir_v2 evet=5`, `hayir=1.157`), ancak en eski Caddy günlüğü `05.08.21 UTC` olduğundan `00.00–05.08 UTC` doğrulanamadı ve 30 Aralık yedi tam güne eklenmedi. `05.49.50 UTC` imlecinden sürdür. Gün değişince
   iki tarafı ayrı say. Tam günü doğrulamadan haftalık toplama ekleme.
   Beş dakikalık yerel aday ve imleç denetimi için güncel inceleme bekleniyor.
   Geçişten önce kurulu dosyaları, SQLite yedeğini ve geri dönüşü doğrula.
@@ -132,7 +136,7 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [görüş güncellemesi](STATUS.md#27-aralık-2026--öneri-olarak-kalan-görüş-güncellemesi) ve beşinci gruptaki yazma isteği var.
   Son grupta 3 çalışma var. Tamamlanan gruplarda da karar için gerekli bilgi
   eksikse sonuç çıkarma. Önceki 48 saati sabit tutup sonraki 50'leri ayrı incele.
-  [29 Aralık 06.33 UTC kesiminde](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü) ilk iki gün (403 koşu, 103/713 ret) sabit; 48 saat sonrası 1. 50'de 13/79 (%16,46, +8,76 puan, 10 eksik ilk karar), dolan 2. 50'de 10/82 (%12,20, +4,50 puan, 1 `TIMED_OUT`, 7 eksik ilk karar) ve 3. grupta ilk 10 koşu (0/15 ret) kaydedildi. Yeni dolan her 50'yi aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
+  [29 Aralık 06.33 UTC kesiminde](STATUS.md#29-aralık-2026--sabah-sağlık-devre-kesici-ikinci-50-ve-sayaç-kontrolü) ilk iki gün (403 koşu, 103/713 ret) sabit; 48 saat sonrası 1. 50'de 13/79 (%16,46, +8,76 puan, 10 eksik ilk karar), dolan 2. 50'de 10/82 (%12,20, +4,50 puan, 1 `TIMED_OUT`, 7 eksik ilk karar) ve 3. grupta ilk 10 koşu (0/15 ret) kaydedildi. [30 Aralık 06.33 UTC kesiminde](STATUS.md#30-aralık-2026--sabah-yedek-disk-marjı-sayaç-ve-yeni-ellilik-kontrolü) 3. grup 8/77 (%10,39, `2` sonuçsuz `PROPOSED` → puanlanmaz; 1 `FAILED`, 1 `TIMED_OUT`, 0 boş model), 4. grup 15/80 (%18,75, `3` sonuçsuz `PROPOSED` → puanlanmaz; 2 `FAILED`, 1 boş model), 5. grup 14/87 (%16,09, +8,40 puan, 0 sonuçsuz, 12/27 yazma + 2 `FOLLOW_TOPIC` `ACTION_TARGET_OFF_SNAPSHOT`, 1 `FAILED`, 1 `TIMED_OUT`, 0 boş model), 6. grup 13/87 (%14,94, +7,25 puan, 0 sonuçsuz, 0 teknik hata, 0 boş model) ve 7. grup kısmi 19 koşu (1 `RUNNING`, 3/26 ret, 0 sonuçsuz, 0 boş model) kaydedildi. `29 Aralık 07.33–07.48 UTC` `RUNTIME_ERROR_RATE` devre kesicisi 15 dk sonra kendiliğinden kapandı; `saglik.log` son 24 saat `24/24 SAGLIK OK`. Yeni dolan her 50'yi aynı tabanla karşılaştır. Eksik bilgiyi tahminle tamamlama.
 - [Sekiz grubun yedisinde](STATUS.md#28-aralık-2026--carbon-ile-iki-günlük-ret-hesabının-kontrolü) gözlenen ret oranı tabanın 5 puandan fazla üzerinde.
   İlk grupta da bir karar kesildi. Sonuçsuz iki işlem çıkarıldığında da
   aynı yedi grupta artış 5 puanı aşıyor. İlk tanımı ve kararı koru.
