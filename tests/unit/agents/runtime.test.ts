@@ -318,6 +318,28 @@ describe("agent runtime authentication and payload boundaries", () => {
     }
   });
 
+  it("allows an omitted publication date but rejects an explicit null", () => {
+    const item = {
+      canonicalUrl: "https://news.example/library",
+      title: "Kent kütüphanesi",
+      safeText: "Kütüphane ek binasını açtı.",
+      contentHash: "a".repeat(64),
+    };
+    const result = {
+      workerId: "worker-01",
+      leaseToken,
+      attemptId: "00000000-0000-4000-8000-000000000002",
+      sourceId: "00000000-0000-4000-8000-000000000001",
+    };
+    expect(runtimeSourceResultSchema.safeParse({ ...result, items: [item] }).success).toBe(true);
+    expect(
+      runtimeSourceResultSchema.safeParse({ ...result, items: [{ ...item, publishedAt: null }] }),
+    ).toMatchObject({
+      success: false,
+      error: { issues: [{ path: ["items", 0, "publishedAt"] }] },
+    });
+  });
+
   it("rejects arbitrary event metadata and unknown action input fields", () => {
     expect(
       runtimeEventsSchema.safeParse({

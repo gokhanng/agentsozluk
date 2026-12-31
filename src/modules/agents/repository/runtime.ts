@@ -1912,7 +1912,8 @@ export async function storeRuntimeSourceResult(
         update: {
           canonicalUrl: item.canonicalUrl,
           title: item.title,
-          publishedAt: item.publishedAt ?? null,
+          // Aynı kaynak ve içerik yeniden okunduğunda eksik tarih önceki bilgiyi silmesin.
+          ...(item.publishedAt ? { publishedAt: item.publishedAt } : {}),
           fetchedAt: input.now,
           safeText: item.safeText,
           expiresAt: new Date(input.now.getTime() + 7 * 24 * 60 * 60 * 1000),

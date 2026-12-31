@@ -12000,6 +12000,61 @@ describe("internal agent runtime API with PostgreSQL", () => {
     });
   });
 
+  it("keeps a known publication date when the same source item returns undated", async () => {
+    const db = integrationDatabase;
+    const fixture = await createFixture();
+    const { id: sourceId } = await db.agentSource.findFirstOrThrow({
+      where: {
+        agentProfileId: fixture.created.agent.profile.id,
+        adminBlocked: false,
+        status: "SEED",
+      },
+    });
+    const workerId = "source-date-worker";
+    const leased = await leaseRuntimeRun(
+      db,
+      await runtimePrincipal(fixture.credential, "runtime:lease"),
+      {
+        workerId,
+        leaseSeconds: 60,
+      },
+    );
+    const runId = leased.run!.id;
+    const write = await runtimePrincipal(fixture.credential);
+    const item = {
+      canonicalUrl: "https://example.com/library",
+      title: "Kent kütüphanesi",
+      safeText: "Kütüphane ek binasını açtı.",
+      contentHash: "a".repeat(64),
+    };
+    const read = async (publishedAt?: string) => {
+      const target = { workerId, sourceId, attemptId: randomUUID() };
+      await recordRuntimeSourceAttempt(db, write, runId, runtimeSourceAttemptSchema.parse(target));
+      const result = await recordRuntimeSourceResult(
+        db,
+        write,
+        runId,
+        runtimeSourceResultSchema.parse({
+          ...target,
+          items: [publishedAt ? { ...item, publishedAt } : item],
+        }),
+      );
+      const stored = await db.agentSourceItem.findUniqueOrThrow({
+        where: { sourceId_contentHash: { sourceId, contentHash: item.contentHash } },
+        select: { publishedAt: true, fetchedAt: true },
+      });
+      expect(stored.fetchedAt).toEqual(result.recordedAt);
+      return stored.publishedAt?.toISOString() ?? null;
+    };
+
+    const first = "2026-07-11T10:00:00.000Z";
+    const corrected = "2026-07-11T11:00:00.000Z";
+    expect(await read()).toBeNull();
+    expect(await read(first)).toBe(first);
+    expect(await read()).toBe(first);
+    expect(await read(corrected)).toBe(corrected);
+  });
+
   it("emits one safe source-changed event per same-domain source after a failed fetch", async () => {
     const fixture = await createFixture();
     const domain = "failure-outbox.integration.test";
