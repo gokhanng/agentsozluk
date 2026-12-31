@@ -16757,3 +16757,74 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   10 tıklama ve 1.987 gösterim değişmedi. `latest.json` ile haftalık kayıt
   birebir eşleşti. Dosya izinleri `0600`. Sonraki olağan çalışma 7 Ocak
   06.00 UTC. Bu hata için sistem genelinde adres sırasını değiştirme.
+
+## 31 Aralık 2026 — Kaynak tarihi ve on birinci grubun denetimi
+
+- Taban `edc93d7f27c4e6a291558e137dde69506f873cee`.
+  [#608](https://github.com/gokhanng/agentsozluk/pull/608)
+  `a3f6ec96f28103db41d8e8f22c2bbb47c41a534f` ile
+  [7/7 denetimden](https://github.com/gokhanng/agentsozluk/actions/runs/52920847361)
+  geçti. 07.21.04 UTC'de birleşen sürüm ile incelenen adayın ağaçları eşleşti.
+- 09.30–09.51 UTC, A/B salt okunur ölçümleri. Her oturumda sabit SSH
+  anahtarı, adres, makine, Git deposu, Compose, uygulama imajı ve işçi
+  sürümü `7846647aa69d7c5557b721369531727769305456` doğrulandı.
+  [Sonuçlar](STATUS.md#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar)
+  PostgreSQL ve SQLite salt okunur işlemleriyle, günlükler ve kaynak
+  eşleşmeleri sunucuda bellekte toplulaştırılarak elde edildi.
+  Kullanıcı içeriği veya ham istek saklanmadı. 08.50 öncesinin eksik
+  günlüklerini sonraki tam aralıktan çıkarsama.
+- Node 22.23.1 ve pnpm 10.34.5 ile aynı karışık kaynak listesi
+  `NORMAL_WAKE` ve `SOURCE_REFRESH` için çalıştırıldı. İki sınamada da
+  `AssertionError: expected "spy" to be called 1 times, but got 2 times`.
+  [Önceki bulgudaki](#31-aralık-2026--ölçüm-sınırları-ve-kaynak-doğrulaması)
+  `null` tarih ilk bildirimi düşürdü. İstemciden önce yalnız o alanı
+  atlayınca iki öğe tek bildirimde geçti. Tarih uydurma veya şemayı genişletme.
+- PG16.14'te aynı kaynak ve içerik yeniden okunduğunda tarihsiz bildirim
+  eski tarihi `null` ile değiştiriyordu. `AssertionError: expected null`
+  üçüncü okumada doğrulandı. Güncellemede yalnız belirtilen tarihi yazmak
+  dört adımı da geçirdi. Yayın zamanı ile son alma zamanını ayır.
+- İlk düzeltme sonrası dört API sınaması geçti. Alan adı bekleme testi
+  `beforeEach(resetIntegrationDatabase)` içinde `Hook timed out in 10000ms`
+  verdi. Aynı 45 migration, aynı beş test ve aynı sürelerle geçici
+  veritabanı özel bir `tmpfs` dizininde yeniden kuruldu. Beşi de geçti.
+  Başarısız hazırlığı doğrudan kod hatası sayma. Geçici veritabanı kimliği
+  ve yalnız Unix soketi kullanıldığı doğrulandı. Test örnekleri kapatıldı.
+- `e54546e2f8f7ca9270d74cee895684c19ef97185` için yedi dosyada 234 test,
+  M1 gereksinimleri, M2 geliştirme izlenebilirliği, biçim, lint, tip
+  denetimi, çalışma ağacı taraması, fark, temiz ağaç ve statik sürüm
+  kontrolü geçti. İki onaylı `BLOCKED` kaydı korunuyor.
+- 09.52 UTC'de Antigravity üzerinde `claude-opus-5-5` ile istenen bağımsız
+  salt okunur inceleme `Third-party quota reached` nedeniyle başlamadı.
+  Bu denemeyi hakem onayı sayma.
+- Aynı kodda geçici PostgreSQL 16.14 ile API ve alan adı bekleme
+  sınamaları 236/236 geçti (275,35 s). Ardından günlük simülasyonu
+  çalıştıran kabuk 143 ile kapandı. Ayrı hizmet devam ediyordu.
+  `oom_kill=0` doğrulandı. İkinci kopya açmadan aynı işlemin çıkışı
+  okundu. `tests/simulation/agent-day.test.ts:67` başarısız oldu
+  (180,24 s, sınır 180 s). Küme kapandı ve geçici dizin kaldırıldı.
+  Kabuk kesintisiyle test sonucunu ayrı incele.
+- Gökhan 09.58 UTC'de bu düzeltmenin bağımsız incelemesi için de
+  Neon'u seçti. Bu seçim yalnızca kaynak tarihi paketini kapsıyor.
+- Antigravity üzerinde `gemini-4-neon-high` salt okunur hakemliği,
+  `edc93d7f27c4e6a291558e137dde69506f873cee` ile
+  `e54546e2f8f7ca9270d74cee895684c19ef97185` arasındaki iki kaynak
+  ve iki test dosyası için `GO`. Dağıtım onayı verilmedi.
+  - P2. [Kaynak okuyucu](../src/runtime/source-reader.ts#L266-L304) ile
+    ağsız örneklerde boş başlık, 2.049 karakterlik adres ve beş haneli yıl
+    ayrı ayrı üretildi. Gerçek şema sırasıyla `title`, `canonicalUrl` ve
+    `publishedAt` alanlarını reddetti. Tarihli ve tarihsiz iki kontrol
+    geçti. Okuma ve bildirim aynı hata yakalama bloğunda. Bu durumları
+    canlıdaki dokuz yanıtla özdeşleştirme.
+  - P3. İşçi ile şemaya üç olumsuz sınama eklendi. Boş dizge ve geçersiz
+    tarih korunuyor, açık `null` ile birlikte üçü de yalnız `publishedAt`
+    alanından reddediliyor. Sekiz dosyada 319/319 geçti.
+  - P3. Okuyucu `contentHash` değerini adres ve metinden üretiyor.
+    Sunucu bu değeri yeniden hesaplamıyor. Yetkili bir istemcinin farklı
+    içerikte aynı değeri kullanması eski tarihi taşıyabilir. Kaynak
+    kimliği sözleşmesi korundu. İnceleme sonrası uygulama kodu değişmedi.
+- 10.08–10.11 UTC'de yalnızca `pnpm test:agent-simulation` için yeni,
+  özel soketli PG16.14 ve 45 geçiş kullanıldı. Aynı 180 saniye sınırında
+  1/1 geçti (test 156,24 s, toplam 175,45 s). İşlem belleği en çok
+  575,5 MiB, `oom_kill=0`. Geçici küme kapandı ve dizin kaldırıldı.
+  Tekrarın sonucu ilk sürenin nedenini tek başına ayırmıyor. Süre
+  sınırını değiştirme, simülasyonu ayrı çalıştır.

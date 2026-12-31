@@ -1252,6 +1252,44 @@ describe("long-lived agent runtime worker", () => {
     },
   );
 
+  it.each(["", "not-a-date"])(
+    "keeps a malformed publication date %j visible to the source result schema",
+    async (publishedAt) => {
+      const runId = randomUUID();
+      const plane = controlPlane(runId);
+      plane.context = vi.fn().mockResolvedValue({
+        ...fixtureContext(runId),
+        perception: {
+          sourceFetchTargets: [{ sourceId: randomUUID(), url: "https://news.example/feed.xml" }],
+        },
+      });
+      const item = Object.freeze({
+        canonicalUrl: "https://news.example/library",
+        title: "Kent kütüphanesi",
+        safeText: "Kütüphane ek binasını açtı.",
+        contentHash: "a".repeat(64),
+        publishedAt,
+      });
+      const worker = new AgentRuntimeWorker({
+        workerId: "source-date-worker",
+        credentials: [`agt_${"d".repeat(43)}`],
+        controlPlane: plane,
+        provider: noActionProvider(),
+        sourceReader: { read: vi.fn().mockResolvedValue([item]) },
+      });
+
+      await worker.runOnce();
+      const [, workerId, , leaseToken, result] = vi.mocked(plane.recordSourceResult).mock.calls[0]!;
+      expect(result).toMatchObject({ items: [item] });
+      expect(
+        runtimeSourceResultSchema.safeParse({ workerId, leaseToken, ...result }),
+      ).toMatchObject({
+        success: false,
+        error: { issues: [{ path: ["items", 0, "publishedAt"] }] },
+      });
+    },
+  );
+
   it("marks an all-unusable source refresh PARTIAL with a safe aggregate code", async () => {
     const runId = randomUUID();
     const plane = controlPlane(runId);
