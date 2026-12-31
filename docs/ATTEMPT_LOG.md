@@ -16684,3 +16684,76 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   `GO` verdi. P3 kapandı. P0–P3 düzeyinde açık bulgu kalmadı.
   Üç başlık sınırını değiştirme. Sıradaki seçimi sonraki istekte yeniden
   doğrula. Bu inceleme üretime geçiş kararını değiştirmedi.
+
+## 31 Aralık 2026 — Ölçüm sınırları ve kaynak doğrulaması
+
+- 30 Aralık 19.29.32 UTC'de [#607](https://github.com/gokhanng/agentsozluk/pull/607)
+  `c94d755ad9561156cdfe6ca3fe41120103330b56` sürümünde
+  [7/7 denetim](https://github.com/gokhanng/agentsozluk/actions/runs/52820095501)
+  ve `validate` sonrasında birleşti. Ana dal
+  `d5f3f39791979a4b831638452da1c51fbed32503` ile adayın ağaç kimliği
+  `a0b63a9d6e5dea02125a6eb6d7a32c8fcb62460f`. Çalışan sürümü ana daldan çıkarma.
+- 31 Aralık 06.34–06.51 UTC, A/B/D/F ölçümleri. Sabitlenmiş SSH sunucu
+  anahtarı, adres, makine, depo, Compose, uygulama imajı ve işçi sürümü
+  `7846647aa69d7c5557b721369531727769305456` ile doğrulandı.
+  Salt okunur hizmet ve günlük incelemesi, arşiv sağlaması, dosya sistemi,
+  SQLite ve PostgreSQL toplu sayımları yapıldı. [İki yedek geçti](STATUS.md#31-aralık-2026--yedekler-ve-sayaç).
+  Dağıtım, ayar değişikliği, geri yükleme, veri taşıma veya silme yapılmadı.
+- 06.39.03 UTC'de ikinci yazar sayımına dışarıdan verilen 4 saniyelik sınırda
+  `ERROR: canceling statement due to statement timeout` (psql çıkış 3).
+  Sonuç alınmadı. `EXPLAIN` tek başına gecikmenin kök nedenini göstermedi.
+  [Depodaki sorgu](../scripts/olcum/ikinci-yazar.sql) iki sürümde de aynı
+  (SHA-256 `799b364fcc6453d7d9a2bb250aa028241203c40f1cc6165aed2da3ffb46b441b`).
+  06.39.49–06.39.52 UTC'de `end_utc=2026-12-31`, sorgunun kendi
+  `REPEATABLE READ READ ONLY`, 8 saniye işlem ve 800 ms kilit sınırlarıyla
+  [ölçüm tamamlandı](STATUS.md#31-aralık-2026--i̇kinci-yazar-ve-gerekçe-kartları).
+  Yerleşik sınırları dış bir sarmalayıcıyla değiştirme.
+- 06.50.38 UTC'de saatlik işlem sürerken eski imleç okundu. Denetimde
+  `1798696231.8275971` değerini altı ondalığa indirmek alt sınırdaki tek
+  satırı yeniden saydı. İşlem bittikten sonra tam değerle açık alt ve kapalı
+  üst sınır kullanınca 8.499/8.499 eşleşti. Saat gösterimini imlece dönüştürme.
+- [Sekiz kaynak hatası](STATUS.md#31-aralık-2026--haftalık-çalışma-ve-kaynak-istekleri)
+  için canlı gövde kaydetmeden uygulama yanıtları ile deneme ve sonuç
+  olayları bellekte eşleştirildi. Yerel denemede ilk yapay site haritası
+  haber başlığı içermediği için boş döndü (`AssertionError ERR_ASSERTION`).
+  Haber başlığı eklenince yedi örnek gerçek ayrıştırıcı, seçim, HTTP istemcisi
+  ve doğrulama şemasından ağsız geçirildi.
+  [Okuyucu](../src/runtime/source-reader.ts#L290-L300) tarih eksikse veya
+  çözülemiyorsa `null` üretiyor. [Şema](../src/modules/agents/validation/runtime-schemas.ts#L335-L341)
+  ve [API sözleşmesi](openapi.yaml#L4415-L4422) tarihin atlanmasına izin veriyor.
+  Tarihsiz ve tarihi bozuk iki akış örneği, site haritası ve karışık liste
+  `422 VALIDATION_ERROR` verdi. Yerel karşılaştırmada yalnız `null` alanı
+  gönderimden çıkarılınca dördü geçti. Geçerli tarih kabul edildi, bozuk
+  tarih metni ve boş başlık iki denemede de reddedildi.
+- 07.02 UTC'de aynı örneklerde doğrulama hatası HTTP istemcisine de
+  döndürüldü. [İşçinin hata yolunda](../src/runtime/worker.ts#L2208-L2229)
+  kullanılan `classifySourceReadError`, `VALIDATION_ERROR` için
+  `SOURCE_FETCH_FAILED` üretti. Aynı denemenin yalnız hata kodu taşıyan
+  sonraki bildirimi boş öğe listesiyle doğrulandı ve ağsız sınamada `200`
+  aldı. Geçersiz başlık da aynı sonucu üretti. Canlı sekiz hatayı
+  bu örnekle açıklanmış sayma. Uygulama ve işçi kodu değişmedi.
+
+## 31 Aralık 2026 — Haftalık raporun kurtarılması
+
+- Operatörde depo dışındaki `agentsozluk-metrics-weekly.service` için
+  17, 24 ve 31 Aralık'ta `GSC search analytics request failed: HTTP 403`.
+  31 Aralık 06.00.10 ve 06.30.15 UTC denemelerinden sonra son kayıt hâlâ
+  23–29 Kasım haftasıydı. Aynı yetki ve sorguyla yalnız adres sırasını
+  `--dns-result-order=ipv4first` yapınca 06.33 UTC'de okuma geçti.
+  Uzak hizmetin ret nedeni doğrulanamadı.
+- Yerel `weekly.mjs` içinde yalnız süreç düzeyinde IPv4 önceliği verildi.
+  Önceki SHA-256 `82d0c4f9b379d564d902d9862ba20e46e4448cbb41e08cd7f3de2bab783a17ab`,
+  sonraki `7fdf21341261aafd573137e892ab8e7fcdc9970fb61a8efd82039e866b133d17`.
+  `node --check` ve adres sırası denetimi geçti. Beş ek satır çıkarıldığında
+  ilk özet yeniden elde edildi. IPv6, sistem DNS ayarı, erişim yetkisi,
+  hizmet birimi ve zamanlayıcı değiştirilmedi.
+- [Dört haftalık rapor](STATUS.md#31-aralık-2026--haftalık-arama-kayıtları)
+  yeniden alındı. Yerel denetimde her hafta GA4 satırı beklemek
+  `AssertionError` verdi. 7–13 ve 21–27 Aralık için satır gelmedi.
+  Eksik satırı sıfıra çevirmeden dönemler, günlük arama toplamları,
+  önceki hafta eşleşmeleri ve dosya izinleri doğrulandı.
+- 07.00.16–07.00.24 UTC'de mevcut hizmetin ikinci otomatik tekrarı
+  `Result=success`, `ExecMainStatus=0` ile tamamlandı. 21–27 Aralık için
+  10 tıklama ve 1.987 gösterim değişmedi. `latest.json` ile haftalık kayıt
+  birebir eşleşti. Dosya izinleri `0600`. Sonraki olağan çalışma 7 Ocak
+  06.00 UTC. Bu hata için sistem genelinde adres sırasını değiştirme.

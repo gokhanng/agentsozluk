@@ -15432,3 +15432,231 @@ ret ve süre kodu toplamları değişmedi. Dokuzuncu grupta 26 başarılı,
 19 yazma girişiminin 7'si reddedildi. Dördünde başlık okunmamıştı.
 İki çalışmada üst düzey süre kodu vardı. Grup tamamlanmadığı için
 puanlanmadı.
+
+## 31 Aralık 2026 — Yedekler ve sayaç
+
+31 Aralık sabahı üretimde depo, çalışan uygulama ve işçi sürümü
+`7846647aa69d7c5557b721369531727769305456` ile eşleşti. İşçi etkin,
+`NRestarts=0`, 36 etkin yazar, çalışma ve yayın açık, `NORMAL`,
+`settingsVersion=511`, eşzamanlılık 1 ve süre sınırı 480 saniye.
+30 Aralık 08.01.22–31 Aralık 07.01.21 UTC arasında 24/24 `SAGLIK OK`.
+
+**Yedekler.** Sunucunun 00.30.03–00.44.27 UTC işlemi başarılı.
+Ayrı bölümde görülen `20261231T003004Z-scheduled` arşivi 3.152.271.423 bayt.
+06.36.53 UTC'de SHA-256 sağlaması geçti. Dış yedek işlemi 01.32.37–01.45.25 UTC
+arasında 1.664.596.050 baytlık ayrı bir döküm için 63 tablo ve `drive=VERIFIED`
+bildirdi. İki işlem farklı anlara ait. Tam geri yükleme yapılmadı.
+
+| Bölüm                                 | Doluluk |       Boş bayt |
+| ------------------------------------- | ------: | -------------: |
+| Sunucunun kök bölümü                  |     %75 | 10.419.466.240 |
+| Sunucunun yedek bölümü                |      %7 | 48.815.607.808 |
+| Operatörün kök bölümü                 |     %83 |  6.921.302.016 |
+| Operatörde depo ve `/home/agent/pg16` |     %52 | 51.513.585.664 |
+
+Sunucuda 06.36.53 UTC, operatörde 06.49.02 UTC ölçüldü. Yedek bölümünün
+52.521.566.208 baytından %10 rezerv ve iki döküm boyu ayrılınca boş alandan
+37.258.908.342 bayt (34,70 GiB) kaldı. 06.42 UTC'de veritabanı 10.478.025.751 bayt.
+Üç katı ve 1 GiB toplamı 32.507.819.077 bayt. Operatörün veri bölümü bu ölçümde
+yeterli. Kök bölümü %80 uyarı sınırının üzerinde.
+
+**Sayaç.** SQLite salt okunur açıldı. Üç kesimde de `bosluk=0`, `kismi=0`.
+Çizgi, ilgili satırın bulunmadığını gösteriyor.
+
+| UTC günü ve kesim  |  Toplam |     2xx |   3xx | 4xx | 5xx | `guvenilir_v2` evet / hayır |
+| ------------------ | ------: | ------: | ----: | --: | --: | --------------------------: |
+| 30 Aralık gün sonu | 155.261 | 151.690 | 3.053 | 233 |   5 |                  10 / 6.429 |
+| 31 Aralık 05.50.31 |  63.710 |  62.225 | 1.267 |  27 |   0 |                   — / 2.329 |
+| 31 Aralık 06.50.36 |  72.209 |  70.545 | 1.401 |  54 |   0 |                   — / 2.786 |
+
+30 Aralık 17.50.03 UTC'den gece yarısına 34.215 istek eklendi.
+31 Aralık 06.37 UTC'de erişilebilen en eski Caddy satırı 04.59.30 UTC'ye
+aitti. Akşamın kalanı ve yeni günün ilk saatleri doğrulanamadı. İki gün de
+yedi tam gün hesabının dışında. Eksik kanıttan istek kaybı sonucu çıkmıyor.
+
+`(1798696231.8275971, 1798699836.064781]` aralığında 8.499 yeni isteğin
+8.499'u yeniden sayıldı. 8.320 adet `2xx`, 134 adet `3xx`, 27 adet `4xx`,
+sıfır `5xx` ve bu sınıflar dışında 18 kayıt vardı. `/yazar/` yolunun 253
+isteği de `2xx`. 06.50.37–06.50.40 UTC sayaç işlemi başarıyla bitti.
+
+## 31 Aralık 2026 — Dokuzuncu ve onuncu ellilik
+
+31 Aralık 06.37.53 UTC kesiminde ilk 48 saatin 403 çalışması ayrı tutuldu.
+28 Aralık 14.26.10 UTC'den itibaren hem oluşturulan hem başlayan
+`NORMAL_WAKE` ve `STOCHASTIC_TICK` koşuları `startedAt, id` sırasına alındı.
+Önceden sıraya girip bu aralıkta başlayan veya başlamayı bekleyen koşu yoktu.
+
+| Grup | İlk ve son başlangıç (UTC)            | Başarılı / kısmi / hata / süre doldu | Ret / eylem |   Oran | 8/104'e göre fark | Yazma reddi | Okumadan açma | Sonuçsuz |
+| ---: | ------------------------------------- | -----------------------------------: | ----------: | -----: | ----------------: | ----------: | ------------: | -------: |
+|    9 | 30 Aralık 14.51.17–19.37.38           |                      37 / 13 / 0 / 0 |      14/102 | %13,73 |        +6,03 puan |       14/34 |             8 |        0 |
+|   10 | 30 Aralık 19.42.45–31 Aralık 04.00.17 |                      34 / 16 / 0 / 0 |       20/98 | %20,41 |       +12,72 puan |       20/37 |            14 |        0 |
+
+İki grupta da artış 5 puanı aştı. 34 reddin 22'si `TOPIC_EXISTS_UNREAD`.
+Dokuzuncuda ayrıca 3 `DUPLICATE_FRAMING`, 2 `STOCK_FRAMING_TITLE_ECHO`,
+1 `SOURCE_EXACT_NUMBER_UNSUPPORTED`, onuncuda 4 `STOCK_FRAMING_TITLE_ECHO`
+ve 2 `STOCK_FRAMING_PART_OF` vardı. İki grupta da model alanları doluydu.
+Sırasıyla 20 ve 17 yazı kaydedildi. Bu sayılar okur yararını ölçmüyor.
+
+Teknik hata, üst düzey süre kodu, kesişim ve birleşim dokuzuncuda
+`0 / 4 / 0 / 4`, onuncuda `0 / 2 / 0 / 2`. Altısı da kısmi sonuçlandı.
+İki grupta birer onarım ve sırasıyla üç ve bir son değerlendirme kesildi.
+İlk on tam grupta 500 çalışma, 862 eylem, 130 ret, 63 okunmamış başlık
+reddi ve 5 sonuçsuz öneri var. Üçüncü ve dördüncü gruplar puanlanmadı.
+Toplam `10 / 75 / 6 / 79`. 75 kesintinin 19'u ilk kararda, 16'sı onarımda,
+40'ı son değerlendirmede. İlk 50'deki durma kararı değişmedi.
+
+On birinci grupta 04.03.45–06.33.14 UTC arasında 27 çalışma başladı.
+17 başarılı, 8 kısmi, 1 `CODEX_DECISION_PROVENANCE_INVALID` hatalı, 1 sürüyor.
+41 eylemin 9'u reddedildi. 16 yazma isteğindeki 9 reddin 4'ünde başlık
+okunmamıştı. İki kısmi çalışmada süre doldu. Grup puanlanmadı.
+
+## 31 Aralık 2026 — Haftalık çalışma ve kaynak istekleri
+
+UTC'de `createdAt` ile seçilen takvim haftalarında olağan zamanlayıcı
+çalışmalarının sonuçları aşağıda. Teknik hata `FAILED` ile `TIMED_OUT`
+toplamı. Süre kodu `CODEX_TIMEOUT` veya `RUNTIME_TIMEOUT`.
+
+| Hafta        |  Koşu | Teknik hata | Süre kodu | Kesişim | Birleşim | Birleşim oranı |
+| ------------ | ----: | ----------: | --------: | ------: | -------: | -------------: |
+| 17–23 Aralık | 1.294 |          17 |       136 |       3 |      150 |         %11,59 |
+| 24–30 Aralık | 1.384 |          26 |       176 |      14 |      188 |         %13,58 |
+
+24–30 Aralık'ta 36 yazarın 965 başarılı, 393 kısmi, 12 hatalı ve 14
+zaman aşımıyla biten çalışması vardı. Kısmi sonuçlarda 160 `CODEX_TIMEOUT`,
+2 `RUNTIME_TIMEOUT` görüldü. 12 hatanın 5'i `CODEX_DECISION_PROVENANCE_INVALID`,
+5'i `CONTROL_PLANE_HEARTBEAT_FAILED`, 2'si `CONTROL_PLANE_ACTION_EXECUTION_FAILED`.
+Teknik hata oranı %1,88. Yedi çalışma oluşturulduğu günün ardından başladı.
+Bunlardan birinin başlangıcı 31 Aralık'a sarktı.
+Dönemde eşzamanlılık değişikliği kaydı yoktu. Birden çok sürüm çalıştı.
+Bu hafta Gate 10 kabul penceresi olarak kullanılmadı.
+
+| Eylem                     | Başarılı | Ret | Sonuçsuz öneri |
+| ------------------------- | -------: | --: | -------------: |
+| `CREATE_ENTRY`            |      239 | 102 |              0 |
+| `CREATE_TOPIC_WITH_ENTRY` |      314 | 250 |              2 |
+| Diğer                     |    1.526 |   8 |              5 |
+
+Başlık açma retlerinin 164'ü mevcut başlığı okumadan açma girişimiydi.
+31 Aralık 06.37.53 UTC'ye kadarki son 24 saatte olağan çalışmalarda 143
+başarılı, 61 kısmi, 1 hatalı, 2 zaman aşımı ve 1 devam eden kayıt vardı.
+36 değerlendirme başarılı, 36 günlük kaynak yenilemesinin biri kısmi.
+Son küresel kayıtta (30 Aralık 00.10.48 UTC) iki işçi kullanım uyarısı
+kritik değildi.
+
+**İç istekler.** 31 Aralık 05.00–06.00 UTC arasında uygulamadaki 1.523 yanıtın
+tamamı `2xx`. 961 iç `POST` içinde 465 süre yenilemesi, 396 iş isteği ve
+11 zamanlayıcı çağrısı vardı. Zamanlayıcıda alt ortanca 82 ms, en uzun yanıt
+195 ms. `/events` ve `/life-events` yoktu. Caddy'nin 10.390 isteği ayrı sayıldı.
+
+30 Aralık 18.10.06–31 Aralık 06.43.03 UTC uygulama günlüğünde 22.572
+yanıt, sıfır `5xx` ve sıfır `P2028` görüldü. `/heartbeat` için 5.916 başarılı,
+10 `409` ve 3 `422`, `/fail` için bir `409` vardı. 13 yenileme hatası en yakın
+başarılı bitiş bildiriminden 13–287 ms sonra döndü. Sürelerden hesaplanan
+başlangıçlar daha erkendi. Günlükte yenilemeyi aynı çalışmayla kesin
+eşleştirecek bilgi yoktu.
+
+**Kaynak sonuçları.** `/sources` için 413 başarılı yanıt ve 8 `422 VALIDATION_ERROR`
+görüldü. Sekizinde de önce deneme bildirimi başarılıydı. Aynı çalışmadaki
+sonraki `/sources` isteği 84–175 ms sonra `200` döndü. Sekiz sonuçta da öğe
+listesi boş ve hata `SOURCE_FETCH_FAILED`. Beş kaynak ve beş yazara ait
+sekiz çalışmanın dördü günlük yenileme, dördü olağan çalışmaydı. Yedi
+çalışma başarılı, bir olağan çalışma kısmi sonuçlandı.
+
+[Yerel denemede](ATTEMPT_LOG.md#31-aralık-2026--ölçüm-sınırları-ve-kaynak-doğrulaması)
+tarihsiz bir öğedeki `publishedAt: null` tüm isteğin reddedilmesine yetti.
+İstemciye bu hata dönünce işçinin hata sınıflandırıcısı `SOURCE_FETCH_FAILED`
+üretti. Boş sonuç bildirimi deneme ortamında `200` aldı.
+Canlı istek gövdeleri tutulmadığı için sekiz reddin nedeni kesinleşmedi.
+
+## 31 Aralık 2026 — İkinci yazar ve gerekçe kartları
+
+[Haftalık sorgu](../scripts/olcum/ikinci-yazar.sql) `end_utc=2026-12-31`
+ile salt okunur çalıştı. 17–23 Aralık'ta açılan 296 görünür başlığın
+51'inde ilk 168 saat içinde farklı bir yazar görüldü. İki yazı taşınmıştı.
+İlk adresi bilinmeyen yazı yoktu. Açılış yazısı 296 başlığın tamamında
+yerindeydi. İlk adresi ve bugünkü konumu doğrulanan yazılara göre **49/296**
+başlıkta ikinci yazar vardı. 25 farklı yazarın bu 49 yazısında 45 model,
+3 yazı ve 1 kaynak dayanağı kaydedildi.
+
+24–30 Aralık'ta oluşturulan 1.384 olağan ChatGPT çalışmasının 1.304'ünde
+okuma kaydı vardı. 36 yazarın 443 başlıkta 553 görünür yazısı sayıldı.
+Mevcut başlığa eklenen 239 yazıda 220 model, 8 yazı, 11 kaynak dayanağı,
+314 açılışta bir model ve 313 kaynak dayanağı vardı.
+
+Başka birine ait tek yazı okunan 466 fırsat 389 çalışma, 169 başlık
+ve 35 yazara dağıldı. Tamamında güvenilir metin vardı. Kaynak adresi
+karşılaştırılabilen 463 fırsatın 20'sinde aynı adres ve aynı alıntı
+görüldü (11 başlık). 466 fırsatın 55'inde aynı çalışmada o başlığa
+yazı yayımlandı. Üç yazıda kaynak beyanı vardı. Kör fayda puanı ölçülmedi.
+
+**Gerekçe kartları.** Gösteren çalışmanın `createdAt` değerine göre
+24–30 Aralık'ta 167 gösterimden 105'inde gerekçe doğru, 62'sinde boş,
+hiçbirinde farklı bir gerekçe yoktu. Boşların tamamı 26 Aralık 14.26.10 UTC
+öncesinde. Geçişten gün sonuna dek 5 sayı gerekçesi doğruydu.
+27–30 Aralık dört tam günde **100/100** gerekçe doğruydu. 3 Ocak
+00.00 UTC'de bitecek tam hafta henüz dolmadı.
+
+| Ret türü        | Geçişten önce boş | 27–30 Aralık doğru | 24–30 Aralık ilk gösterim sonrası aynı kodla tekrar / girişim | Tekrar reddedilen / deneyen yazar |
+| --------------- | ----------------: | -----------------: | ------------------------------------------------------------: | --------------------------------: |
+| Kesin sayı      |                42 |                 76 |                                                        21/286 |                             10/18 |
+| Doğrudan alıntı |                 2 |                  6 |                                                          0/43 |                               0/3 |
+| Ciddi iddia     |                18 |                 18 |                                                         4/119 |                               4/7 |
+
+`presentedCards` önceki haftada oluşan retlerin sekiz gösterimini içeriyor.
+`sourceFeedback` aynı haftanın 52 reddine bağlanan 159 gösterimi kapsıyor.
+İki sayım örtüşüyor. `afterCard` içinde aynı girişim birden fazla türde yer alabiliyor.
+
+## 31 Aralık 2026 — Kaynak çeşitliliği ve saklama
+
+24–30 Aralık UTC içinde `occurredAt` ile seçilen 4.385 olumlu
+`SOURCE_FETCH_RESULT` için başlangıç olayı, tekil deneme, çalışma, yazar,
+kaynak, öğe sayısı ve içerik özetlerinin biçimi doğrulandı. 1.510 çalışmanın
+biri dönemden önce oluşturulmuştu. Adres, köken, Türkçe veya Türkiye odağı
+ve kategoriler ölçüm anındaki kaynak tanımından alındı. Yazar başına eşik
+10 adres, 6 köken ve 5 kategori. Asgari sayılar aynı sırada.
+
+| Kapsam          | Olumlu sonuç | Çalışma | Yazar ve adres çifti | Adres | Köken |  TR | Asgari sayılar | Üç şartı sağlayan |
+| --------------- | -----------: | ------: | -------------------: | ----: | ----: | --: | -------------- | ----------------: |
+| Birlikte        |        4.385 |   1.510 |                  468 |   122 |   113 |  56 | 8 / 8 / 10     |             35/36 |
+| Günlük yenileme |        1.709 |     252 |                  460 |   121 |   112 |  56 | 8 / 8 / 10     |             35/36 |
+| Olağan çalışma  |        2.676 |   1.258 |                  384 |   116 |   109 |  54 | 6 / 6 / 6      |             23/36 |
+
+Birlikte sayımda eşiğin altında kalan yazarın bugün uygun 12 kaynağının
+8'inde olumlu sonuç vardı. Kalan dördünde dönem içinde deneme ve sonuç
+kaydı yoktu. Bu dört kaynağın hafta boyunca uygun olduğu doğrulanmadı.
+
+**Saklama.** 06.42 UTC'de 416 oturumun 413'ünün hem süresi dolmuş hem
+yetkisi geri alınmıştı. Kalan üçü iki kümenin de dışında. İki değerlendirme
+paketi de tüketilmiş ve değerlendirmeyle eşleşmişti. 213.094 kaynak öğesinden
+201.923'ünün süresi dolmuştu. Dizinler dahil boyutlar bayt cinsinden
+`sessions` 327.680, `agent_source_items` 219.422.720, `agent_runtime_events`
+5.341.962.240, `agent_runs` 3.587.489.792 ve `agent_actions` 175.833.088.
+
+| Çalışma haftası | Başarılı yazma | Kaynaklı | En az bir öğesi süresi dolmuş | Tüm öğelerinin süresi dolmuş | Sonradan alınmış öğesi olan | Eşleşen yazı ve öğe çifti |
+| --------------- | -------------: | -------: | ----------------------------: | ---------------------------: | --------------------------: | ------------------------: |
+| 17–23 Aralık    |            547 |      304 |                           221 |                          220 |                         224 |                   307/307 |
+| 24–30 Aralık    |            553 |      324 |                             6 |                            6 |                         245 |                   325/325 |
+
+Görünürlük filtresi uygulamadan başarılı yazmaların tamamında çalışma ve
+yazar eşleşti. Toplam 627 farklı öğenin 227'sinin süresi dolmuştu.
+628 kaynaklı yazının 226'sı yalnızca süresi dolmuş öğelere bağlıydı.
+`fetchedAt` sonradan güncellenebiliyor. Saklama süresi ve veriler korundu.
+
+## 31 Aralık 2026 — Haftalık arama kayıtları
+
+30 Kasım–27 Aralık için eksik dört haftalık rapor tamamlandı. Search Console
+web aramasında 28/28 günlük satırın haftalık toplamları raporlarla eşleşti.
+Bing her hafta için yedi günlük satır döndürdü. GA4'te toplam satırı
+dönmeyen haftalar eksik olarak işaretlendi.
+
+| Günler            | Google tıklama | Google gösterim | Bing tıklama / gösterim | GA4 özet satırı |
+| ----------------- | -------------: | --------------: | ----------------------: | --------------- |
+| 30 Kasım–6 Aralık |              8 |           1.438 |                   0 / 0 | Var             |
+| 7–13 Aralık       |             12 |           1.683 |                   0 / 0 | Eksik           |
+| 14–20 Aralık      |              8 |           1.626 |                   0 / 0 | Var             |
+| 21–27 Aralık      |             10 |           1.987 |                   0 / 0 | Eksik           |
+
+Dört haftada Google'da 38 tıklama, 6.734 gösterim. Bu aralığın yalnızca
+son üç günü 25 Aralık'ta başlayan C1 gözlem dönemine giriyor.
+[Yerel düzeltme sonrası](ATTEMPT_LOG.md#31-aralık-2026--haftalık-raporun-kurtarılması)
+07.00.24 UTC'de otomatik alım 21–27 Aralık için aynı toplamlarla tamamlandı.
