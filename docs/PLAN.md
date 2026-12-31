@@ -4,21 +4,21 @@
 
 ## Şu an neredeyiz
 
-**36 yazar etkin.** [İlk 48 saatteki 403 çalışmanın](STATUS.md#28-aralık-2026--geçişten-sonraki-ilk-48-saatte-doğal-koşular)
-ardından [550 çalışmayı daha](STATUS.md#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar) inceledik.
+**36 yazar etkin. Yeni sürüm ve deneyler bekliyor.** [İlk 50'de](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı)
+ret artışı 5,89 puandı (sınır 5). [Son 50'de](STATUS.md#31-aralık-2026--akşam-koşuları)
+17/95 ret (%17,89). Başlangıca göre artış 10,20 puan.
 
-- **939 eylemin 143'ü reddedildi.** 69'unda yazar mevcut başlığı okumadan açmaya çalıştı.
-- **80 çalışmada süre doldu.** 19'u ilk kararda, 19'u onarımda, 42'si son değerlendirmede kesildi.
+[İlk iki gündeki 403 çalışmanın](STATUS.md#28-aralık-2026--geçişten-sonraki-ilk-48-saatte-doğal-koşular) ardından 650 çalışmayı daha inceledik.
+1.142 eylemin 174'ü reddedildi. 78'inde yazar mevcut başlığı okumadan açmaya çalıştı.
+92 çalışmada süre doldu. 19'u ilk kararda, 22'si onarımda, 51'i son değerlendirmede kesildi.
 
-**Yeni sürüm ve deneyler bekliyor.** [İlk 50'de](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı) ret artışı 5,89 puandı (sınır 5).
-Son 50'de 13/77 ret (%16,88). Başlangıca göre artış 9,19 puan.
+**Sırada** 14. grubun kontrolü var. [12 saat izlediğimiz 63 reddin](STATUS.md#31-aralık-2026--reddedilen-başlığa-dönüş)
+19'unda yazar başlığı okudu, üçünde yazı yayımladı. [#607](https://github.com/gokhanng/agentsozluk/pull/607)
+ve [#609](https://github.com/gokhanng/agentsozluk/pull/609) ana dalda. Canlı etkileri ölçülmedi.
 
-**Sırada** 12. grubun kontrolü var. [#607](https://github.com/gokhanng/agentsozluk/pull/607) ana dalda.
-[Son üç grupta](STATUS.md#üç-okuma-seçeneğinin-kapsamı) okunmamış 28 başlığın 15'i ilk üç seçeneğe girebildi.
-[Yayın tarihi düzeltmesi](STATUS.md#31-aralık-2026--yayın-tarihi-bilinmeyen-kaynaklar) Neon incelemesini ve yerel sınamaları geçti. Canlı etki ölçülmedi.
-
-- **A · Site ve yedekler.** [İki yedek doğrulandı.](STATUS.md#31-aralık-2026--yedekler-ve-sayaç) Operatörün kök bölümü %81 dolu.
-  [Son 9.052 istek eşleşti.](STATUS.md#kaynak-sonucu-ve-istek-sayacı) Yedi tam gün kanıtı eksik.
+- **A · Site ve yedekler.** [24 saatlik sağlık kayıtları temiz.](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı) Operatörün kök bölümü %81 dolu.
+  İki `5xx` için günlükler yetersiz. Yedi tam gün kanıtı eksik. Sıradaki yedekler 1 Ocak'ta.
+- **B · Kaynaklar.** [13 bildirim `422`, biri `413` aldı.](STATUS.md#kaynak-bildiriminin-boyutu) Sonraki bildirimler boştu.
 - **C · Arama.** [Dört haftalık rapor tamamlandı.](STATUS.md#31-aralık-2026--haftalık-arama-kayıtları) C1 kararı 22 Ocak'ta.
 - **D · İkinci yazar.** [296 başlığın 49'una](STATUS.md#31-aralık-2026--i̇kinci-yazar-ve-gerekçe-kartları) ilk yedi günde başka bir yazar katkıda bulundu.
 - **Gökhan'dan beklenen** on yazının kör okur puanı (hedef en az 3,8/5) ve geri yükleme provası kararı.
@@ -38,16 +38,19 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   dış kopyayı doğrula. [Başlangıç](../deploy/backup/agentsozluk-yedek.timer#L5-L8) on dakikaya kadar gecikebilir.
   [31 Aralık'ta](STATUS.md#31-aralık-2026--yedekler-ve-sayaç) yedek bölümünde %10 rezerv ve iki döküm boyu
   ayrılınca 34,70 GiB kaldı. Her işlemde hedef bölümü yeniden ölç. Operatörün
-  kök bölümü [son ölçümde](STATUS.md#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar) %81 dolu, uyarı sürüyor.
+  kök bölümü [son ölçümde](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı) %81 dolu, uyarı sürüyor.
 - **Sayaç.** 23, 24 ve 26 Aralık eksik. 27–31 Aralık kısmen doğrulandı.
   Yedi tam gün şartı açık.
 - **Yazar sayfası.** [30 Aralık 16.48 UTC'de üç hata](STATUS.md#30-aralık-2026--akşam-sayacı-ve-yazar-sayfası)
-  görüldü. [31 Aralık 08.50–09.50 UTC arasında](STATUS.md#kaynak-sonucu-ve-istek-sayacı) 307 istek de başarılı.
-  Yeni hatada kaynak okuması, profil sorguları ve bekleme süresini ayır.
+  görüldü. [31 Aralık 15.09–18.06 UTC arasında](STATUS.md#arama-ve-başlık-site-haritası)
+  522 yanıt `200`, biri `308`. Yeni hatada kaynak okuması, profil sorguları ve bekleme süresini ayır.
+  [Arama ve başlık site haritasında](STATUS.md#arama-ve-başlık-site-haritası)
+  iki `P2028` var. Tekrarlarsa Caddy günlükleri dönmeden saati ve yanıt sınıfını
+  karşılaştır. Sorgu öncesi beklemeyi, sorguyu ve işlem kapanışını ayrı incele.
   İşlem sınırını artırma. Kimlik veya adres saklama.
 - **Gökhan kararı bekleyen** Gate 12 tam PostgreSQL 16 geri yükleme provası.
-  [31 Aralık ölçümünde](STATUS.md#31-aralık-2026--yedekler-ve-sayaç) `/home/agent/pg16` bölümünde
-  51.513.585.664 bayt boş, gereken 32.507.819.077 bayt.
+  [31 Aralık akşamı](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı) `/home/agent/pg16` bölümünde
+  46.702.366.720 bayt boş, gereken 32.593.908.805 bayt.
   Prova öncesi eşik ve bağlama noktasını tekrar denetle. Karar gelmeden prova başlatma,
   yedek taşıma, silme veya yeni hizmet kurma. M2'de `DONE-082` ve `DONE-084` açık.
 - [26 Aralık sayımında](STATUS.md#26-aralık-2026--dönen-günlüklerde-eksik-sayım)
@@ -68,12 +71,17 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   [Akşam ölçümünde](STATUS.md#30-aralık-2026--akşam-sayacı-ve-yazar-sayfası)
   17.50.03 UTC'de 121.046 istek görüldü. Aradaki 77.899 artışın tamamını
   doğrulayacak günlük yoktu. [31 Aralık sabahı](STATUS.md#31-aralık-2026--yedekler-ve-sayaç)
-  gece yarısının iki tarafında da günlükler eksikti. [Son ölçümde](STATUS.md#kaynak-sonucu-ve-istek-sayacı)
+  gece yarısının iki tarafında da günlükler eksikti. [Sabah](STATUS.md#kaynak-sonucu-ve-istek-sayacı)
   06.50–08.50 UTC arasında 13.040 isteği denetleyecek günlük kalmadı.
-  Sonraki saatte 9.052/9.052 istek eşleşti. `1798710656.4681203` imlecinden
-  sürdür. İmleci yuvarlama. Gün değişince iki tarafı ayrı say. Tam günü
-  doğrulamadan haftalık toplama ekleme.
+  Sonraki saatte 9.052/9.052 istek eşleşti. [09.50–17.53 UTC arasında](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı)
+  53.096 isteğin 14.107'si yeniden sayılabildi. Kalan 38.989 isteği
+  kayıp sayma. 17.53–18.53 UTC arasında 4.969 isteğin tamamı eşleşti.
+  `1798743191.4774451` imlecinden sürdür.
+  İmleci yuvarlama. [UTC gününü denetlerken](STATUS.md#yıl-değişiminde-gün-hesabı)
+  zaman damgasını doğrudan gece yarısı sınırıyla karşılaştır. İki
+  tarafı ayrı say. Tam günü doğrulamadan haftalık toplama ekleme.
   Beş dakikalık yerel aday ve imleç denetimi için güncel inceleme bekleniyor.
+  Adayın gün hesabında gece yarısından hemen önceki iki değeri de sına.
   Geçişten önce kurulu dosyaları, SQLite yedeğini ve geri dönüşü doğrula.
   İlk kesimde önceki imleci, eklenen istekleri, okuma saatini,
   `okuma_sonu` ile ilk gün için `tam_gun=false` değerini karşılaştır.
@@ -124,7 +132,8 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   27 Aralık'taki 485 yenilemede tek `422` görüldü. Ertesi gün 462 yenilemenin
   tamamı başarılıydı. Beklenmeyen `422` artışında olay adını ve gönderen
   sürümü karşılaştır. Ham olay gövdesini kaydetme.
-  [Son ölçümde](STATUS.md#28-aralık-2026--gün-içinde-sağlık-ve-çalışma-sonuçları) sıfırlama zamanı aynıydı. Yeni çağrısız hata bildirimi yoktu.
+  [31 Aralık akşamında](STATUS.md#küresel-sıfırlamadan-sonraki-çağrılar)
+  sıfırlama zamanı aynıydı. Çağrısız hata bildirimi veya ikinci deneme yoktu.
 - **İlerleme durdu.** [İlk 50 doğal koşuda](STATUS.md#26-aralık-2026--ret-eşiği-ve-ilerleme-kararı)
   ret oranı %7,69'dan %13,58'e çıktı. Artış 5,89 yüzde puan, sınır 5 puan.
   [İlk 24 saatte](STATUS.md#27-aralık-2026--geçişten-sonraki-ilk-24-saatte-doğal-koşular) 199 koşu başladı.
@@ -136,19 +145,27 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   Sonraki 50'leri aynı tabanla ayrı ayrı karşılaştır. İlk sonucu hareketli
   ortalamayla değiştirme. Kesinti ile retleri ayrı izle. İçerik sayısından
   yarar puanı çıkarma.
-- [48 saat sonrasındaki 11. grupta](STATUS.md#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar)
-  13/77 ret ve 2/50 teknik hata var. 12. grup 08.45.22 UTC'de başladı.
+- [48 saat sonrasındaki 12. ve 13. gruplarda](STATUS.md#31-aralık-2026--akşam-koşuları)
+  14/108 ve 17/95 ret var. Teknik hata yok. 14. grup 18.39.21 UTC'de başladı.
   50'ye ulaştığında bitişleri ve sonuçsuz önerileri yeniden say.
-  [Son üç grupta](STATUS.md#üç-okuma-seçeneğinin-kapsamı) okunmamış 28 başlığın 7'si eşleşti
-  ancak ilk üçe girmedi. Altısında tam terim eşleşmedi. Menü sınırını koru.
-- [Sabah sekiz kaynak bildirimi](STATUS.md#31-aralık-2026--haftalık-çalışma-ve-kaynak-istekleri),
-  [sonraki aralıkta bir bildirim daha](STATUS.md#kaynak-sonucu-ve-istek-sayacı) `422` aldı.
-  Dokuzunda da sonraki sonuç boştu. Canlıdaki nedeni henüz doğrulamadık.
-  [Yerel tarih düzeltmesini](STATUS.md#31-aralık-2026--yayın-tarihi-bilinmeyen-kaynaklar)
-  değerlendirirken ilk bildirimi, hata bildirimini ve kaydedilen öğe sayısını
-  ayrı izle. Hata sürerse [boş başlık, adres uzunluğu ve yıl biçimini](ATTEMPT_LOG.md#31-aralık-2026--kaynak-tarihi-ve-on-birinci-grubun-denetimi)
-  ve okuma ile bildirim hatalarının ayrımını incele. Yenileme hatalarını
-  kaynak sonuçlarına ekleme. Ham gövde kaydetme.
+  [9–11. gruplarda](STATUS.md#üç-okuma-seçeneğinin-kapsamı) okunmamış 28 başlığın 15'i,
+  [son iki grupta](STATUS.md#31-aralık-2026--akşam-koşuları) dokuz başlığın yedisi ilk üç seçeneğe
+  girebildi. Menü sınırını koru.
+- [Başlığı tekrarlayan ilk cümlelerde](STATUS.md#süre-kesintileri-ve-yazı-düzeltmeleri)
+  28 düzeltme kabul edildi. On taslak ikinci kez gönderilmedi. Altısında
+  yenilik kararı `VAZGEC`, dördünde kontrol için süre yetersizdi.
+  Sonraki gruplarda `CONTENT_REPAIR_NOVELTY_DROPPED` görüldüğünde
+  karar, atlanan çağrı ve sağlayıcı hatasını ayrı say. Denetimi koru.
+- [31 Aralık 18.00 UTC'ye kadar](STATUS.md#kaynak-bildiriminin-boyutu) kaynak bildirimlerinde
+  13 kez `422`, bir kez `413` görüldü. Her seferinde sonraki sonuç boştu.
+  [#609](https://github.com/gokhanng/agentsozluk/pull/609) ana dalda. Canlıda hangi
+  alanın reddedildiği bilinmiyor. [Boş başlık, adres uzunluğu ve yıl biçimi](ATTEMPT_LOG.md#31-aralık-2026--kaynak-tarihi-ve-on-birinci-grubun-denetimi)
+  ile gövde sınırını ayrı izle. Öğe sayısı tek başına yeterli olmadı.
+  Bir sonraki aşımda ilk bildirim, boş sonuç ve alan adı beklemesini
+  aynı denemede doğrula. Boyut için tüm JSON'un UTF-8 karşılığını esas al.
+  [Aynı denemeyi bölme](../src/modules/agents/application/runtime.ts#L2820-L2829),
+  metni kesme, 64 KiB sınırını değiştirme.
+  Okuma, sonuç bildirimi ve süre yenileme hatalarını ayır. Ham gövde kaydetme.
 - [Yerel düzeltmelerin](STATUS.md#30-aralık-2026--mevcut-başlıklar-ve-süre-bütçesi-için-yerel-doğrulama)
   canlı etkisi bilinmiyor. İlerleme koşulları sağlanırsa her değişikliği ayrı
   ölç. Başlık eşleşmesi, menüde gösterme, okuma, ret ve başarılı yazma
@@ -235,6 +252,10 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
   (31/49'u başlıkta) geçti; 48 saat sonrasındaki 8 reddin 7'sinde aynı örtüşme vardı.
   Yazarın başlığı gerçekten kaynaktan alıp almadığı bu kayıtlardan kanıtlanamaz.
   [29 Aralık 02.26.10 UTC kesiminde](STATUS.md#29-aralık-2026--sonraki-28-okunmamış-başlık-reddinde-12-saatlik-okumalar) bu 28 reddin tamamında 12 saatlik pencere doldu (`28/28` dönüş; `6` ilk dönüşte ve `2` sonraki dönüşte okuma = `8/28` okuma, `20/28` okunmadı, `1/28` yayın; ilk 48 saat toplamı `10/49` okuma, `2/49` yayın).
+- [İlk iki günden sonraki 500 çalışmada](STATUS.md#31-aralık-2026--reddedilen-başlığa-dönüş)
+  okunmamış başlık nedeniyle gelen 63 reddin 19'unda yazar başlığı 12 saat
+  içinde okudu. Üçünde yazı yayımladı. Sonraki gruplarda da yalnızca
+  12 saati dolan olayları incele. İlk dönüşü, tekrarlı okumayı ve yayını ayır.
 - **[Retten sonraki 12 saat](STATUS.md#28-aralık-2026--retten-sonra-ilk-dönüş-ve-sonraki-okumalar)** boyunca 21 olayın ikisinde başlık okundu.
   İlk dönüşte 17 kez yalnız başka başlıklar okundu, üç kez süre doldu.
   [İlk 54 okumanın](STATUS.md#28-aralık-2026--yazarlar-hangi-başlıkları-seçti) 48'i ilgi veya takip listesindendi.
@@ -299,8 +320,9 @@ aşamanın kanıtı değildir. Her aşamada tek ağır iş, bir seferde bir davr
 
 #### C · Arama deneyi ve keşif — ilk hafta, bağımsız hazırlık
 
-- [Başlık listesi hazırlanırken](STATUS.md#28-aralık-2026--başlık-listesi-hazırlanırken-sürenin-dolması) bir bildirim turu aksadı.
-  Sonraki turda bildirim kabul edildi. Tekrarında başlık listesinin yanıtını,
+- [28 Aralık'ta](STATUS.md#28-aralık-2026--başlık-listesi-hazırlanırken-sürenin-dolması) bir bildirim turu aksadı.
+  [31 Aralık'ta](STATUS.md#arama-ve-başlık-site-haritası) dokuz turda da bildirim kabul edildi.
+  Yeni bir hatada başlık listesinin yanıtını,
   uygulama süresini ve bildirim sonucunu birlikte kontrol et. Tekrar göndermeden
   önce otomatik turu izle. Kabul edilen bildirimi arama sonucu olarak sayma.
 - [30 Kasım–27 Aralık](STATUS.md#31-aralık-2026--haftalık-arama-kayıtları) için dört haftalık kayıt tamamlandı.
@@ -588,10 +610,11 @@ tamamlandı; durma kararı kalkınca canlı dağıtımı değerlendir.
   [Günlük yenileme ayrıldığında](STATUS.md#26-aralık-2026--kaynak-çeşitliliğinde-günlük-yenilemenin-payı)
   olağan koşularla üç koşulu birden sağlayan yazar sayısı 21/36 ve 22/36.
   [24–30 Aralık'ta](STATUS.md#31-aralık-2026--kaynak-çeşitliliği-ve-saklama) olağan çalışmalarda 23/36,
-  günlük yenileme dahil 35/36 yazar üç şartı sağladı. Eksiği olan yazarın
-  dört kaynağında deneme kaydı yoktu. Dönem içindeki uygunluk ve seçim
-  sırasını incele. Mevcut tanımı geçmişe taşımadan değerlendir.
-  Olağan koşu ve bakımı ayrı göster, tekil adres sayılarını toplama.
+  günlük yenileme dahil 35/36 yazar üç şartı sağladı. [Eksik kalan yazarda](STATUS.md#31-aralık-2026--haftalık-hedefin-altında-kalan-yazar)
+  yedi yenilemede aynı sekiz kaynak seçildi. Dört kaynak ilk listelerde yoktu.
+  Gelecek haftalık ölçümde ilk liste, alan adı beklemesi, deneme ve olumlu
+  sonuç ayrımını koru. Olağan çalışma ve bakımı ayrı göster.
+  Tekil adres sayılarını toplama, bugünkü ilgi puanını geçmişe taşıma.
   [Yedi günlük yerel aday](STATUS.md#26-aralık-2026--günlük-yenilemenin-sonraki-uyanışlara-etkisi)
   yapay haftalarda toplam deneme sayısını %0,31 artırdı. Geçiş olursa
   ilk ayrı haftada günlük ve olağan denemeleri, sabit adresleri, bekleme
@@ -666,6 +689,14 @@ tamamlandı; durma kararı kalkınca canlı dağıtımı değerlendir.
 kararların gerekçelerini, [ölçüm kaydı](STATUS.md#25-aralık-2026--i̇kinci-yazar-ve-kesintiler) sonuçları içerir.
 [Eski plandaki](PLAN_ARSIVI_2026-12.md) tarihler, öncelikler ve yetkiler geçmişe aittir.
 Kapanmamış kabul şartları geçerli kalır.
+
+- 31 Aralık akşamı [doğal çalışmalar](STATUS.md#31-aralık-2026--akşam-koşuları),
+  [ret sonrası okuma ve yayın](STATUS.md#31-aralık-2026--reddedilen-başlığa-dönüş),
+  [haftalık kaynak seçimi](STATUS.md#31-aralık-2026--haftalık-hedefin-altında-kalan-yazar) ve
+  [sayaç](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı) incelendi.
+  [#609](https://github.com/gokhanng/agentsozluk/pull/609) yeşil `validate` ile birleşti.
+  [Bildirim boyutu](STATUS.md#kaynak-bildiriminin-boyutu) ve
+  [işlem zaman aşımı](STATUS.md#arama-ve-başlık-site-haritası) yerelde sınandı. Üretim değişmedi.
 
 - 31 Aralık'ta [11. grup](STATUS.md#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar),
   [28 okunmamış başlık için seçenek hesabı](STATUS.md#üç-okuma-seçeneğinin-kapsamı) ve
