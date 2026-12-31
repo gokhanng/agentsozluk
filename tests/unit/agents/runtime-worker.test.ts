@@ -37,6 +37,7 @@ import {
 import {
   runtimeCodexInvocationLimit,
   runtimeFailSchema,
+  runtimeSourceResultSchema,
   usageMetadataSchema,
   type RuntimeCodexPhase,
 } from "@/modules/agents/validation/runtime-schemas";
@@ -1192,6 +1193,64 @@ describe("long-lived agent runtime worker", () => {
       expect.any(Object),
     );
   });
+
+  it.each(["NORMAL_WAKE", "SOURCE_REFRESH"])(
+    "keeps dated and undated items in one valid source result for %s",
+    async (runType) => {
+      const runId = randomUUID();
+      const sourceId = randomUUID();
+      const plane = controlPlane(runId);
+      const context = fixtureContext(runId);
+      plane.context = vi.fn().mockResolvedValue({
+        ...context,
+        run: { ...context.run, runType },
+        perception: {
+          sourceFetchTargets: [{ sourceId, url: "https://news.example/feed.xml" }],
+        },
+      });
+      const undated = {
+        canonicalUrl: "https://news.example/first",
+        title: "Kent kütüphanesi",
+        safeText: "Kütüphane ek binasını açtı.",
+        contentHash: "a".repeat(64),
+      };
+      const dated = {
+        ...undated,
+        canonicalUrl: "https://news.example/second",
+        contentHash: "b".repeat(64),
+        publishedAt: "2026-12-24T11:00:00.000Z",
+      };
+      const readerItem = Object.freeze({ ...undated, publishedAt: null });
+      const sourceReader = { read: vi.fn().mockResolvedValue([readerItem, dated]) };
+      vi.mocked(plane.recordSourceResult).mockImplementation(
+        async (_credential, workerId, _runId, leaseToken, result) => {
+          runtimeSourceResultSchema.parse({ workerId, leaseToken, ...result });
+        },
+      );
+      const worker = new AgentRuntimeWorker({
+        workerId: "source-date-worker",
+        credentials: [`agt_${"d".repeat(43)}`],
+        controlPlane: plane,
+        provider: noActionProvider(),
+        sourceReader,
+      });
+
+      await expect(worker.runOnce()).resolves.toBe(1);
+      expect(plane.recordSourceAttempt).toHaveBeenCalledTimes(1);
+      expect(plane.recordSourceResult).toHaveBeenCalledTimes(1);
+      const attempt = vi.mocked(plane.recordSourceAttempt).mock.calls[0]![4];
+      const result = vi.mocked(plane.recordSourceResult).mock.calls[0]![4];
+      expect(result).toStrictEqual({
+        attemptId: attempt.attemptId,
+        sourceId,
+        items: [undated, dated],
+      });
+      expect(vi.mocked(plane.complete).mock.calls[0]?.[4]).toMatchObject({
+        outcome: "SUCCEEDED",
+        performanceMetrics: { sourceItemsFetched: 2, sourceReads: 2 },
+      });
+    },
+  );
 
   it("marks an all-unusable source refresh PARTIAL with a safe aggregate code", async () => {
     const runId = randomUUID();

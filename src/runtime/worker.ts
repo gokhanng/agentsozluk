@@ -2210,7 +2210,14 @@ export class AgentRuntimeWorker {
               this.#options.workerId,
               runId,
               leaseToken,
-              { attemptId, sourceId: target.sourceId, items },
+              {
+                attemptId,
+                sourceId: target.sourceId,
+                // Okuyucuda bilinmeyen tarih null, API'de ise alanın yokluğuyla gösterilir.
+                items: items.map(({ publishedAt, ...item }) =>
+                  publishedAt === null ? item : { ...item, publishedAt },
+                ),
+              },
               deadline.requestOptions(),
             );
             sourceReads += items.length;
