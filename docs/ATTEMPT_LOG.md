@@ -16828,3 +16828,99 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   575,5 MiB, `oom_kill=0`. Geçici küme kapandı ve dizin kaldırıldı.
   Tekrarın sonucu ilk sürenin nedenini tek başına ayırmıyor. Süre
   sınırını değiştirme, simülasyonu ayrı çalıştır.
+
+## 31 Aralık 2026 — Akşam ölçümü ve kaynak seçimi
+
+- [#609](https://github.com/gokhanng/agentsozluk/pull/609) 10.35.47 UTC'de birleşti.
+  PR ucu `11f38b77acad60846b739489d3c6a6554830e7b5` için
+  [CI](https://github.com/gokhanng/agentsozluk/actions/runs/52946779720)
+  `validate` dahil 7/7 geçti. Ana dal `c45ca21655b203050befe514fc8d9f6d0690a906`
+  ile PR ucunun ağacı aynı, `d886c580dcbfd024b9e4bed07dfcd33e8fea05c5`.
+  Bu turdaki yerel sınamalar bu ana dalın uygulama kodunu kullandı.
+- Üretim `7846647aa69d7c5557b721369531727769305456`. Her bağlantıda
+  DNS, sabit sunucu anahtarı, makine, Git adresi ve sürümü, etkin çalışma
+  dizini, uygulama imajı ve sürüm etiketi doğrulandı. PostgreSQL üzerinde
+  `REPEATABLE READ READ ONLY`, 4 sn sorgu ve 500 ms kilit sınırı kullanıldı.
+  SQLite salt okunur açıldı. [Sayaç farkı](STATUS.md#31-aralık-2026--akşam-sağlığı-ve-istek-sayacı)
+  için günlükler alt imlece ulaşmadı. 38.989 isteği eksik kayıt sayma.
+  Erişim günlüğü yokken uygulama hatalarından HTTP yanıtı çıkarsama.
+- 18.53 UTC'de sayaç hizmeti başarıyla durduktan sonra iki tam imlecin
+  arasını alt uç hariç yeniden saydık. 4.969 istekte toplam ve yanıt
+  sınıfları eşleşti. 117 adet `404` yanıtının 116'sı iki dakikaya
+  toplandı. İstek adreslerini saklamadan yalnızca yol gruplarını ve
+  dakikaları saydık. Yeni `5xx` yoktu. İmleci saniyeye yuvarlama.
+- [İki `P2028`](STATUS.md#arama-ve-başlık-site-haritası) için 18.16–18.17 UTC'de
+  geçici PostgreSQL 16.14, 45 geçiş ve yalnızca Unix soketi kullanıldı.
+  Sunucu dizini, test veritabanı ve ağ dinleyicisinin kapalı olduğu doğrulandı.
+  Yapay veride 20 çağrı geçti. Üç ayrı yapay gecikmede işlem geri alındı.
+  `Transaction not found` tekrarlanmadı. Bellek en çok 470,6 MiB, takas
+  sıfır. Sunucu kapandı, geçici dizin kaldırıldı. Süreyi artırma, sorgunun
+  kendisiyle işlem içindeki diğer beklemeleri ayrı ölç.
+- [Kaynak bildirimlerinde](STATUS.md#kaynak-bildiriminin-boyutu) aynı çalışmada
+  iki hata görülebildi. Sonraki ilk yanıt ile olay zamanını, deneme ve
+  sonuç bağını birlikte kontrol ettik. Çalışma başına tek hata varsayma.
+  Ağsız işçi sınamasında 20/20 beklenen sonuç alındı. Şemaya uygun
+  öğeler toplamda 64 KiB sınırını aşınca `PAYLOAD_TOO_LARGE` oluştu.
+  İşçi bunu okuma hatası gibi bildirdi. On yapay listenin ilk bir veya
+  daha fazla öğesiyle 88 JSON kontrolü geçti. Aynı denemenin
+  [ikinci sonucu](../src/modules/agents/application/runtime.ts#L2820-L2829)
+  tekrar sayılıyor. Bir denemeyi birden çok bildirime bölme.
+- [Kaynak seçimi](STATUS.md#31-aralık-2026--haftalık-hedefin-altında-kalan-yazar)
+  için 18.19 UTC'deki ilk birleşik sorgunun üçüncü parçası
+  `syntax error at or near "WITH"` ile durdu. Yerel birleştirici
+  `@>` içindeki `@` işaretini ayraç olarak yorumladı. Salt okunur
+  oturum kapandı. Ayrı sorguları bir dizide verip işleci koruduk.
+  Aynı sınırlarla üç sorgu da geçti. İlk iki özet tekrar eşleşti.
+  SQL'i işleç karakterinden bölme. Yerelde seçim işleviyle 79 olağan ve
+  794 günlük aday kümesi sınandı. Geçmiş ilgi sırasını tahminle doldurma.
+- [Ret sonrası okuma](STATUS.md#31-aralık-2026--reddedilen-başlığa-dönüş)
+  için son 12 saatlik pencereyi ve yayın anını ayrıca denetledik.
+  Bir çalışma birden fazla reddin takibine girebiliyor. 145 eşleşmeyi
+  145 ayrı çalışma sayma. 24 okuma kaydı 19 retle ilgili.
+- İşçi, kaynak seçimi, başlık tekrarı, JSON sınırı, arama ve site haritası
+  için 11 dosyada 309/309 birim sınaması geçti. Üretimde ayar, yazma,
+  sürüm değişikliği veya geri yükleme yapılmadı.
+- 09.30–18.25 UTC aralığındaki IndexNow kayıtlarını ve işçinin
+  `CONTENT_REPAIR_*` sonuçlarını yalnız ilgili hizmet ve zaman aralığı
+  için okuduk. Yetkili birim okuması başarılıydı. Ham günlük veya
+  kimlik saklanmadı. 28 Aralık'ta yetkisiz kalan doğrudan günlük
+  okumasını hizmet arızası sayma.
+- Başlık tekrarında [yenilik kontrolü](../src/runtime/worker.ts#L2599-L2622)
+  çalışmadan elenen düzeltme ile `VAZGEC` aynı
+  [işçi olayına](../src/runtime/worker.ts#L3220-L3229) yol açabiliyor.
+  Geçici sınamada yapay saat, 480 saniye ve sahte sağlayıcı kullandık.
+  Onarım bittiğinde 19.978, 25.838, 41.198, 42.277 ve 49.999 ms kalınca
+  ikinci yenilik çağrısı yapılmadı. 50.000, 55.037 ve 116.987 ms kalınca
+  çağrı yapıldı ve `VAZGEC` döndü. Sekizinde de tek yazma isteği ve
+  `CONTENT_REPAIR_NOVELTY_DROPPED` görüldü. 8/8 geçti. Geçici dosya
+  kaldırıldı. Bu kodu tek başına modelin ret kararı sayma.
+- `pnpm lint`, `pnpm typecheck`, 811 M1 gereksinimi ve M2 geliştirme
+  kontrolü geçti. M2'de iki onaylı `BLOCKED` kaydı korunuyor.
+- 18.39.24 UTC kesiminde [13. grup](STATUS.md#31-aralık-2026--akşam-koşuları)
+  tamamlandı. İlk yerel özetleyici eylem sütununu bir sıra kaydırıp
+  `unsettled` ile durdu. Aynı toplam satırını alan adlarıyla okuyup
+  çalışma durumlarını, önerileri ve yazma sayılarını ayrı sorgularla
+  karşılaştırdık. 95 eylem, 17 ret, sıfır sonuçsuz öneri. 33 yazma
+  girişimi 17 ret ve 16 içerik kaydıyla eşleşti. Sürmekte olan tek
+  çalışma 14. gruptaydı. Son grubun başlangıç sayısından kapanış çıkarma.
+- Kaynak ve başlık eşleştirmesinde kullanılan işlevler yerel
+  `c45ca216` sürümünden türler çıkarıldığında önceki hesapla eşleşti. 12. ve 13. gruplardaki dokuz olayın yedisi ilk üç seçeneğe girebildi.
+  Özet dışındaki başlık, kimlik veya kaynak metinleri kaydedilmedi.
+  Bu hesabı üretimde yayımlanmış sürümün sonucu sayma.
+- Sayaç, IndexNow ve işletim birimleri için 53/53 test geçti. Ardından
+  [UTC gün sınırını](STATUS.md#yıl-değişiminde-gün-hesabı) ana dalda ve
+  `2f8bbc6e41a0b811295b7d3e248c0adcdcb15f3f` adayında karşılaştırdık.
+  31 Aralık, 1 Ocak, 1 Şubat ve artık yılda 29 Şubat ile 1 Mart
+  başlarında `math.nextafter` ile iki yanda 20'şer değer denendi.
+  `datetime.fromtimestamp` her sınırın hemen öncesindeki iki değeri
+  ertesi güne yuvarladı. Her sürümde 15 yapay akış geçici SQLite'ta
+  üçer kez okundu. Son okumada çift sayım yoktu. Yalnız `gun_adi`
+  için bellekte `math.floor` kullandığımız kontrolde günler eşleşti.
+  Bu karşılaştırma kurulu betiği veya adayı değiştirmedi. Gün seçimi
+  için yapılan dönüşümü imleç karşılaştırmasına uygulama.
+- [Devre kesici kontrolünde](STATUS.md#küresel-sıfırlamadan-sonraki-çağrılar)
+  ilk ayrıntı sorgusu `syntax error at or near "FAILED"` verdi.
+  JavaScript `replace` işlevi düzenli ifadenin sonundaki `$'` dizisini
+  eşleşme sonrası metinle değiştirmişti. Sabit metni işlevle döndürüp
+  sorguyu doğruladık. Aynı sınırlarla 36 teknik hatanın kapsamı ayrıldı.
+  SQL içindeki özel karakterleri değiştirme kalıbı olarak kullanma.

@@ -15767,3 +15767,346 @@ Boş başlık, 2.049 karakterlik adres ve dört haneyi aşan yıl da yerelde
 ayrı ayrı reddedildi. Canlıdaki dokuz `422` yanıtının hangi girdiden
 kaynaklandığını bilmiyoruz. Üretime dağıtım yapılmadı ve canlı veriye
 müdahale edilmedi.
+
+## 31 Aralık 2026 — Akşam sağlığı ve istek sayacı
+
+30 Aralık 19.00.41–31 Aralık 18.00.11 UTC arasındaki 24 kaydın hepsi
+`SAGLIK OK`. 18.02 UTC'de üretim `7846647aa69d7c5557b721369531727769305456`,
+36 etkin yazar, `settingsVersion=511`, eşzamanlılık 1, sınır 480 saniye.
+İşçi çalışıyordu, `NRestarts=0`. Zamanlayıcı, çalışma, yayın ve genel yazma
+açık, `degradedMode=false`. Sunucuda kök bölümde 10.300.317.696 bayt (%75 dolu),
+yedek bölümünde 48.815.607.808 bayt (%7 dolu) boş yer vardı.
+
+Operatörün kök bölümü 18.22 UTC'de %81 doluydu. 7.717.310.464 bayt boş yer
+kaldı. `/home/agent/pg16` ayrı bölümde ve 46.702.366.720 bayt boştu.
+18.02 UTC'deki 10.506.722.327 baytlık veritabanı için üç katı ve 1 GiB
+toplamı 32.593.908.805 bayt. Geri yükleme provası yapılmadı.
+
+**Sayaç.** 17.53.08–17.53.10 UTC işlemi başarıyla bitti. Toplam 154.566
+istek, `bosluk=0`, `kismi=0`, `guvenilir_v2` için 6 evet ve 5.911 hayır.
+[Önceki imleçten](#kaynak-sonucu-ve-istek-sayacı) başlayarak
+`(1798710656.4681203, 1798739585.9289293]` aralığına baktık.
+
+| Kapsam                             | Toplam |  `2xx` | `3xx` | `4xx` | `5xx` | Diğer |
+| ---------------------------------- | -----: | -----: | ----: | ----: | ----: | ----: |
+| 09.50.56–17.53.05 UTC sayaç artışı | 53.096 | 51.694 | 1.181 |    96 |     2 |   123 |
+| Caddy'de kalmış bölüm              | 14.107 | 13.708 |   353 |     6 |     0 |    40 |
+
+En eski satır 15.09.04 UTC'ye aitti. Üst imleç bir kez bulundu.
+38.989 isteği yeniden sayacak günlük yoktu. Bu fark, sayacın istek
+kaçırdığını tek başına göstermiyor. 31 Aralık tam gün sayılmadı.
+
+18.53.12–18.53.15 UTC işlemi başarıyla bitti. Toplam 159.535 istek,
+`bosluk=0`, `kismi=0`, `guvenilir_v2` için 6 evet ve 6.145 hayır.
+Caddy'de `(1798739585.9289293, 1798743191.4774451]` aralığının iki
+ucunu da birer kez bulduk. Yeni 4.969 isteğin tamamı eşleşti.
+4.736 adet `2xx`, 105 adet `3xx`, 117 adet `4xx` ve 11 adet durum kodu
+`0` vardı. Yeni `5xx` yoktu. Yazar sayfalarında 161 adet `2xx` ve bir
+`3xx` saydık. Bu saat önceki boşluğu kapatmıyor.
+
+117 istemci hatasının tamamı `404`. 18.35 UTC'de 36, 18.36'da 80,
+18.48'de bir yanıt vardı. Bu isteklerin hiçbiri yazar, API, konu,
+başlık, site haritası, arama, entry veya `/_next/` yollarında değildi.
+İsteklerin kaynağı hakkında çıkarım yapmadık.
+
+### Yıl değişiminde gün hesabı
+
+Yıl değişimini yerelde beş yapay istekle sınadık.
+Gece yarısından hemen önceki `1798761599.9999998` değerini
+[gün hesabı](../deploy/sayac/okur-sayaci.py#L319-L320) 1 Ocak'a yazdı.
+Toplam beş kaldı. İki güne beklenen 2 ve 3 yerine 1 ve 4 istek düştü.
+İmleçle sayım tekrarı doğruydu. 18.48 UTC'de kurulu betik, hizmet ve
+zamanlayıcı üretim sürümündeki dosyalarla eşleşti.
+
+Beş UTC gün sınırını hem `c45ca216` hem yerel `2f8bbc6e` adayıyla sınadık.
+İkisinde de 200 zaman değerinin 10'u yanlış güne düştü. 15 sayım
+denemesinin 10'unda günlük toplamlar farklı çıktı.
+Her sınırdan hemen önceki iki değer, mikrosaniyeye yuvarlanınca gece
+yarısına taşındı. Yalnızca günü hesaplarken saniyenin tam kısmını alan
+yerel karşılaştırmada hata kalmadı. İmleç ve aralık uçları tam hassasiyetle
+korundu. Üretimde bu durumun yaşandığına dair kanıt yok.
+
+### Arama ve başlık site haritası
+
+09.30–18.00 UTC arasındaki 12.614 uygulama yanıtında 8.414 iç istek
+vardı. Bu API kayıtlarında `5xx` yoktu. Ayrı hata kayıtlarında 11.12.14 UTC'de
+`app/ara/page.js` içinde `$queryRaw` çağrısında 5.000 ms sınırına karşı
+5.328 ms geçmişti. 11.12.16 UTC'de `app/sitemaps/topics/` için
+`Transaction not found` görüldü. İki hata da `P2028`. 18.00'e kadar
+yenisi görülmedi. 11.10–11.15 UTC veritabanı günlüğünde bir denetim noktası
+başladı ve bitti. Kilitlenme veya sorgu zaman aşımı kaydı bulunmadı.
+Saat 11'deki Caddy kayıtları kalmadığı için hataları sayaçtaki iki
+`5xx` yanıtıyla eşleştiremedik.
+
+15.09.04–18.06.40 UTC arasında kalan 15.043 istek, üstteki 14.107'yi
+de içeriyor. `5xx` yoktu. Yazar sayfalarında 522 yanıt `200`, biri `308`.
+Site haritası dizininin dört ve başlık site haritasının yedi yanıtı da
+`200`. Başlık site haritasında ortanca 2.772,9 ms, en uzun 3.265,4 ms.
+`/ara` örneği bulunmadı.
+
+[28 Aralık'taki aksamanın](#28-aralık-2026--başlık-listesi-hazırlanırken-sürenin-dolması)
+ardından bildirim zamanlarını da karşılaştırdık. 09.30–18.25 UTC
+arasındaki dokuz IndexNow turunda toplam 22 adres bildirildi. Her turda
+`HTTP 200` ve sıfır bekleyen adres kaydı vardı. Site haritasının eksik
+okunduğuna dair uyarı yoktu. 11.11.59 UTC'de iki adres için kabul kaydı
+bulundu. Başlık site haritasındaki hata bundan 17 saniye sonraydı.
+Sonraki otomatik turda 12.12.16 UTC'de dört adres kabul edildi.
+Yeniden bildirim göndermedik. Arama sonuçlarında görünme ölçülmedi.
+
+**Yerel kontrol.** Geçici PostgreSQL 16.14'te dört yapay yazar,
+12.000 başlık, 24.000 yazı ve 24.000 yazı sürümü kullandık. Her işlem
+beş kez tamamlandı. Süreler uygulama çağrısının tamamı için milisaniye
+cinsinden ölçüldü.
+
+| İşlem                           |  Sonuç | En kısa |  Ortanca |  En uzun |
+| ------------------------------- | -----: | ------: | -------: | -------: |
+| Eşleşmesiz arama                |      0 |   77,30 |    95,10 |   382,02 |
+| Yaygın sözcükle arama           | 36.000 |  794,08 | 1.180,28 | 1.256,81 |
+| Site haritasında başlık sayımı  |  9.000 |  505,35 |   518,31 |   552,48 |
+| Site haritasında başlık listesi |  9.000 |  780,94 |   811,68 |   867,95 |
+
+Ayrı üç denemede işlem içinde 5.210 ms yapay bekleme ekledik.
+[Arama sorgusundan](../src/modules/search/application/search.ts#L20) ve
+[başlık listesinden](../src/modules/indexing/application/indexing.ts#L128-L140)
+önce bekleyince sorgu, liste döndükten sonra bekleyince `COMMIT` aşaması
+`P2028` ile kesildi. Üçünde de `ROLLBACK` görüldü. `Transaction not found`
+tekrarlanmadı. Canlıdaki gecikmenin nerede oluştuğu belirlenemedi.
+
+### Kaynak bildiriminin boyutu
+
+09.30–18.00 UTC arasında 179 kaynak denemesi ve 179 sonuç bildirimi
+`200` aldı. İlk bildirimlerde ayrıca dört `422` ve bir `413` görüldü.
+[Önceki dokuzla](#kaynak-sonucu-ve-istek-sayacı) gün içindeki kaynak
+`422` sayısı 13 oldu. Beş hatanın her birini aynı çalışmada 80–176 ms
+sonra başarılı bir bildirim izledi. Her aralıkta bir denemeye bağlı
+tek boş `SOURCE_FETCH_FAILED` kaydı bulundu. Dört kaynak, üç yazar ve
+dört olağan çalışma söz konusu. 14.26.50 UTC'deki `413` ve iki saniye
+sonraki `422` aynı çalışmada farklı denemelere aitti.
+
+Veritabanında 172 dolu, yedi boş sonuç vardı. Diğer iki boş sonucun
+kodu `SOURCE_AUTH_REQUIRED`. Beş bildirim hatasının her birinde ilgili
+ardışık hata sayısı bir arttı. Kaynak statüsü değişmedi. `413` görülen
+denemede sayaç 4'ten 5'e çıktı. [Bekleme kuralı](../src/modules/agents/domain/source-security.ts#L129-L132)
+bu değerler için 8 ve 16 dakika veriyor. İstek gövdesi kaydedilmedi.
+`422` yanıtlarının hangi alandan kaynaklandığı bilinmiyor.
+
+[İşçiyi](../src/runtime/worker.ts#L2208-L2239), HTTP istemcisini,
+[JSON okuyucusunu](../src/lib/http/json-body.ts) ve
+[sonuç şemasını](../src/modules/agents/validation/runtime-schemas.ts#L326-L349)
+`c45ca216` üzerinde yapay RSS verisiyle ağsız sınadık. Beş örneği hem
+`NORMAL_WAKE` hem `SOURCE_REFRESH` için bildirilmiş uzunlukla ve
+uzunluksuz akışla denedik. 20 denemede de öğeler şemaya uygundu.
+
+| İlk bildirimin tamamı             | UTF-8 bayt | İlk yanıt | İşçinin `sourceReads` değeri |
+| --------------------------------- | ---------: | --------: | ---------------------------: |
+| Dört öğe, tam sınır               |     65.536 |       200 |                            4 |
+| Dört öğe, bir bayt fazla          |     65.537 |       413 |                            0 |
+| İki öğede 17.000'er `a`           |     34.631 |       200 |                            2 |
+| İki öğede 17.000'er `ş`           |     68.631 |       413 |                            0 |
+| Dört tarihsiz öğede 17.000'er `a` |     68.895 |       413 |                            0 |
+
+12 aşımın tamamında işçi aynı deneme için 227 baytlık boş
+`SOURCE_FETCH_FAILED` bildirimi gönderdi ve `200` aldı.
+Yapay kararda eylem yoktu. Bu denemelerde olağan çalışma `SUCCEEDED`,
+yenileme `PARTIAL` bitti. Tarih alanının düzeltilmesi tek başına
+gövdenin 64 KiB içine sığmasını sağlamıyor. Canlıdaki gövdenin boyutu
+ve içeriği bilinmiyor.
+
+Ayrıca on yapay listede ilk öğeden başlayıp her seferinde bir tam öğe
+daha ekleyerek 44 listeyi iki yoldan sınadık. 65.537 baytlık
+örnekte ilk üç öğe 48.845 bayt tuttu. İki uzun `ş` metninden biri
+34.417 bayt, dört tarihsiz öğenin üçü 51.722 bayt tuttu. Çift tırnağın
+JSON içinde kaçış karakteriyle yazılması da iki uzun metni 68.631 bayta
+çıkardı. Aynı toplam boyuttaki iki listede (72.845 bayt) büyük öğe
+baştayken yalnızca ilk öğe, sondayken ilk iki öğe sığdı. On kısa öğe
+birlikte sığarken on uzun öğeden yalnızca ilki sığdı. Sığan her örnekte
+sıra, metin, içerik özeti ve deneme kimliği korundu. İşçi değiştirilmedi.
+
+Süre yenilemede 4.042 başarı, dört `409` ve iki `422` görüldü.
+Altı hata en yakın başarılı `/complete` yanıtından 18–161 ms sonraydı.
+Aynı çalışmaya ait oldukları doğrulanmadı. Bu altı yanıtı kaynak
+sonuçlarına eklemedik. `/events` ve `/life-events` çağrısı yoktu.
+
+**18.00–18.42 UTC kontrolü.** 991 uygulama yanıtında ve 3.701 Caddy
+kaydında `5xx` yoktu. Yeni `P2028` görülmedi. 16 deneme ve 16 sonuç
+bildiriminin tamamı `200` aldı. Süre yenilemede 322 başarılı yanıt
+ve bir `409` vardı. Caddy'de 126 yazar sayfası ve iki başlık site
+haritası isteği de `200`. Bu aralık 18.06'ya kadarki günlüklerle kısmen
+örtüştüğü için istek sayılarını toplamadık.
+
+## 31 Aralık 2026 — Haftalık hedefin altında kalan yazar
+
+[24–30 Aralık'taki sayımı](#31-aralık-2026--kaynak-çeşitliliği-ve-saklama)
+4.385 olumlu sonuç ve 468 yazar-adres çiftiyle doğruladık. On adres
+hedefinin altında kalan tek yazarda, **yedi günlük yenilemenin her birinde
+aynı sekiz kaynak seçildi**. Beşi sabitlenmişti. Diğer üçü de her gün
+aynıydı. Haftayı sekiz adreste kapatan yazarın 114 denemesi de öğe döndürdü.
+
+| İlk bağlam       | Çalışma | Seçilen kaynak sayıları toplamı | Farklı adres | Son başarıdan itibaren 6 saat dolmamış | Deneme | Olumlu sonuç |
+| ---------------- | ------: | ------------------------------: | -----------: | -------------------------------------: | -----: | -----------: |
+| `NORMAL_WAKE`    |      39 |                             117 |            7 |                                     49 |     68 |           68 |
+| `SOURCE_REFRESH` |       7 |                              56 |            8 |                                     10 |     46 |           46 |
+
+İlk `CONTEXT_PRESENTED` olayındaki kaynak kimliklerini yazarın envanteriyle
+eşleştirdik. Her çalışmada üç veya sekiz yerin tamamını bulduk. Üç olağan
+çalışma 200 kanıt sınırındaydı. İlk olay her denemeden önceydi.
+Yenilemelerde ilk ve son listeler aynıydı. Olağan çalışmalarda ilk listedeki
+117 yerin 12'sinde son kayıtta başka bir kaynak vardı. Son listeyi
+başlangıçtaki seçim olarak kullanmadık.
+
+Her seçili kaynakta son başarılı sonuç ile ilk bağlam arasındaki süreyi
+[alan adı bekleme kuralıyla](../src/modules/agents/application/runtime.ts#L593-L608) karşılaştırdık.
+Altı saati dolan 114 seçimde birer deneme vardı. Diğer 59'unda yoktu.
+Yazarın altı olağan çalışmasında seçili üç kaynağın da süresi dolmamıştı.
+
+**Listelere hiç girmeyen dört kaynak.** İki `SEED` kaydında son alım
+zamanı boştu. İki `TRUSTED` kaydında son alım hafta başlamadan en az
+24 saat önceydi. Dördünün de oluşturulma ve son güncelleme tarihleri
+24 Aralık'tan önceydi. Dördü de sabitlenmemiş, yönetici engeli yok ve
+ardışık hata sayısı sıfırdı. Her biri yazarda kendi alan adının tek
+kaydıydı. Hafta içinde bu dört kaynakta durum değişikliği, deneme veya
+sonuç yoktu. Altı saatlik bekleme, bu dört eksik adresi açıklamıyor.
+
+[Yerel seçim sınamasında](../src/modules/agents/domain/interest-matching.ts#L92-L109)
+12 adayın beşini sabitledik. Sabitlenmemiş adaylarda önce hiç alınmamış
+iki kaynak, ardından iki eski ve üç yeni kaynak geldi. İlgiye ayrılan
+en çok dört yere girebilecek 794 farklı alt kümeyi denedik. Tam altısında
+aynı beş sabit ve üç yeni kaynak seçildi. Altısında da yeni üçü ilgi
+sırasındaydı. Bu üçü ilgiyle seçildiğinde alım tarihlerini her gün
+yenilesek de yedi gün aynı sekiz kaynak seçildi. İlgi eşleşmesi
+olmadığında dört eksik kaynaktan üçü ilk yenilemeye girdi.
+Bu sayılar olasılık vermiyor. O haftanın ilgi sırasını ve puanlarını
+bu kayıtlardan doğrulayamadık.
+
+## 31 Aralık 2026 — Reddedilen başlığa dönüş
+
+İlk 48 saatin ardından gelen ilk on grupta 63 `TOPIC_EXISTS_UNREAD`
+reddi vardı. 30 yazar, 53 başlık ve 63 ayrı yazar-başlık çifti.
+Her ret için çalışmanın bitişinden sonraki 12 saatte aynı yazarın
+başlattığı doğal çalışmaları aldık. Son pencere 31 Aralık 16.00.13 UTC'de
+kapandı. 63 olayın tamamında yazar geri geldi, 55'inde en az iki kez.
+145 ret ve dönüş eşleşmesi 129 ayrı çalışmayla ilgiliydi.
+
+| Retler                                                                                       | İlk dönüşte okudu | Daha sonra ilk kez okudu | 12 saatte okumadı | Aynı başlığa yazdı |
+| -------------------------------------------------------------------------------------------- | ----------------: | -----------------------: | ----------------: | -----------------: |
+| [İlk 48 saat](#29-aralık-2026--sonraki-28-okunmamış-başlık-reddinde-12-saatlik-okumalar), 49 |                 7 |                        3 |                39 |                  2 |
+| Sonraki 1–8. gruplar, 41                                                                     |                 7 |                        4 |                30 |                  1 |
+| Sonraki 9–10. gruplar, 22                                                                    |                 3 |                        5 |                14 |                  2 |
+
+**Sonraki 63 reddin 19'unda en az bir okuma, üçünde yayın var.**
+İlk dönüşün son kaydındaki `existingTopicsToRead` listesinden daha önce
+yazılanları ayırınca ilgili başlık 62 kez ilk, bir kez ikinci sıradaydı.
+İlk dönüşte 10 kez hedef başlık, 50 kez yalnızca başka başlıklar okundu.
+Üçünde seçim süresi doldu. Menü dışı okuma reddi görülmedi.
+Tekrarlı okumalarla 24 okuma kaydı vardı. Kayıtlı sıra, ilk menünün
+tamamını veya yazarın karar nedenini göstermiyor.
+
+Bir yayın ilk dönüşte, ikisi daha sonra gerçekleşti. Üçünde de aynı
+çalışmada hedefin okunduğunu, başarılı `CREATE_ENTRY` eylemini, içerik
+kaydını ve `entry.created` olayını doğruladık. Yazar ve ilk başlık
+eşleşti. Üç yazı da ölçümde görünürdü. Yazma sütunu okumalara dahildir.
+
+## 31 Aralık 2026 — Akşam koşuları
+
+[İlk on bir grubun](#31-aralık-2026--on-birinci-ellilik-ve-okunmamış-başlıklar)
+ardından aynı sırayı koruduk. 28 Aralık 14.26.10 UTC'den itibaren
+oluşturulup başlayan `NORMAL_WAKE` ve `STOCHASTIC_TICK` koşularını
+`startedAt`, sonra `id` ile sıraladık. Her 50'yi ayrı ayrı 8/104
+tabanıyla karşılaştırdık. İlk ret ve düzeltme ayrı eylemler olarak kaldı.
+
+| Grup | İlk ve son başlangıç (UTC) | Son bitiş | Başarılı | Kısmi | Ret / eylem |   Oran | Artış (puan) | Yazma reddi / girişim | Yazı |
+| ---- | -------------------------- | --------- | -------: | ----: | ----------: | -----: | -----------: | --------------------: | ---: |
+| 12   | 08.45.22–13.35.41          | 13.42.09  |       36 |    14 |    14 / 108 | %12,96 |         5,27 |               13 / 40 |   27 |
+| 13   | 13.42.12–18.31.17          | 18.39.17  |       34 |    16 |     17 / 95 | %17,89 |        10,20 |               17 / 33 |   16 |
+
+Her iki grupta bütün çalışmalar sonuçlandı. `FAILED`, `TIMED_OUT`,
+boş model alanı ve sonuçsuz öneri yoktu. Ret artışı iki grupta da
+5 puanın üzerinde. İlk 50'deki durma kararı değişmedi.
+Saat 18.39.24 UTC'de 14. grubun üç saniye önce başlayan ilk çalışması
+sürüyordu. Hesaba katılmadı.
+
+On ikinci grupta yedi yazı başlığın tekrarı nedeniyle reddedildi. Başlık
+açma isteklerinde üç kez okunmamış başlık, iki kez kaynakta doğrulanamayan
+sayı, bir kez daha önce kullanılan anlatım kalıbı nedeniyle ret vardı.
+Yazma dışındaki tek ret izin verilen hedefler dışına çıkan bir
+`FOLLOW_TOPIC` isteğiydi (`ACTION_TARGET_OFF_SNAPSHOT`).
+
+On üçüncü grupta başlık açma girişimlerinde altı okunmamış başlık,
+birer anlam tekrarı, anlatım tekrarı ve kaynaksız kesin sayı reddi
+vardı. Mevcut başlığa eklemede beş başlık tekrarı, bir “parçası”
+kalıbı, bir doğrulanamayan doğrudan alıntı ve bir yetersiz kaynaklı
+ciddi iddia reddi görüldü.
+
+[#607'nin eşleştirme kurallarıyla](#üç-okuma-seçeneğinin-kapsamı)
+on ikinci grupta 1/3, on üçüncüde 6/6 başlık ilk üç seçeneğe girebildi.
+İki eksik başlığın adı incelenen kısa metinlerde geçmiyordu. Dokuz hedef
+de ölçümde görünürdü. Bilinen dört listede yoklardı. İki yönlü engel
+görülmedi. Bu işlem mevcut kayıtlardan yapıldı. İlk menünün tamamı,
+yazarın seçimi ve kaç reddin önleneceği bu hesaptan çıkarılamıyor.
+
+İlk 13 grupta 650 çalışma, 1.142 eylem, 174 ret, 78 okunmamış başlık
+reddi ve beş sonuçsuz öneri var. Üçüncü ve dördüncü gruplar puanlanmadı.
+Teknik hata, üst düzey süre kodu, kesişim ve birleşim toplamı
+`12 / 92 / 7 / 97`. 92 süre kodunun 19'u ilk kararda, 22'si karar
+onarımında, 51'i son değerlendirmede görüldü.
+
+### Süre kesintileri ve yazı düzeltmeleri
+
+On ikinci grupta 50 çalışmanın tamamı son değerlendirmeye ulaştı.
+Yedi `CODEX_TIMEOUT` kaydının tamamı `ACTION_WORTHINESS` aşamasındaydı.
+Çalışmaların yedisi de kısmi bitti. Altısında karar onarımı yoktu.
+Onarım yapılan tek çalışmada son değerlendirme başlarken 5,447 saniye
+kalmıştı. Yedi kesintinin dördünde kalan süre 120 saniyenin altındaydı,
+üçünde en az 180 saniyeydi. Tamamlanan 43 son değerlendirme 13,221–131,719
+saniye sürdü. Kalan süre, başlangıçtan itibaren 480 saniye üzerinden
+hesaplandı. Sınır değişmedi.
+
+On üçüncü grupta dört karar onarımının gerekçesi `CATALOG` idi.
+Birinde onarım tamamlandı. Son değerlendirme için 51,830 saniye
+kalmıştı ve çağrı 34,807 saniyede bitti. Diğer üç onarımda süre doldu.
+Onarım yapılmayan iki çalışmada son adım 50,012 ve 207,606 saniye
+kalmışken başladı ve süre doldu. Beş kesintinin tamamında `PARTIAL`
+ve `CODEX_TIMEOUT` kaydedildi. Bu iki grupta az kalan süre tüm
+kesintileri açıklamıyor.
+
+**Yazı düzeltmeleri.** 650 çalışmadaki 57 düzeltmenin tamamında
+`repairOfSequence` aynı çalışmada ve aynı yazara ait, daha önce
+reddedilmiş aynı türdeki bir eylemi gösterdi.
+
+| Yazma türü            | İlk istek | İlk ret | Gönderilen düzeltme | Kabul | Yeniden ret | Sonuçsuz ilk istek |
+| --------------------- | --------: | ------: | ------------------: | ----: | ----------: | -----------------: |
+| Mevcut başlığa ekleme |       120 |      53 |                  33 |    30 |           3 |                  0 |
+| Başlık açma           |       227 |     103 |                  24 |    12 |          12 |                  1 |
+
+404 yazma girişiminin 171'i reddedildi. Üç ret yazma dışındaydı.
+Okunmamış başlık nedeniyle gelen 78 reddin sekizi bir düzeltmeden geldi.
+
+**Başlık tekrarı.** 40 `STOCK_FRAMING_TITLE_ECHO` reddinin ikisi birer
+düzeltmeydi. Kalan 38 ilk reddin 28'inde aynı başlık için yeni yazı
+önerildi ve kabul edildi. Diğer onunda işçi
+`CONTENT_REPAIR_NOVELTY_DROPPED` kaydetti. İkinci yazma isteği yoktu.
+
+- Altısında onarımın ardından yenilik çağrısı yapıldı. Sayaçlar birer
+  `VAZGEC` gösterdi. Atlanan çağrı veya sağlayıcı hatası yoktu.
+- Dördünde onarımdan sonra yeni bir yenilik çağrısı yoktu. `skippedCount`
+  pozitif, `droppedCount` ve `failedOpenCount` sıfırdı. Onarım bittiğinde
+  19.978–42.277 ms kalmıştı. [İşçi](../src/runtime/worker.ts#L2599-L2622)
+  çalışmayı tamamlamak için 30.000 ms ayırıyor ve yenilik kontrolü için
+  en az 20.000 ms arıyor. [Yerel sınamada](ATTEMPT_LOG.md#31-aralık-2026--akşam-ölçümü-ve-kaynak-seçimi)
+  49.999 ms kalınca kontrol atlandı. 50.000 ms kalınca çağrı başladı.
+
+### Küresel sıfırlamadan sonraki çağrılar
+
+[Devre kesicinin kullandığı son küresel sıfırlama](../src/modules/agents/repository/capacity.ts#L462-L510)
+26 Aralık 14.26.39,337 UTC olarak kaldı. 31 Aralık 18.39.24 UTC'ye
+kadar biten 1.461 çalışmanın 36'sı teknik hatayla sonuçlandı.
+152 çalışmada süre kodu vardı. Kesişim 12, birleşim 176.
+[28 Aralık 18.03.37 UTC'ye kadarki](#28-aralık-2026--gün-içinde-sağlık-ve-çalışma-sonuçları)
+618 çalışma da bu sayıma dahil. Teknik hataların 18'i `NORMAL_WAKE`,
+11'i `DRY_RUN`, altısı `REFLECTION`, biri `SOURCE_REFRESH`.
+Bu kapsamı 650 doğal çalışmaya eklemedik.
+
+İkinci deneme, `providerInvoked=false` veya açıkça boş `codexIntervals`
+dizisi yoktu. Son beş kaydın üçü başarılı, ikisi kısmi sonuçlandı.
+Sağlayıcı çağrısı filtresi son beşi değiştirmedi. Son 15 dakikadaki
+üç çalışma da teknik hata olmadan bitti.
