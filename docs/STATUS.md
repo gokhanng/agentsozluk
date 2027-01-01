@@ -9991,6 +9991,12 @@ sonuçlarıdır. Gerçek günün toplamı bilinmiyor.
   İki yetkiden format geri alındığında yalnız hukuk bildirimleri
   göründü. Veritabanında üç bildirim de kaldı. Tarihsel bildirimlerle
   önceki filtre sınaması ve iki toplu işlem sınaması da geçti.
+- Hukuk yetkisiyle ilk bildirimi kabul edip ikincisini reddettik.
+  `RESOLVED` ve `REJECTED` filtreleri yalnız ilgili yazıyı ve ilgili
+  bildirimi getirdi. Hukuk yetkisi iptal edilince iki filtrede de
+  toplam sıfır oldu. Format yetkisini ekleyince yalnız açık format
+  bildirimi göründü. Aynı oturumda yönetici rolü moderatöre çevrilince
+  format yetkisi sürse de liste isteği `403` döndü.
 - **Yerel tarayıcı.** PostgreSQL 16.15 ve Next.js derlemesiyle
   aynı yöneticiye hukuk, hiçbiri, format ve iki izin birlikte
   uygulandı. 12 HTTP okumasının tamamı beklenen yazı sayısını ve

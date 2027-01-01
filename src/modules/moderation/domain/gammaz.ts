@@ -95,7 +95,7 @@ export function reportStatusLabel(status: string): string {
     case "REJECTED":
       return "Reddedildi";
     case "NONE":
-      return "Görebildiğim bildirim yok";
+      return "Erişebildiğiniz bildirim yok";
     default:
       return status;
   }
