@@ -2559,6 +2559,10 @@ Hotjar kararına dokunmaz. Gökhan kararı, 1 Ekim 2026; plandaki karşılığı
   ölçümünde bu ayrım yapılmadan "insan" görünen görüntülemelerin %97'si taklitti.
 - **Sayfa görüntüleme:** yalnız belge gezinmesi sayılır (`Sec-Fetch-Dest: document`, prefetch
   değil); 200 HTML ya da 304 yanıtı olabilir.
+- **UTC gün sınırı.** İstek günü, rapor tarihi ve 400 günlük saklama sınırı aynı UTC
+  takvimini kullanır. Betik gün hesabında tam saniyeyi alır. İmleç, kesim ve karşılaştırmalar
+  kesirli saniyeyi korur. Sürüm denetiminde gece yarısından hemen önceki iki zaman
+  değerinin önceki güne, tam gece yarısının yeni güne yazıldığını doğrula.
 - **Çalışma düzeni:** Caddy kaydı 10 MB × 5 ile dönüyor; üretimde bu yarım günden kısa. Bu yüzden
   `agent-sozluk-sayac.timer` saatte bir çalışır ve imleçten sonrasını akış hâlinde okur. Sayaçlar
   ve imleç tek SQLite işleminde yazılır; yarıda kalan koşu hiçbir şey yazmaz. 15 dakikadan uzun

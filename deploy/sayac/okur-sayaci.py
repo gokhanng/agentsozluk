@@ -54,6 +54,7 @@ from __future__ import annotations
 import fcntl
 import ipaddress
 import json
+import math
 import os
 import re
 import signal
@@ -316,8 +317,14 @@ def basliklar(h: dict, ad: str) -> list:
     return []
 
 
+def utc_gunu(ts: float) -> date:
+    # fromtimestamp mikrosaniyeye yuvarlarken gece yarısını aşabilir.
+    # Yalnız takvim günü için kesri at. İmleç ve aralıklar tam hassasiyette kalır.
+    return datetime.fromtimestamp(math.floor(ts), timezone.utc).date()
+
+
 def gun_adi(ts: float) -> str:
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+    return utc_gunu(ts).isoformat()
 
 
 class Toplayici:
@@ -512,6 +519,7 @@ def gunler_arasi(bas: str, bit: str) -> list[str]:
 
 def topla() -> int:
     simdi = float(os.environ.get("SAYAC_SIMDI") or time.time())
+    saklama_siniri = (utc_gunu(simdi) - timedelta(days=SAKLAMA_GUN)).isoformat()
     db = baglan()
     imlec = imlec_al(db, simdi)
     # Dolu veritabanında imleç yok ya da bozuksa geriye bakan pencere zaten sayılmış satırları
@@ -560,10 +568,7 @@ def topla() -> int:
         son_veri = db.execute(
             "SELECT max(g) FROM (SELECT max(gun) AS g FROM gun UNION ALL SELECT max(gun) FROM sayac)"
         ).fetchone()[0]
-        en_eski = (datetime.fromtimestamp(simdi, timezone.utc) - timedelta(days=SAKLAMA_GUN)).strftime(
-            "%Y-%m-%d"
-        )
-        bosluk_gunleri = gunler_arasi(min(max(son_veri, en_eski), bugun), bugun)
+        bosluk_gunleri = gunler_arasi(min(max(son_veri, saklama_siniri), bugun), bugun)
 
     db.execute("BEGIN IMMEDIATE")
     try:
@@ -607,11 +612,8 @@ def topla() -> int:
             # repr kayıpsızdır: float(repr(x)) == x (Astra, 2 Ekim).
             db.execute("INSERT OR REPLACE INTO durum VALUES ('imlec', ?)", (repr(son),))
         db.execute("INSERT OR REPLACE INTO durum VALUES ('caddy', ?)", (kimlik,))
-        sinir = (datetime.fromtimestamp(simdi, timezone.utc) - timedelta(days=SAKLAMA_GUN)).strftime(
-            "%Y-%m-%d"
-        )
-        db.execute("DELETE FROM sayac WHERE gun < ?", (sinir,))
-        db.execute("DELETE FROM gun WHERE gun < ?", (sinir,))
+        db.execute("DELETE FROM sayac WHERE gun < ?", (saklama_siniri,))
+        db.execute("DELETE FROM gun WHERE gun < ?", (saklama_siniri,))
         db.execute("COMMIT")
     except BaseException:
         db.execute("ROLLBACK")
@@ -663,7 +665,7 @@ def guvenilir_metni(g: dict) -> str:
 
 def rapor(gun_sayisi: int) -> int:
     simdi = float(os.environ.get("SAYAC_SIMDI") or time.time())
-    bugun = datetime.fromtimestamp(simdi, timezone.utc).date()
+    bugun = utc_gunu(simdi)
     db = baglan()
 
     def al(gun: str, alan: str) -> dict[str, int]:

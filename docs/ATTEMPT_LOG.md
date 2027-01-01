@@ -16981,3 +16981,76 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   Ayrıca `pnpm requirements:check` 3/3 ve `pnpm requirements:m2:check:development`
   sıfır hatayla geçti. İki onaylı `BLOCKED` kaydı korunuyor. Bu kontroller
   M2 kabul kapılarını kapatmıyor.
+
+## 1 Ocak 2027 — Akşam ölçümü ve sayacın UTC gün sınırı
+
+- [#611](https://github.com/gokhanng/agentsozluk/pull/611) 07.20 UTC'de birleşti.
+  `8f58427c859a9ab6b92f73848b3ea28ef41e2104` için `validate` dahil 7/7 kontrol
+  geçti. Ana dal `92879278e136c9b47138629bdb3927068e605624` ile aynı ağaç
+  doğrulandı. Yerel takvim düzeltmesinin tabanı bu ana dal.
+- Süreli yetki kapsamında üretim `7846647aa69d7c5557b721369531727769305456`
+  yalnız okundu. Her bağlantıda DNS, ED25519 anahtarı, makine adı, depo, SHA,
+  Compose dosyası, seçilen işçi sürümü, çalışan imaj ve üretim etiketi doğrulandı.
+  PostgreSQL `REPEATABLE READ READ ONLY`, sorgu sınırı 4 saniye, kilit sınırı
+  500 ms. SQLite `mode=ro`. Adres, içerik ve kimlikler kaydedilmedi.
+  Kurulum, veri değişikliği, elle sıfırlama ve yeniden başlatma yapılmadı.
+- [Geceki uyarı](STATUS.md#1-ocak-2027--akşam-sağlığı-ve-istek-sayacı)
+  için yedi bitişi ve 11 `CODEX_USAGE_LIMITED` hatasını tekrar doğruladık.
+  Kritik uyarılar 01.14'te kapandı. Son küresel `breaker.reset` yine
+  26 Aralık 14.26.39,337 UTC. Ardından 1 Ocak 18.00'e kadar biten 1.726
+  çalışmada 51 teknik hata ve 181 süre kodu vardı. Kesişim 16, birleşim 216.
+  Çağrısız çalışma görülmedi. Bakım ve denemeleri doğal gruplara katma.
+- [Kaynak sonuçlarında](STATUS.md#aynı-kaynak-adresine-yapılan-bildirimler)
+  1,5 saniyelik aralık 60 kayıtta iki başarılı yanıta denk geldi.
+  Zaman yakınlığıyla seçim yapmadık. Aynı çalışmadaki denemelerin ve
+  sonuçların sırasını, kaynak, yazar, `attemptId` ve neden olayı bağını
+  denetledik. Her sonuç için ilgili deneme yanıtı, olay zamanı ve başarılı
+  sonuç yanıtı sıralıydı. 549/549 eşleşti. 11 doğrulama hatasında da ilk
+  ret ile başarılı boş yanıt arasında bir sonuç kaydı vardı. Başarılı HTTP
+  yanıtından dolu sonuç çıkarma. Farklı yazarların bekleme sürelerini birleştirme.
+- [16. grupta](STATUS.md#yazı-düzeltmesi-sırasında-bekleyen-oy) yazı düzeltmesi
+  56,183 saniye kala başladı. Çağrı kesilmiş olmasına rağmen üst kod
+  `RUNTIME_TIMEOUT` idi. Yalnız `CODEX_TIMEOUT` filtresi bu olayı kaçırıyor.
+  Oy önerisinin durumunu, ilgili olayları, ölçülen oy sayısını, aynı çalışmanın
+  yürütme yanıtını, çıkış olayını ve oy satırını ayrı kontrol ettik.
+  Birinci eylemin reddini ikinci eylemin sonucu sayma.
+- [Dönüş ölçümünde](STATUS.md#on-dördüncü-grupta-okuma-ve-yayın) 13 grubun
+  önceki 187 eşleşmesi ve 21 okuma olayı doğrulandı. 14. grubun yedi dönüşü
+  eklendi. Tek bir hedefin üç okumasını üç ayrı ret gibi sayma.
+  Eşleştirici için ana daldaki `normalizeTopicTitle` ve `sourceTopicTerms`
+  işlevleri bellekte çalıştırıldı. 12–14. grupların önceki sonuçları eşleşti.
+- [Gün hesabında](STATUS.md#sayaçta-utc-günü-ve-saklama-sınırı) Python
+  `datetime.fromtimestamp`, gece yarısından hemen önceki iki damgayı ertesi
+  güne yuvarladı. Node 22.23.1 ve pnpm 10.34.5 ile ana dal ve
+  `2f8bbc6e41a0b811295b7d3e248c0adcdcb15f3f` adayının geçici kopyasında üç
+  yeni sınama da önce başarısız oldu. Önceki günün sayımında
+  `expected undefined to be 2`, saklama sınırında `expected undefined to be 1`
+  görüldü. Tek günlük rapor da 31 Aralık yerine 1 Ocak'ı gösterdi.
+  Gün seçerken `math.floor` kullandık. Bozuk imleç ve saklama hesabı aynı
+  tarihe bağlandı. İmleci, karşılaştırma uçlarını veya veriyi yuvarlama.
+- Yerel betiğin SHA-256 değeri `500d7a3a5f6b9da7f83cff38ee2f0fb3854386fc5854ce7e76096e5cffce7f64`.
+  [Adayın](#26-aralık-2026--sayaç-geçiş-gününün-korunması) rapor işlevinde
+  bağlantı dışarıdan geliyor. Bu yüzden ilk yama bağlamı eşleşmedi.
+  Çevre satırını adayla hizalayıp eklenen ve kaldırılan tüm satırları
+  karşılaştırdık. Geçici aday betiği `68b179a645bdf2ff693b692a9bd1a2e7c0b0e33fc1db09e519bef498419fa25d`.
+  İki kopyada da 31 Aralık 2026, 1 Ocak ve 1 Şubat 2027, 29 Şubat ve
+  1 Mart 2028 sınırlarında geçici SQLite ve sahte Docker kullanıldı.
+  İmleç, kesim, tekrar ve gün toplamları doğrulandı. Yerel adayın kendi
+  kaydı ve beş dakikalık zamanlayıcı değişmedi. Bu sınama bağımsız
+  incelemenin veya yedi tam üretim gününün yerini tutmaz.
+- Aynı beş sınırda ana daldaki saatlik betikle bir yapay istek sayıp
+  geçici SQLite yedeği aldık. Düzeltmeyle önceki gün üç, yeni gün iki
+  istek oldu. Eski betikle tekrar okumak imleci ve toplamları değiştirmedi.
+  Yerel yedeği geri alıp düzeltilen betikle yeniden sayınca 5/5 örnekte
+  aynı imleç, aynı toplamlar ve `quick_check=ok` görüldü. Gate 12 için
+  ayrı PostgreSQL provası gerekiyor.
+- İşçi, kararlar, kaynak, işletim ve belgeler için 29 dosyada 694/694,
+  `requirements:check` 3/3 geçti. `requirements:m2:check:development`
+  464 etkin `PASS`, iki onaylı `BLOCKED`, sıfır `FAIL` verdi.
+- Tüm yerel kayıtları okuyan `security:scan-secrets`, [30 Aralık'ta
+  ayrılan iki kayıt](#30-aralık-2026--yedek-diski-okunmamış-başlıklar-ve-süre-kontrolleri)
+  için yine `CREDENTIAL_ASSIGNMENT` döndürdü. `145e14b0` ve `1603e3a1`
+  içindeki `tests/unit/agents/decision-batch.test.ts:46` test sabiti yalnız
+  `refs/t3` altındaki geçmişte yer alıyor. İki kayıt da ana dalın ve bu
+  dalın tabanının dışında. Yerel geçmişi silme ve tarayıcıyı gevşetme.
+  Yayımlanacak geçmişi tüm uzak dallar ve etiketlerle ayrı kopyada denetle.
