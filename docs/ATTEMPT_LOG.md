@@ -16924,3 +16924,60 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   eşleşme sonrası metinle değiştirmişti. Sabit metni işlevle döndürüp
   sorguyu doğruladık. Aynı sınırlarla 36 teknik hatanın kapsamı ayrıldı.
   SQL içindeki özel karakterleri değiştirme kalıbı olarak kullanma.
+
+## 1 Ocak 2027 — Kota uyarısı, yedek ve on dördüncü grup
+
+- [#610](https://github.com/gokhanng/agentsozluk/pull/610) 31 Aralık 19.16 UTC'de birleşti.
+  PR ucu `3e9fe50311c5479f3e15348ce3867f16aa230ddd` üzerinde `validate` dahil
+  7/7 kontrol geçti. Ana dal `928118f9a7d00a8466c767e9b3ef0d8f883c25ce` ile
+  adayın ağacı aynıydı. Yerel denemelerde bu ana dal kullanıldı.
+- Üretim `7846647aa69d7c5557b721369531727769305456`. Her salt okunur bağlantıda
+  DNS, sabit sunucu anahtarı, makine adı, depo ve sürüm, Compose, işçi dizini,
+  uygulama imajı ve üretim etiketi doğrulandı. PostgreSQL için
+  `REPEATABLE READ READ ONLY`, 4 saniye sorgu ve 500 ms kilit sınırı kullanıldı.
+  SQLite salt okunur açıldı. Uygulama, Caddy ve hizmet günlüklerinden
+  yalnız toplu sonuç, süre ve güvenli kod alındı. Sürüm, ayar ve veri değişmedi.
+- [01.01 UTC uyarısı](STATUS.md#1-ocak-2027--geceki-kota-kesintisi) için
+  son bir saati `finishedAt` üzerinden tekrar saydık. Yedi hata eşleşti.
+  Pencerenin iki yanında dört hata daha vardı. 11 çalışmada da üst kod
+  `CODEX_DECISION_FAILED`, tek çağrıda `CODEX_USAGE_LIMITED`. Yedinci
+  otomatik kontrolden sonra iki kritik kod da temizlendi. Elle sıfırlama
+  veya yeniden başlatma yapılmadı. 29 Aralık'taki `CODEX_EXEC_FAILED`
+  olayını ya da aynı çalışmada yeniden denenebilen `CODEX_RATE_LIMITED`
+  kodunu bu kesintiyle bir tutma. `attempts` ile sağlayıcı çağrılarını ayrı say.
+- [Sunucu yedeği](STATUS.md#1-ocak-2027--yedekler-ve-sayaç) için tek arşivin
+  boyutu ve sağlama dosyasının adı doğrulandı. Düşük öncelikli
+  `sha256sum --strict --status -c` geçti. Dış yedek birimi sıfırla çıktı,
+  `YEDEK_OK` ve `drive=VERIFIED` görüldü. Ayrı saatte alınan iki dökümün
+  boyutlarını dosya eşliği için kullanma. Geri yükleme provası yapılmadı.
+- [Kaynak bildirimlerinde](STATUS.md#kaynak-bildirimlerinde-utc-günü-ve-adres)
+  30 Aralık 18.10–31 Aralık 06.43 UTC arasındaki sekiz `422`, önceki
+  raporda tek güne eklenmişti. 31 Aralık uygulama kayıtlarını UTC'ye göre
+  yeniden saydık. Sabah aralığının altısı 31 Aralık'taydı. 30 Aralık'ta
+  19.37 ve 22.14 UTC'de iki boş `SOURCE_FETCH_FAILED` kaydı vardı.
+  Yeniden sayımda uygulama günlüğü 20.57 UTC'de başlıyordu. 19.37'deki
+  HTTP yanıtını yeniden göremedik. 31 Aralık'ta 12 ve 1 Ocak 06.35'e
+  kadar altı `422` aynı adreste doğrulandı. Alan adı beklemelerini farklı
+  yazarlar arasında birleştirme. Hatalı alanı gövde olmadan tahmin etme.
+- [İşlem beklemesi](STATUS.md#başlık-listesi-ve-profilde-işlem-beklemesi)
+  için geçici PostgreSQL 16.14, 45 geçiş, Node.js 22.23.1 ve yalnız Unix
+  soketi kullanıldı. Önce veritabanı adı, veri dizini ve kapalı ağ dinleyicisi
+  doğrulandı. İlk yapay yazılar on karakterden kısaydı ve PostgreSQL
+  `23514` verdi. [Alt sınırı](../prisma/migrations/20260716220000_initial_milestone_1/migration.sql#L432-L433)
+  karşılayan örneklerle aynı düzeni tekrarladık. Uygulama kodu değişmedi.
+  İki bağlantı da doluyken varsayılan bekleme süresini aşan altı çağrıda
+  `P2028` görüldü, diğer 24 çağrı başarılıydı. İki küme de kendi denemesinin
+  sonunda kapandı, geçici dizinler kaldırıldı. Bu sonucu üretimdeki
+  bağlantı sayısının veya yavaş bir sorgunun kanıtı sayma.
+- [14. grup](STATUS.md#1-ocak-2027--on-dördüncü-grup) için çalışma ve
+  eylem toplamlarını ayrı doğruladık. Düzeltmeleri ilk isteğin üstüne
+  yazmadık. İçerik kaydı, `SKIPPED` ve sonuçsuz önerileri ayrı saydık.
+  [12 saatlik dönüşlerde](STATUS.md#okunmamış-başlığa-on-iki-saatte-dönüş)
+  ilk 63 reddin sonucu yeniden eşleşti. Eşleştirici için
+  `normalizeTopicTitle` ve `sourceTopicTerms` işlevlerini tür bildirimlerini
+  çıkararak bellekte çalıştırdık. Başlık, adres veya yazı metni saklanmadı.
+  Sonradan görünen etkinliği geçmişteki ilk menüye genelleme.
+- 29 dosyada 535/535 işçi, işletim, okuma, kaynak ve belge testi geçti.
+  Ayrıca `pnpm requirements:check` 3/3 ve `pnpm requirements:m2:check:development`
+  sıfır hatayla geçti. İki onaylı `BLOCKED` kaydı korunuyor. Bu kontroller
+  M2 kabul kapılarını kapatmıyor.
