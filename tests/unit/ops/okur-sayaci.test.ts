@@ -388,6 +388,45 @@ describe("çerezsiz okur sayacı", () => {
     expect(gun("2026-10-03").sayac.sayfa?.insan).toBe(1);
   });
 
+  describe("UTC yıl sınırı", () => {
+    const gece = Date.UTC(2027, 0, 1) / 1000;
+    // Bu tarihte ardışık iki IEEE 754 zaman damgası arasında 2⁻²² saniye var.
+    const adim = 2 ** -22;
+    const son = gece - adim;
+
+    it("son iki kesirli isteği eski yılda tutar ve tekrarda imleci tam hassasiyetle kullanır", () => {
+      const kayit = [gece - 2 * adim, son, gece, gece + adim].map((ts) => satir({ ts }));
+      const db = path.join(dizin, "veri", "sayac.db");
+      expect(calistir(kayit, son).status).toBe(0);
+      expect(Number(durumOku(db, "imlec"))).toBe(son);
+      expect(gun("2026-12-31").sayac.istek?.toplam).toBe(2);
+      expect(gun("2027-01-01").sayac.istek).toBeUndefined();
+      expect(calistir(kayit, gece).status).toBe(0);
+      expect(gun("2027-01-01").sayac.istek?.toplam).toBe(1);
+      expect(calistir(kayit, gece + adim).status).toBe(0);
+      expect(calistir(kayit, gece + 60).status).toBe(0);
+      expect(Number(durumOku(db, "imlec"))).toBe(gece + adim);
+      expect(gun("2026-12-31").sayac.istek?.toplam).toBe(2);
+      expect(gun("2027-01-01").sayac.istek?.toplam).toBe(2);
+    });
+
+    it("rapor dönemini ancak gece yarısında değiştirir", () => {
+      expect(calistir([satir({ ts: gece - 10 })], son).status).toBe(0);
+      expect(calistir(null, son, "rapor 1").stdout).toContain("dönem (2026-12-31 – 2026-12-31)");
+      expect(calistir(null, gece, "rapor 1").stdout).toContain("dönem (2027-01-01 – 2027-01-01)");
+    });
+
+    it("saklama sınırındaki günü gece yarısından önce silmez", () => {
+      const eski = Date.UTC(2025, 10, 26, 12) / 1000; // 31 Aralık 2026'dan 400 gün önce
+      const kayit = [satir({ ts: eski })];
+      expect(calistir(kayit, eski).status).toBe(0);
+      expect(calistir(kayit, son).status).toBe(0);
+      expect(gun("2025-11-26").sayac.istek?.toplam).toBe(1);
+      expect(calistir(kayit, gece).status).toBe(0);
+      expect(gun("2025-11-26").sayac).toEqual({});
+    });
+  });
+
   it("uzun boşlukta aradaki bütün günleri işaretler (Astra, 2 Ekim)", () => {
     calistir([satir({ ts: T0 - 10 })], T0);
     const sonra = T0 + 2 * 86400;
