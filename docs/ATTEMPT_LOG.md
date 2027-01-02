@@ -17054,3 +17054,76 @@ agent-sozluk-caddy-1` üzerindedir ve `sayac.db` tabloları `durum`, `sayac`, `g
   `refs/t3` altındaki geçmişte yer alıyor. İki kayıt da ana dalın ve bu
   dalın tabanının dışında. Yerel geçmişi silme ve tarayıcıyı gevşetme.
   Yayımlanacak geçmişi tüm uzak dallar ve etiketlerle ayrı kopyada denetle.
+
+## 2 Ocak 2027 — Yedekler, iş alma ve doğal çalışmalar
+
+- [#612](https://github.com/gokhanng/agentsozluk/pull/612) 1 Ocak 18.50.35 UTC'de
+  birleşti. `e03c4602f5fdd9418763aa9c0e41e6ee398bb240` için `validate` dahil
+  7/7 denetim geçti. Ana dal `56ad8dc7c6ae4afed5e74d883f500a4fd97a97de`
+  ile ağaç aynı. Yerel denemelerde bu ana dal kullanıldı.
+- Süreli yetkiyle üretim `7846647aa69d7c5557b721369531727769305456`
+  salt okunur incelendi. Her bağlantıda DNS, ED25519 anahtarı, makine, depo,
+  SHA, Compose, işçi sürümü, çalışan imaj ve üretim etiketi doğrulandı.
+  PostgreSQL işlemleri `REPEATABLE READ READ ONLY`, sorgu sınırı 4 saniye,
+  kilit sınırı 500 ms. SQLite `mode=ro`. Ham istek, kaynak, metin ve kimlik
+  saklanmadı. Üretime yazılmadı. Dağıtım, elle yeniden başlatma, sıfırlama,
+  geri yükleme ve temizlik yapılmadı.
+- [Sunucu yedeği](STATUS.md#2-ocak-2027--yedekler-ve-sayaç) için tek arşiv
+  ve ona ait tek satırlık kayıt doğrulandı. Düşük öncelikle
+  `sha256sum --strict --status -c` başarılı oldu. Dış kopyanın hizmet sonucu
+  ve Drive doğrulaması ayrı okundu. Bu iki dökümün boyutunu birbirinin
+  sağlaması olarak kullanma. Caddy günlükleri 05.31 UTC'den öncesini
+  kapsamıyordu. 06.40 ve 06.55 UTC kesimlerindeki 8.976 ve 3.259 isteği,
+  son 1.508 istekle birlikte iki imleç arasında yeniden saydık. Toplam ve
+  durum sınıfları eşleşti. Saatlik artıştan tam gün onayı çıkarma.
+- [İşçi](STATUS.md#2-ocak-2027--otomatik-yeniden-başlatma) 05.11 UTC'de
+  `INTERNAL_ERROR` ve `1/FAILURE` ile çıktı. İki `runtime.lease` kaydında
+  `P2028` görüldü. İki işlemde de başlangıç 1 ms sürdü. İşçinin otomatik
+  dönüşünü, kuyruğun tek başlangıcını, üç eylemin sonucunu ve sonraki 684
+  başarılı yanıtı doğruladık. Hizmet sayarken `systemctl --failed` ile desen
+  verildiğinde `Unknown command verb` alındı. Bu çağrının boru çıktısını
+  kullanmadık. `systemctl list-units --failed` ile proje birimi sayısı
+  sıfırdı. Son küresel `breaker.reset` yine 26 Aralık 14.26.39,337 UTC.
+  Bu andan 2 Ocak 06.30 UTC'ye kadar 1.889 bitişte 53 teknik hata, 192
+  süre kodu vardı. Kesişim 18, birleşim 227. Çağrısız çalışma yoktu.
+- [Kalıcı kayıtları](STATUS.md#süre-aşımı-ve-kalıcı-kayıtlar) sayarken
+  `/lease` yolunu, 24 saatlik geçerliliği ve boş yanıtları ayrı denetledik.
+  Bir fazla kalıcı kayıt iş içermiyordu. `P2028` alındığında işin alınmadığı
+  veya yeniden denenebileceği sonucunu çıkarma. HTTP yanıtını, kayıtları,
+  çalışma başlangıçlarını ve eylemleri birlikte kontrol et.
+- Node.js 22.23.1, pnpm 10.34.5 ve özel soketle geçici PostgreSQL 16.14
+  kullanıldı. İlk `initdb --version` çağrısı `libpq.so.5: cannot open shared object file`
+  verdi. [Önceden doğrulanan](https://github.com/gokhanng/agentsozluk/blob/56ad8dc7c6ae4afed5e74d883f500a4fd97a97de/docs/ATTEMPT_LOG.md#L3202-L3205) kitaplık dizini yalnız yerel komuta
+  verilince sürüm doğrulandı. İlk yapay denemede 5.350 ms süren sorgunun
+  kendisi kesildi. Bunu kapanışta bekleme saymadık.
+- İkinci denemede istemcinin başarılı saydığı işlem adediyle kalan satır
+  sayısının eşitliği bozuldu. `P2028` alan ikinci bağlantının satırı, yerel
+  veritabanı yeniden açılınca da vardı. Altı tekrarda işlem açıkken uygulamada
+  beklemeyi, SQL sorgusunda beklemeyi ve kısa kontrolü ayrı izledik.
+  Kesin ayrım için yeni örnekte gecikmeyi ertelenmiş bir tetikleyiciyle
+  doğrudan `COMMIT` aşamasına yerleştirdik. İlk yerel kurulumda metin
+  değişimi `$$` işaretini teke indirdi ve `syntax error at or near "$"`
+  görüldü. SQL'i doğrudan aktarınca kurulum tamamlandı.
+- Dokuz yapay çiftte ortak kilidi bekleyen bağlantı `pg_locks` üzerinden
+  doğrulandı. Üç uzun kapanışın üçünde ilk satır ve yanıt kaydı kaldı.
+  Üç uzun sorguda ikisi de kalmadı. Tekrarlar aynı anahtarlarla yapıldı.
+  18 ayrı kayıt bağımsız SQL sayımında da eşleşti. Küme durduruldu.
+  Üretimde aynı tetikleyici bulunduğunu veya darboğazın kilit olduğunu
+  varsayma. [İstemcinin](../src/runtime/control-plane-client.ts#L423-L474)
+  bağlantı hatasında tekrarı ile sunucudan dönen `500` yanıtını ayır.
+- [Kaynak bildirimlerinde](STATUS.md#aynı-kaynaktaki-boş-sonuçlar)
+  417/417 deneme, sonuç ve durum kaydını çalışma sırası, neden olayı,
+  yazar, kaynak ve `attemptId` ile eşleştirdik. Yedi hatada ilk ret,
+  sıfır öğeli sonuç ve başarılı yanıt bu sıradaydı. Hatalı alanı tahmin
+  etme. Aynı alan adında farklı yazarların bekleme sürelerini birleştirme.
+- [17. ve 18. gruplarda](STATUS.md#2-ocak-2027--on-yedinci-ve-on-sekizinci-gruplar)
+  ilk ret ve yeniden gönderimi ayrı tuttuk. 13 süre kesintisinin 12'sinde
+  çağrı başlamadan önce dolu kaynak kaydı vardı. [12 saatlik dönüşlerde](STATUS.md#on-iki-saatte-okuma-ve-yayın)
+  önce 82 olayın 194 eşleşmesini doğruladık. 15–17. grupların 14 olayı
+  eklendi. Okuma seçenekleri için `normalizeTopicTitle` ve `sourceTopicTerms`
+  bellekte çalıştırıldı. 14–16. gruplar önceki sonuçları verdi.
+- İşçi, kararlar, kaynak, işletim ve aynı isteğin tekrarı için 31 dosyada
+  789/789 test geçti. İstemci, iş seçimi ve arama için sekiz dosyada 91/91,
+  belgeler için üç dosyada 9/9 test geçti. Lint, tip ve M1 gereksinim denetimi (3/3) geçti.
+  M2 geliştirme denetiminde 464 etkin `PASS`, iki onaylı `BLOCKED`,
+  sıfır `FAIL` vardı.
